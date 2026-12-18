@@ -181,39 +181,58 @@ local function copyQuest(quest)
 end
 
 -- Pick a random quest from the pool that is not already active.
-local function pickQuest(excludedIds)
+-- Prefers a kind (Eliminations / RoundWins / OrbPickups) not currently shown.
+local function pickQuest(excludedIds, excludedKinds)
 	local pool = Q.Pool
 	if type(pool) ~= "table" or #pool == 0 then
 		return nil
 	end
 
-	local available = {}
+	local availableByKind = {}
+	local availableById = {}
 	for _, quest in pool do
-		local taken = false
+		local idTaken = false
 		for _, id in excludedIds do
 			if id == quest.id then
-				taken = true
+				idTaken = true
 				break
 			end
 		end
-		if not taken then
-			table.insert(available, quest)
+		if not idTaken then
+			table.insert(availableById, quest)
+			local kindTaken = false
+			if excludedKinds then
+				for _, kind in excludedKinds do
+					if kind == quest.kind then
+						kindTaken = true
+						break
+					end
+				end
+			end
+			if not kindTaken then
+				table.insert(availableByKind, quest)
+			end
 		end
 	end
 
-	-- The pool has fewer quests than active slots: allow a repeat.
-	if #available == 0 then
-		return copyQuest(pool[math.random(1, #pool)])
+	if #availableByKind > 0 then
+		return copyQuest(availableByKind[math.random(1, #availableByKind)])
 	end
-	return copyQuest(available[math.random(1, #available)])
+	if #availableById > 0 then
+		return copyQuest(availableById[math.random(1, #availableById)])
+	end
+	-- The pool has fewer quests than active slots: allow a repeat.
+	return copyQuest(pool[math.random(1, #pool)])
 end
 
-local function activeQuestIds(data)
+local function activeQuestIdsAndKinds(data)
 	local ids = {}
+	local kinds = {}
 	for _, quest in data.quests do
 		table.insert(ids, quest.id)
+		table.insert(kinds, quest.kind)
 	end
-	return ids
+	return ids, kinds
 end
 
 -- Fill up to ActiveCount active quests.
@@ -222,7 +241,8 @@ local function fillQuests(data)
 	local guard = 0
 	while #data.quests < wanted and guard < 20 do
 		guard += 1
-		local quest = pickQuest(activeQuestIds(data))
+		local ids, kinds = activeQuestIdsAndKinds(data)
+		local quest = pickQuest(ids, kinds)
 		if not quest then
 			break
 		end

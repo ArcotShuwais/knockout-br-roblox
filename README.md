@@ -494,3 +494,37 @@ the `BUY` button in the pass panel opens the Roblox purchase prompt.
 - `TierSkipProductId` is reserved for a later update.
 - `VictoryPose` "Mic Drop" is a particle burst only (no arm-joint animation).
 - Premium cannot be tested until `PremiumGamePassId` is a real GamePass ID.
+
+---
+
+## 13. Playtest on a PC
+
+Short steps to open, sync, and test the game on Windows:
+
+1. **Open the place in Roblox Studio**
+   - Double-click `KnockoutBR.rbxlx` inside `D:\Projects\shove-off-roblox` (or in Studio click **File → Open from File…** and pick it).
+2. **Start Rojo (optional, for live code sync while editing)**
+   - Open PowerShell inside the repo folder (`cd D:\Projects\shove-off-roblox`) and run:
+
+     ```powershell
+     rojo serve
+     ```
+
+   - Leave that terminal open. It should print `Rojo server listening: Address: localhost Port: 34872`.
+3. **Connect the Rojo Studio plugin**
+   - Make sure `Rojo.rbxm` is installed in `%LOCALAPPDATA%\Roblox\Plugins\` (restart Studio once after installing it).
+   - In Studio, go to **Plugins → Rojo → Connect** (default `localhost:34872`) so edits in `src/` sync straight into Studio.
+4. **Press Play (F5)**
+   - Click **Play** (or press **F5**) for a local test: you + 11 bots spawn on the arena.
+   - Move with **WASD**, shove with **E** (or the **SHOVE** button), and use a picked-up Power Orb ability with **Q** (or the ability button).
+   - Click **Stop** when done.
+5. **Where to look for errors**
+   - Open **View → Output** in Studio.
+   - Startup should show `[SHOVE OFF!] Server ready. Phase 1: core fun loop.`
+   - Any red lines show the exact script name, line number, and error text (for example `ServerScriptService.KnockoutBR.BotService:285: ...`).
+6. **Connect Studio MCP to Antigravity**
+   - In Studio, open **Assistant** (top-right) → **⋯** → **Manage MCP Servers**.
+   - Turn on **Enable Studio as MCP server**.
+   - Under **Quick connect**, turn on **Antigravity**.
+   - Restart Antigravity if the Roblox Studio tools do not show up yet. Once connected, you can ask it to open `KnockoutBR.rbxlx`, press Play, take screenshots, and read the Output log for you.
+

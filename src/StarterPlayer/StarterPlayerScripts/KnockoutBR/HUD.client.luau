@@ -92,8 +92,26 @@ local function addCorner(guiObject, radiusScale)
 	return corner
 end
 
+-- Sets the vertical fill fraction (0 = empty/ready, 1 = full) on a round button's
+-- UIGradient cooldown overlay. Always stays a crisp circle on every device.
+local function setRoundFill(gradient, fillDarkness, progress)
+	if progress <= 0.002 then
+		gradient.Transparency = NumberSequence.new(1)
+	elseif progress >= 0.998 then
+		gradient.Transparency = NumberSequence.new(fillDarkness)
+	else
+		local edge = math.clamp(progress, 0.002, 0.997)
+		gradient.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, fillDarkness),
+			NumberSequenceKeypoint.new(edge, fillDarkness),
+			NumberSequenceKeypoint.new(edge + 0.001, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+	end
+end
+
 -- Makes a round, thumb-friendly button with a dark cool-down fill and a label.
--- Returns the button, the fill frame, the label and the UIStroke.
+-- Returns the button, the fill gradient, the label and the UIStroke.
 local function newRoundButton(parent, name, fillDarkness)
 	local button = Instance.new("TextButton")
 	button.Name = name
@@ -102,9 +120,8 @@ local function newRoundButton(parent, name, fillDarkness)
 	button.BackgroundColor3 = COLOR_BUTTON_READY
 	button.BorderSizePixel = 0
 	button.AnchorPoint = Vector2.new(1, 1)
-	button.ClipsDescendants = true
 	button.Parent = parent
-	addCorner(button, 1) -- fully round
+	addCorner(button, 0.5) -- exact circle
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 4
@@ -112,16 +129,23 @@ local function newRoundButton(parent, name, fillDarkness)
 	stroke.Transparency = 0.35
 	stroke.Parent = button
 
-	-- Dark fill that rises from the bottom while the button is on cool-down.
+	-- Circular overlay with a bottom-to-top UIGradient step so the cooldown fill
+	-- never pokes out as a square (ClipsDescendants and CanvasGroup do not
+	-- reliably mask rounded shapes on all renderers).
 	local fill = Instance.new("Frame")
 	fill.Name = "CooldownFill"
 	fill.BackgroundColor3 = Color3.fromRGB(10, 10, 25)
-	fill.BackgroundTransparency = fillDarkness
+	fill.BackgroundTransparency = 0
 	fill.BorderSizePixel = 0
-	fill.AnchorPoint = Vector2.new(0.5, 1)
-	fill.Position = UDim2.new(0.5, 0, 1, 0)
-	fill.Size = UDim2.new(1, 0, 0, 0)
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.ZIndex = 2
 	fill.Parent = button
+	addCorner(fill, 0.5)
+
+	local fillGradient = Instance.new("UIGradient")
+	fillGradient.Rotation = -90 -- 0 at bottom, 1 at top
+	fillGradient.Parent = fill
+	setRoundFill(fillGradient, fillDarkness, 0)
 
 	local label = newLabel(
 		button,
@@ -137,7 +161,7 @@ local function newRoundButton(parent, name, fillDarkness)
 	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
 	label.TextStrokeTransparency = 0.55
 
-	return button, fill, label, stroke
+	return button, fillGradient, label, stroke
 end
 
 -- ============================================================================
@@ -174,7 +198,7 @@ local aliveLabel = newLabel(
 	23,
 	COLOR_GOLD,
 	UDim2.new(0, 22, 0.5, 0),
-	UDim2.fromOffset(160, 40),
+	UDim2.fromOffset(132, 40),
 	Vector2.new(0, 0.5),
 	Enum.TextXAlignment.Left
 )
@@ -186,7 +210,7 @@ local roundLabel = newLabel(
 	14,
 	COLOR_SOFT,
 	UDim2.new(0.5, 0, 0.5, 0),
-	UDim2.fromOffset(130, 30),
+	UDim2.fromOffset(96, 30),
 	Vector2.new(0.5, 0.5)
 )
 
@@ -207,7 +231,7 @@ local coinBar = Instance.new("Frame")
 coinBar.Name = "CoinBar"
 coinBar.AnchorPoint = Vector2.new(0.5, 0)
 coinBar.Position = UDim2.new(0.5, 0, 0, 62)
-coinBar.Size = UDim2.fromOffset(300, 30)
+coinBar.Size = UDim2.fromOffset(320, 30)
 coinBar.BackgroundColor3 = COLOR_PANEL
 coinBar.BackgroundTransparency = 0.25
 coinBar.BorderSizePixel = 0
@@ -226,7 +250,7 @@ local coinTotalLabel = newLabel(
 	18,
 	COLOR_GOLD,
 	UDim2.new(0, 14, 0.5, 0),
-	UDim2.fromOffset(170, 26),
+	UDim2.fromOffset(135, 26),
 	Vector2.new(0, 0.5),
 	Enum.TextXAlignment.Left
 )
@@ -238,7 +262,7 @@ local coinRoundLabel = newLabel(
 	15,
 	COLOR_GAIN,
 	UDim2.new(1, -14, 0.5, 0),
-	UDim2.fromOffset(160, 26),
+	UDim2.fromOffset(155, 26),
 	Vector2.new(1, 0.5),
 	Enum.TextXAlignment.Right
 )
@@ -250,7 +274,7 @@ local coinPopup = newLabel(
 	"",
 	26,
 	COLOR_GOLD,
-	UDim2.new(0.5, 162, 0, 62),
+	UDim2.new(0.5, 172, 0, 62),
 	UDim2.fromOffset(120, 32),
 	Vector2.new(0, 0.5),
 	Enum.TextXAlignment.Left
@@ -309,7 +333,7 @@ local warningLabel = newLabel(
 	"FLOOR CRUMBLING!",
 	26,
 	COLOR_RED,
-	UDim2.new(0.5, 0, 0, 100),
+	UDim2.new(0.5, 0, 0, 120),
 	UDim2.fromOffset(440, 34),
 	Vector2.new(0.5, 0)
 )
@@ -384,9 +408,11 @@ addCorner(spectateLabel, 0.5)
 -- Buttons: SHOVE (bottom-right corner) and the Power Orb ability above it
 -- ============================================================================
 
-local shoveButton, cooldownFill, shoveLabel, shoveStroke = newRoundButton(screenGui, "ShoveButton", 0.35)
+local SHOVE_FILL_DARKNESS = 0.35
+local ABILITY_FILL_DARKNESS = 0.3
+local shoveButton, cooldownFill, shoveLabel, shoveStroke = newRoundButton(screenGui, "ShoveButton", SHOVE_FILL_DARKNESS)
 
-local abilityButton, abilityCooldownFill, abilityLabel, abilityStroke = newRoundButton(screenGui, "AbilityButton", 0.3)
+local abilityButton, abilityCooldownFill, abilityLabel, abilityStroke = newRoundButton(screenGui, "AbilityButton", ABILITY_FILL_DARKNESS)
 abilityButton.Visible = false -- shown only while you hold an ability
 abilityLabel.Text = ""
 abilityLabel.TextScaled = true
@@ -472,7 +498,7 @@ local function rewardNames(list)
 end
 
 -- Equipped title, shown under the coin pill.
-local passTitleLabel = newLabel(screenGui, "PlayerTitleLabel", "", 19, COLOR_GOLD, UDim2.new(0.5, 0, 0, 86), UDim2.fromOffset(360, 22), Vector2.new(0.5, 0))
+local passTitleLabel = newLabel(screenGui, "PlayerTitleLabel", "", 19, COLOR_GOLD, UDim2.new(0.5, 0, 0, 96), UDim2.fromOffset(360, 22), Vector2.new(0.5, 0))
 passTitleLabel.TextStrokeColor3 = COLOR_STROKE
 passTitleLabel.TextStrokeTransparency = 0
 passTitleLabel.Visible = false
@@ -797,7 +823,7 @@ local function showCoinPopup(amount)
 	coinPopupStartedAt = now
 	coinPopupUntil = now + COIN_POPUP_TIME
 	coinPopup.Text = "+" .. tostring(coinPopupAmount)
-	coinPopup.Position = UDim2.new(0.5, 162, 0, 62)
+	coinPopup.Position = UDim2.new(0.5, 172, 0, 62)
 	coinPopup.TextTransparency = 0
 	coinPopup.TextStrokeTransparency = 0
 	coinPopup.Visible = true
@@ -1260,10 +1286,10 @@ RunService.RenderStepped:Connect(function()
 	local shoveRemaining = shoveCooldownEndsAt - now
 	if shoveRemaining > 0 then
 		local progress = math.clamp(shoveRemaining / Config.Shove.Cooldown, 0, 1)
-		cooldownFill.Size = UDim2.new(1, 0, progress, 0)
+		setRoundFill(cooldownFill, SHOVE_FILL_DARKNESS, progress)
 		shoveLabel.Text = string.format("%.1f", shoveRemaining)
 	else
-		cooldownFill.Size = UDim2.new(1, 0, 0, 0)
+		setRoundFill(cooldownFill, SHOVE_FILL_DARKNESS, 0)
 		shoveLabel.Text = "SHOVE"
 	end
 
@@ -1288,10 +1314,10 @@ RunService.RenderStepped:Connect(function()
 		local abilityRemaining = abilityCooldownEndsAt - now
 		if abilityRemaining > 0 then
 			local progress = math.clamp(abilityRemaining / abilityConfig.Cooldown, 0, 1)
-			abilityCooldownFill.Size = UDim2.new(1, 0, progress, 0)
+			setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, progress)
 			abilityLabel.Text = string.format("%.1f", abilityRemaining)
 		else
-			abilityCooldownFill.Size = UDim2.new(1, 0, 0, 0)
+			setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, 0)
 			abilityLabel.Text = abilityConfig.ShortName
 		end
 
@@ -1328,7 +1354,7 @@ RunService.RenderStepped:Connect(function()
 			coinPopup.Visible = false
 		else
 			local t = math.clamp(elapsed / COIN_POPUP_TIME, 0, 1)
-			coinPopup.Position = UDim2.new(0.5, 162, 0, 62 - math.floor(26 * t))
+			coinPopup.Position = UDim2.new(0.5, 172, 0, 62 - math.floor(26 * t))
 			local fade = math.clamp((t - 0.55) / 0.45, 0, 1)
 			coinPopup.TextTransparency = fade
 			coinPopup.TextStrokeTransparency = fade

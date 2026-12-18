@@ -261,6 +261,11 @@ local function updateBot(ai, now, safeRadius)
 		end
 	end
 
+	-- Guard timer fields so a missing field can never crash the AI tick.
+	ai.nextAttackTime = ai.nextAttackTime or 0
+	ai.nextAbilityTime = ai.nextAbilityTime or 0
+	ai.nextPointTime = ai.nextPointTime or 0
+
 	-- New target? Then wait a human-like reaction time before attacking.
 	if prey ~= ai.prey then
 		ai.prey = prey
@@ -465,6 +470,7 @@ function BotService.spawnBot(padCFrame)
 		targetPoint = nil,
 		nextPointTime = 0,
 		nextAttackTime = os.clock() + rng:NextNumber(B.FirstReactionMin, B.FirstReactionMax),
+		nextAbilityTime = os.clock() + rng:NextNumber(B.FirstReactionMin, B.FirstReactionMax),
 		personalAngle = rng:NextNumber(0, math.pi * 2),
 		idleTrack = idleTrack,
 		runTrack = runTrack,
