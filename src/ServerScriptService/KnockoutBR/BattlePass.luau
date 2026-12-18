@@ -237,8 +237,18 @@ local function sendState(player)
 	})
 end
 
+local pendingSaves = {} -- [Player] = true while a debounced save is waiting
+
 local function saveSoon(player)
-	task.spawn(function()
+	if pendingSaves[player] then
+		return
+	end
+	pendingSaves[player] = true
+	task.delay(2, function()
+		pendingSaves[player] = nil
+		if not player.Parent then
+			return
+		end
 		local ok, err = pcall(Economy.savePlayer, player, true)
 		if not ok then
 			warn("[SHOVE OFF!] Pass save skipped for " .. player.Name .. ": " .. tostring(err))
