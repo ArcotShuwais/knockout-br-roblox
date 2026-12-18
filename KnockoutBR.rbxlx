@@ -1121,6 +1121,7 @@ end
 local function buildCore()
 	local core = Instance.new("Part")
 	core.Name = "Core"
+	core.Shape = Enum.PartType.Cylinder
 	core.Anchored = true
 	core.Size = Vector3.new(A.TileThickness, A.CoreRadius * 2, A.CoreRadius * 2)
 	-- A Cylinder's flat faces are on its X axis. Rotate it so the axis is vertical.
@@ -1137,6 +1138,7 @@ local function buildCore()
 	-- A glowing disc on top. It is welded to the core, so it falls with it.
 	local emblem = Instance.new("Part")
 	emblem.Name = "CoreEmblem"
+	emblem.Shape = Enum.PartType.Cylinder
 	emblem.Anchored = false
 	emblem.CanCollide = false
 	emblem.Massless = true
