@@ -435,6 +435,7 @@ local coinPopupBaseY = 62
 local passButton = nil -- created right below; layoutHud guards nil
 local shopButton = nil -- created right below; layoutHud guards nil
 local passTitleLabel = nil -- created right below; layoutHud guards nil
+local shopPanel = nil -- created right below; passPanel Visible guard checks nil
 
 local function updateQuestPanelSize()
 	if currentQuestCount <= 0 then
@@ -894,11 +895,17 @@ for _, row in passRows do
 	end)
 end
 
-passButton.Activated:Connect(function()
-	passPanel.Visible = not passPanel.Visible
+passPanel:GetPropertyChangedSignal("Visible"):Connect(function()
 	if passPanel.Visible then
+		if shopPanel then
+			shopPanel.Visible = false
+		end
 		refreshPassUi()
 	end
+end)
+
+passButton.Activated:Connect(function()
+	passPanel.Visible = not passPanel.Visible
 end)
 passClose.Activated:Connect(function()
 	passPanel.Visible = false
@@ -944,7 +951,7 @@ shopButton.Parent = screenGui
 addCorner(shopButton, 0.5)
 layoutHud()
 
-local shopPanel = Instance.new("Frame")
+shopPanel = Instance.new("Frame")
 shopPanel.Name = "ShopPanel"
 shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 shopPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
@@ -1091,6 +1098,7 @@ end
 
 shopPanel:GetPropertyChangedSignal("Visible"):Connect(function()
 	if shopPanel.Visible then
+		passPanel.Visible = false
 		refreshShopUi()
 	end
 end)
@@ -1099,19 +1107,11 @@ shopButton.Activated:Connect(function()
 	local opening = not shopPanel.Visible
 	shopPanel.Visible = opening
 	if opening then
-		passPanel.Visible = false
 		shopAction:FireServer("refresh")
-		refreshShopUi()
 	end
 end)
 shopClose.Activated:Connect(function()
 	shopPanel.Visible = false
-end)
-
-passButton.Activated:Connect(function()
-	if passPanel.Visible then
-		shopPanel.Visible = false
-	end
 end)
 
 shopStateEvent.OnClientEvent:Connect(function(state)
