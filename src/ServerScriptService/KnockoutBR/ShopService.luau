@@ -2,17 +2,15 @@
 	SHOVE OFF! - ShopService (ModuleScript, server only)
 	Location: ServerScriptService.KnockoutBR.ShopService
 
-	Coin Cosmetic Shop: players spend coins earned from matches and quests on
-	titles, shove trails, dash trails, and ring-out effects defined in Config.Shop.
+	Coin Cosmetic Shop & unified Equip/Unequip service:
+	  * ShopAction:FireServer("buy", itemId)       -- buy a Config.Shop item with coins
+	  * ShopAction:FireServer("equip", itemId)     -- equip any owned cosmetic (Shop OR claimed Battle Pass reward)
+	  * ShopAction:FireServer("unequip", itemType) -- clear the equipped cosmetic for one Type
+	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
-	Every purchase and equip is validated on the server:
-	  * ShopAction:FireServer("buy", itemId)
-	  * ShopAction:FireServer("equip", itemId)
-	  * ShopAction:FireServer("refresh")
-
-	Owned item IDs are stored in Economy's DataStore record (shopOwned) and
-	equipped items share pass.equipped so BattlePass visuals and HUD titles work
-	for both Battle Pass and Shop cosmetics.
+	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
+	claims live in pass.claimed, and equipped items share pass.equipped so all HUD
+	titles, overhead tags, trails, auras, and ring-out effects stay in sync.
 ]]
 
 local Players = game:GetService("Players")
@@ -23,20 +21,69 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local Shop = Config.Shop
+local BP = Config.BattlePass
 
 local ShopService = {}
 
 local shopAction = nil -- RemoteEvent, client -> server
 local shopState = nil -- RemoteEvent, server -> client
-local itemsById = {} -- [itemId] = item config
+local shopItemsById = {} -- [itemId] = Config.Shop item (buyable)
+local allCosmeticsById = {} -- [itemId] = { Id, Type, Name, Source } (Shop + BattlePass)
+local allowedTypes = {} -- [Type] = true
 
 local function buildCatalog()
-	table.clear(itemsById)
+	table.clear(shopItemsById)
+	table.clear(allCosmeticsById)
+	table.clear(allowedTypes)
+
 	for _, item in (Shop and Shop.Items or {}) do
-		if type(item) == "table" and type(item.Id) == "string" then
-			itemsById[item.Id] = item
+		if type(item) == "table" and type(item.Id) == "string" and type(item.Type) == "string" then
+			shopItemsById[item.Id] = item
+			allCosmeticsById[item.Id] = {
+				Id = item.Id,
+				Type = item.Type,
+				Name = item.Name,
+				Source = "Shop",
+			}
+			allowedTypes[item.Type] = true
 		end
 	end
+
+	for _, tier in (BP and BP.Tiers or {}) do
+		for _, track in { "Free", "Premium" } do
+			for _, reward in tier[track] or {} do
+				if type(reward) == "table" and reward.Type ~= "Coins" and type(reward.Id) == "string" and type(reward.Type) == "string" then
+					if not allCosmeticsById[reward.Id] then
+						allCosmeticsById[reward.Id] = {
+							Id = reward.Id,
+							Type = reward.Type,
+							Name = reward.Name,
+							Source = "Pass",
+						}
+					end
+					allowedTypes[reward.Type] = true
+				end
+			end
+		end
+	end
+end
+
+-- True if the player owns this cosmetic from either the Shop or a claimed Battle Pass reward.
+local function playerOwnsCosmetic(pass, owned, itemId)
+	if owned and owned[itemId] == true then
+		return true
+	end
+	if pass and type(pass.claimed) == "table" then
+		local suffix = "_" .. itemId
+		for key, value in pass.claimed do
+			if value == true and type(key) == "string" then
+				if string.sub(key, -#suffix) == suffix then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 local function sendState(player)
@@ -48,6 +95,7 @@ local function sendState(player)
 	shopState:FireClient(player, {
 		coins = Economy.getCoins(player),
 		owned = owned,
+		passClaimed = pass.claimed,
 		equipped = pass.equipped,
 	})
 end
@@ -75,7 +123,7 @@ local function handleBuy(player, itemId)
 	if type(itemId) ~= "string" then
 		return
 	end
-	local item = itemsById[itemId]
+	local item = shopItemsById[itemId]
 	if not item then
 		return
 	end
@@ -104,18 +152,37 @@ local function handleEquip(player, itemId)
 	if type(itemId) ~= "string" then
 		return
 	end
-	local item = itemsById[itemId]
-	if not item then
+	local meta = allCosmeticsById[itemId]
+	if not meta then
 		return
 	end
 	local pass = Economy.getPass(player)
 	local owned = Economy.getShopOwned(player)
-	if not pass or not owned or not owned[itemId] then
-		return -- must own item to equip it
+	if not pass or not owned or not playerOwnsCosmetic(pass, owned, itemId) then
+		return -- must own item via Shop or claimed Battle Pass tier
 	end
 
-	pass.equipped[item.Type] = item.Id
-	BattlePass.applyEquipped(player, item.Type)
+	pass.equipped[meta.Type] = meta.Id
+	BattlePass.applyEquipped(player, meta.Type)
+	sendState(player)
+	BattlePass.sendState(player)
+	saveSoon(player)
+end
+
+local function handleUnequip(player, itemType)
+	if type(itemType) ~= "string" or not allowedTypes[itemType] then
+		return
+	end
+	local pass = Economy.getPass(player)
+	if not pass then
+		return
+	end
+	if pass.equipped[itemType] == nil then
+		return
+	end
+
+	pass.equipped[itemType] = nil
+	BattlePass.applyEquipped(player, itemType)
 	sendState(player)
 	BattlePass.sendState(player)
 	saveSoon(player)
@@ -131,11 +198,13 @@ function ShopService.init(remotes)
 	shopState = remotes and remotes.ShopState or nil
 
 	if shopAction then
-		shopAction.OnServerEvent:Connect(function(player, action, itemId)
+		shopAction.OnServerEvent:Connect(function(player, action, arg)
 			if action == "buy" then
-				pcall(handleBuy, player, itemId)
+				pcall(handleBuy, player, arg)
 			elseif action == "equip" then
-				pcall(handleEquip, player, itemId)
+				pcall(handleEquip, player, arg)
+			elseif action == "unequip" then
+				pcall(handleUnequip, player, arg)
 			elseif action == "refresh" then
 				sendState(player)
 			end

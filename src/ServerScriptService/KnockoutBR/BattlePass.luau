@@ -36,6 +36,7 @@ local Debris = game:GetService("Debris")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
@@ -347,6 +348,21 @@ function BattlePass.applyEquipped(player, itemType)
 	elseif itemType == "Title" then
 		pcall(applyOverheadTitle, player)
 	end
+end
+
+-- Studio-only helper so local tests can verify the Premium track unlock flow
+-- while Config.BattlePass.PremiumGamePassId is still 0. Ignored in live servers.
+function BattlePass.setStudioPremium(player, owned)
+	if not RunService:IsStudio() then
+		return false
+	end
+	local pass = Economy.getPass(player)
+	if not pass then
+		return false
+	end
+	pass.premium = owned == true
+	sendState(player)
+	return true
 end
 
 -- A player shoved: show their equipped Shove Trail / Striped Glove burst.
