@@ -433,6 +433,7 @@ local currentQuestCount = 0
 local coinPopupBaseX = 172
 local coinPopupBaseY = 62
 local passButton = nil -- created right below; layoutHud guards nil
+local shopButton = nil -- created right below; layoutHud guards nil
 local passTitleLabel = nil -- created right below; layoutHud guards nil
 
 local function updateQuestPanelSize()
@@ -504,6 +505,12 @@ local function layoutHud()
 			passButton.Size = UDim2.fromOffset(72, 28)
 			passButton.TextSize = 15
 		end
+		if shopButton then
+			shopButton.AnchorPoint = Vector2.new(0, 0)
+			shopButton.Position = UDim2.new(0, 8, 0, 38)
+			shopButton.Size = UDim2.fromOffset(72, 28)
+			shopButton.TextSize = 15
+		end
 		questPanel.AnchorPoint = Vector2.new(0, 0)
 		questPanel.Position = UDim2.new(0, 8, 0, 72)
 
@@ -559,6 +566,12 @@ local function layoutHud()
 			passButton.Position = UDim2.new(0, 12, 0, 12)
 			passButton.Size = UDim2.fromOffset(90, 36)
 			passButton.TextSize = 20
+		end
+		if shopButton then
+			shopButton.AnchorPoint = Vector2.new(0, 0)
+			shopButton.Position = UDim2.new(0, 12, 0, 54)
+			shopButton.Size = UDim2.fromOffset(90, 36)
+			shopButton.TextSize = 20
 		end
 		questPanel.AnchorPoint = Vector2.new(0, 0.5)
 		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
@@ -841,7 +854,7 @@ local function refreshPassUi()
 		end
 	end
 
-	-- Equipped title, shown under the coin pill.
+	-- Equipped title, shown under the coin pill (checks Battle Pass and Shop).
 	local titleId = passInfo.equipped and passInfo.equipped.Title
 	local titleText = nil
 	if titleId then
@@ -851,6 +864,13 @@ local function refreshPassUi()
 					if reward.Type == "Title" and reward.Id == titleId then
 						titleText = reward.Name
 					end
+				end
+			end
+		end
+		if not titleText and Config.Shop and type(Config.Shop.Items) == "table" then
+			for _, item in Config.Shop.Items do
+				if item.Type == "Title" and item.Id == titleId then
+					titleText = item.Name
 				end
 			end
 		end
@@ -897,6 +917,208 @@ passStateEvent.OnClientEvent:Connect(function(state)
 end)
 
 refreshPassUi()
+
+-- ============================================================================
+-- Coin Cosmetic Shop panel (buy titles, trails and ring-out effects with coins)
+-- The server owns coin balance, ownership and equipping.
+-- ============================================================================
+
+local shopAction = remotes:WaitForChild("ShopAction")
+local shopStateEvent = remotes:WaitForChild("ShopState")
+local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
+
+local shopInfo = { coins = 0, owned = {}, equipped = {} }
+
+shopButton = Instance.new("TextButton")
+shopButton.Name = "ShopButton"
+shopButton.Text = "SHOP"
+shopButton.Font = FONT
+shopButton.TextSize = 20
+shopButton.TextColor3 = COLOR_WHITE
+shopButton.BackgroundColor3 = Color3.fromRGB(240, 165, 50)
+shopButton.BorderSizePixel = 0
+shopButton.AnchorPoint = Vector2.new(0, 0)
+shopButton.Position = UDim2.new(0, 12, 0, 54)
+shopButton.Size = UDim2.fromOffset(90, 36)
+shopButton.Parent = screenGui
+addCorner(shopButton, 0.5)
+layoutHud()
+
+local shopPanel = Instance.new("Frame")
+shopPanel.Name = "ShopPanel"
+shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+shopPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
+shopPanel.Size = UDim2.new(0.92, 0, 0.84, 0)
+shopPanel.BackgroundColor3 = COLOR_PANEL
+shopPanel.BackgroundTransparency = 0.04
+shopPanel.BorderSizePixel = 0
+shopPanel.Visible = false
+shopPanel.ZIndex = 20
+shopPanel.Parent = screenGui
+addCorner(shopPanel, 0.06)
+local shopPanelStroke = Instance.new("UIStroke")
+shopPanelStroke.Color = COLOR_GOLD
+shopPanelStroke.Transparency = 0.5
+shopPanelStroke.Thickness = 2
+shopPanelStroke.Parent = shopPanel
+
+local shopHeader = newLabel(shopPanel, "ShopHeader", "COSMETIC SHOP", 20, COLOR_GOLD, UDim2.new(0, 12, 0, 8), UDim2.new(1, -66, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+shopHeader.ZIndex = 21
+shopHeader.TextStrokeColor3 = COLOR_STROKE
+shopHeader.TextStrokeTransparency = 0.4
+
+local shopCoinsLabel = newLabel(shopPanel, "ShopCoins", "COINS: 0", 16, COLOR_GAIN, UDim2.new(0, 12, 0, 36), UDim2.new(1, -66, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+shopCoinsLabel.ZIndex = 21
+shopCoinsLabel.TextStrokeColor3 = COLOR_STROKE
+shopCoinsLabel.TextStrokeTransparency = 0.4
+
+local shopClose = Instance.new("TextButton")
+shopClose.Name = "ShopClose"
+shopClose.Text = "X"
+shopClose.Font = FONT
+shopClose.TextSize = 20
+shopClose.TextColor3 = COLOR_WHITE
+shopClose.BackgroundColor3 = COLOR_BUTTON_READY
+shopClose.BorderSizePixel = 0
+shopClose.AnchorPoint = Vector2.new(1, 0)
+shopClose.Position = UDim2.new(1, -10, 0, 8)
+shopClose.Size = UDim2.fromOffset(40, 32)
+shopClose.ZIndex = 22
+shopClose.Parent = shopPanel
+addCorner(shopClose, 0.5)
+
+local shopScroll = Instance.new("ScrollingFrame")
+shopScroll.Name = "ShopItems"
+shopScroll.Position = UDim2.new(0, 8, 0, 66)
+shopScroll.Size = UDim2.new(1, -16, 1, -74)
+shopScroll.BackgroundTransparency = 1
+shopScroll.BorderSizePixel = 0
+shopScroll.ScrollBarThickness = 8
+shopScroll.CanvasSize = UDim2.new(0, 0, 0, #SHOP_ITEMS * 66)
+shopScroll.ZIndex = 21
+shopScroll.Parent = shopPanel
+
+local shopTypeLabels = {
+	Title = "TITLE",
+	ShoveTrail = "SHOVE TRAIL",
+	DashTrail = "DASH TRAIL",
+	RingOutEffect = "RING-OUT FX",
+}
+
+local shopRows = {}
+for index, item in SHOP_ITEMS do
+	local row = Instance.new("Frame")
+	row.Name = "Item_" .. tostring(item.Id)
+	row.Position = UDim2.new(0, 0, 0, (index - 1) * 66)
+	row.Size = UDim2.new(1, -8, 0, 60)
+	row.BackgroundColor3 = Color3.fromRGB(28, 28, 58)
+	row.BackgroundTransparency = 0.15
+	row.BorderSizePixel = 0
+	row.ZIndex = 22
+	row.Parent = shopScroll
+	addCorner(row, 0.16)
+
+	local swatch = Instance.new("Frame")
+	swatch.Name = "Swatch"
+	swatch.Position = UDim2.new(0, 10, 0.5, 0)
+	swatch.AnchorPoint = Vector2.new(0, 0.5)
+	swatch.Size = UDim2.fromOffset(24, 24)
+	swatch.BackgroundColor3 = item.Color or COLOR_GOLD
+	swatch.BorderSizePixel = 0
+	swatch.ZIndex = 23
+	swatch.Parent = row
+	addCorner(swatch, 0.5)
+
+	local typeLbl = newLabel(row, "TypeLabel", shopTypeLabels[item.Type] or string.upper(tostring(item.Type)), 12, COLOR_SOFT, UDim2.new(0, 44, 0, 8), UDim2.new(1, -162, 0, 16), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	typeLbl.ZIndex = 23
+
+	local nameLbl = newLabel(row, "NameLabel", tostring(item.Name), 18, COLOR_WHITE, UDim2.new(0, 44, 0, 26), UDim2.new(1, -162, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.ZIndex = 23
+
+	local actionBtn = Instance.new("TextButton")
+	actionBtn.Name = "ActionButton"
+	actionBtn.Text = tostring(item.Price) .. " C"
+	actionBtn.Font = FONT
+	actionBtn.TextSize = 15
+	actionBtn.TextColor3 = COLOR_WHITE
+	actionBtn.BackgroundColor3 = COLOR_BUTTON_READY
+	actionBtn.BorderSizePixel = 0
+	actionBtn.AnchorPoint = Vector2.new(1, 0.5)
+	actionBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	actionBtn.Size = UDim2.fromOffset(108, 34)
+	actionBtn.ZIndex = 23
+	actionBtn.Parent = row
+	addCorner(actionBtn, 0.5)
+
+	shopRows[index] = {
+		item = item,
+		button = actionBtn,
+	}
+end
+
+local function refreshShopUi()
+	local coins = math.floor(tonumber(shopInfo.coins) or 0)
+	shopCoinsLabel.Text = string.format("COINS: %d", coins)
+	local owned = shopInfo.owned or {}
+	local equipped = shopInfo.equipped or {}
+
+	for _, row in shopRows do
+		local item = row.item
+		local isOwned = owned[item.Id] == true
+		local isEquipped = equipped[item.Type] == item.Id
+		if isEquipped then
+			setTrackButton(row.button, "EQUIPPED", false, COLOR_BUTTON_OFF)
+		elseif isOwned then
+			setTrackButton(row.button, "EQUIP", true, Color3.fromRGB(90, 180, 255))
+		elseif coins >= (item.Price or 0) then
+			setTrackButton(row.button, tostring(item.Price) .. " COINS", true, Color3.fromRGB(240, 165, 50))
+		else
+			setTrackButton(row.button, tostring(item.Price) .. " COINS", false, COLOR_BUTTON_OFF)
+		end
+	end
+end
+
+for _, row in shopRows do
+	row.button.Activated:Connect(function()
+		local txt = row.button.Text
+		if txt == "EQUIP" then
+			shopAction:FireServer("equip", row.item.Id)
+		elseif row.button.BackgroundColor3 ~= COLOR_BUTTON_OFF and string.find(txt, "COINS", 1, true) then
+			shopAction:FireServer("buy", row.item.Id)
+		end
+	end)
+end
+
+shopButton.Activated:Connect(function()
+	local opening = not shopPanel.Visible
+	shopPanel.Visible = opening
+	if opening then
+		passPanel.Visible = false
+		shopAction:FireServer("refresh")
+		refreshShopUi()
+	end
+end)
+shopClose.Activated:Connect(function()
+	shopPanel.Visible = false
+end)
+
+passButton.Activated:Connect(function()
+	if passPanel.Visible then
+		shopPanel.Visible = false
+	end
+end)
+
+shopStateEvent.OnClientEvent:Connect(function(state)
+	if type(state) ~= "table" then
+		return
+	end
+	shopInfo.coins = tonumber(state.coins) or 0
+	shopInfo.owned = state.owned or {}
+	shopInfo.equipped = state.equipped or {}
+	refreshShopUi()
+end)
+
+refreshShopUi()
 
 -- ============================================================================
 -- Local state
@@ -973,6 +1195,13 @@ end
 local function refreshRewards(info)
 	coinTotalLabel.Text = "COINS " .. tostring(info.coinsTotal or 0)
 	coinRoundLabel.Text = "+" .. tostring(info.coinsRound or 0) .. " THIS ROUND"
+	local liveCoins = math.floor(tonumber(info.coinsTotal) or 0)
+	if shopInfo.coins ~= liveCoins then
+		shopInfo.coins = liveCoins
+		if shopPanel.Visible then
+			refreshShopUi()
+		end
+	end
 
 	local quests = info.quests or {}
 	local shown = 0

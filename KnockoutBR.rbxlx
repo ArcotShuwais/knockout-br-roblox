@@ -434,6 +434,23 @@ Config.BattlePass = {
 	},
 }
 
+-- ============================================================================
+-- COSMETIC SHOP (spend earned coins on titles, trails and ring-out effects)
+-- Uses the same cosmetic Type names as Config.BattlePass, saved in Economy's
+-- DataStore record (shopOwned + passEquipped). Server checks every purchase.
+-- ============================================================================
+Config.Shop = {
+	Items = {
+		{ Id = "title_brawler", Type = "Title", Name = "Brawler", Price = 50 },
+		{ Id = "title_ring_king", Type = "Title", Name = "Ring King", Price = 120 },
+		{ Id = "trail_shove_gold", Type = "ShoveTrail", Name = "Gold Burst Trail", Price = 80, Color = Color3.fromRGB(255, 214, 80) },
+		{ Id = "trail_shove_crimson", Type = "ShoveTrail", Name = "Crimson Blast Trail", Price = 100, Color = Color3.fromRGB(255, 75, 95) },
+		{ Id = "trail_dash_emerald", Type = "DashTrail", Name = "Emerald Dash Trail", Price = 90, Color = Color3.fromRGB(90, 235, 160) },
+		{ Id = "ko_starburst", Type = "RingOutEffect", Name = "Starburst Ring-Out", Price = 110, Color = Color3.fromRGB(255, 235, 120) },
+		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 130, Color = Color3.fromRGB(130, 225, 255) },
+	},
+}
+
 return Config
 ]]></string>
           </Properties>
@@ -1545,6 +1562,19 @@ local function burst(position, color, size)
 	Debris:AddItem(part, 1.2)
 end
 
+local function findShopItem(itemType, itemId)
+	local shop = Config.Shop
+	if type(shop) ~= "table" or type(shop.Items) ~= "table" then
+		return nil
+	end
+	for _, item in shop.Items do
+		if item.Type == itemType and item.Id == itemId then
+			return item
+		end
+	end
+	return nil
+end
+
 local function applyOverheadTitle(player)
 	local pass = Economy.getPass(player)
 	local character = player.Character
@@ -1571,6 +1601,12 @@ local function applyOverheadTitle(player)
 					titleText = reward.Name
 				end
 			end
+		end
+	end
+	if not titleText then
+		local shopItem = findShopItem("Title", titleId)
+		if shopItem then
+			titleText = shopItem.Name
 		end
 	end
 	if not titleText then
@@ -1758,6 +1794,18 @@ end
 -- Round hooks (called by RoundManager)
 -- ============================================================================
 
+function BattlePass.sendState(player)
+	sendState(player)
+end
+
+function BattlePass.applyEquipped(player, itemType)
+	if itemType == "Aura" then
+		pcall(applyAura, player)
+	elseif itemType == "Title" then
+		pcall(applyOverheadTitle, player)
+	end
+end
+
 -- A player shoved: show their equipped Shove Trail / Striped Glove burst.
 function BattlePass.onShove(fighter)
 	local pass = fighter and fighter.player and Economy.getPass(fighter.player)
@@ -1770,8 +1818,14 @@ function BattlePass.onShove(fighter)
 	end
 	local origin = root.Position + root.CFrame.LookVector * 5
 	pcall(function()
-		if pass.equipped.ShoveTrail == "trail_shove_neon_cyan" then
+		local trailId = pass.equipped.ShoveTrail
+		if trailId == "trail_shove_neon_cyan" then
 			burst(origin, Color3.fromRGB(60, 230, 255), 1.3)
+		elseif trailId then
+			local shopItem = findShopItem("ShoveTrail", trailId)
+			if shopItem and shopItem.Color then
+				burst(origin, shopItem.Color, 1.3)
+			end
 		end
 		if pass.equipped.ShoveSkin == "skin_shove_striped_glove" then
 			burst(origin, Color3.fromRGB(255, 90, 90), 1.0)
@@ -1791,8 +1845,14 @@ function BattlePass.onAbility(fighter, abilityId)
 	end
 	local position = root.Position
 	pcall(function()
-		if pass.equipped.DashTrail == "trail_dash_electric_spark" and abilityId == "DashStrike" then
+		local dashTrailId = pass.equipped.DashTrail
+		if dashTrailId == "trail_dash_electric_spark" and abilityId == "DashStrike" then
 			burst(position, Color3.fromRGB(255, 240, 120), 1.2)
+		elseif dashTrailId and abilityId == "DashStrike" then
+			local shopItem = findShopItem("DashTrail", dashTrailId)
+			if shopItem and shopItem.Color then
+				burst(position, shopItem.Color, 1.2)
+			end
 		end
 		local skin = pass.equipped.AbilitySkin
 		if skin == "skin_dash_frostbite" and abilityId == "DashStrike" then
@@ -1826,6 +1886,11 @@ function BattlePass.onEliminated(fighter)
 			burst(position, Color3.fromRGB(255, 240, 120), 1.7)
 		elseif kind == "ko_black_hole" then
 			burst(position, Color3.fromRGB(150, 90, 255), 2.1)
+		else
+			local shopItem = findShopItem("RingOutEffect", kind)
+			if shopItem and shopItem.Color then
+				burst(position, shopItem.Color, 1.6)
+			end
 		end
 	end)
 end
@@ -2574,6 +2639,7 @@ local DEFAULT_SAVE = {
 	passClaimed = {},
 	passPremium = false,
 	passEquipped = {},
+	shopOwned = {},
 }
 
 local function isBadNumber(n, tooBig)
@@ -2641,6 +2707,7 @@ local function toSaveRecord(value)
 		passClaimed = {},
 		passPremium = false,
 		passEquipped = {},
+		shopOwned = {},
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -2650,6 +2717,7 @@ local function toSaveRecord(value)
 		record.passClaimed = cleanKeys(value.passClaimed)
 		record.passPremium = value.passPremium == true
 		record.passEquipped = cleanMap(value.passEquipped)
+		record.shopOwned = cleanKeys(value.shopOwned)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -2775,6 +2843,8 @@ local function newData()
 			claimed = {}, -- [reward key] = true
 			equipped = {}, -- [reward Type] = reward Id (newest claim wins)
 		},
+		-- Shop owned cosmetic IDs (see ShopService.luau).
+		shopOwned = {}, -- [itemId] = true
 	}
 	fillQuests(data)
 	return data
@@ -2813,6 +2883,9 @@ local function loadCoins(player, data)
 				data.pass.equipped[kind] = id
 			end
 		end
+		for _, id in record.shopOwned do
+			data.shopOwned[id] = true
+		end
 	end
 	data.loaded = true
 end
@@ -2835,19 +2908,25 @@ local function saveNow(player, data, force)
 
 	local value = math.floor(data.coinsTotal)
 	local claimed, equippedText = passSnapshot(data.pass)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText }, "|")
+	local owned = {}
+	for id in data.shopOwned do
+		table.insert(owned, id)
+	end
+	table.sort(owned)
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ",") }, "|")
 	if signature == data.lastSavedSig then
 		return -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins and pass fields go out together in one record.
+	-- Coins, pass fields and shop ownership go out together in one record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
 		passClaimed = claimed,
 		passPremium = data.pass.premium,
 		passEquipped = cleanMap(data.pass.equipped),
+		shopOwned = owned,
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -3054,6 +3133,41 @@ function Economy.saveAll()
 	end
 end
 
+-- Read a player's current coin total (0 if not loaded).
+function Economy.getCoins(player)
+	local data = playerData[player]
+	if not data then
+		return 0
+	end
+	return math.floor(data.coinsTotal)
+end
+
+-- Deduct coins on the server if the player can afford it. Returns true on success.
+function Economy.spendCoins(player, amount)
+	if not player then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	amount = math.floor(tonumber(amount) or 0)
+	if amount < 0 or data.coinsTotal < amount then
+		return false
+	end
+	data.coinsTotal -= amount
+	return true
+end
+
+-- Map of [itemId] = true for cosmetics bought in the shop.
+function Economy.getShopOwned(player)
+	local data = playerData[player]
+	if not data then
+		return nil
+	end
+	return data.shopOwned
+end
+
 -- The Battle Pass part of one player's data: { xp, premium, claimed, equipped }.
 -- Server modules only. Returns nil for bots and players who are not loaded.
 function Economy.getPass(player)
@@ -3181,6 +3295,8 @@ local Remotes = {
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
 	PassAction = makeRemoteEvent(remotesFolder, "PassAction"), -- phone -> server: claim a Battle Pass reward ("claim", tier, track) or ("buyPremium")
 	PassState = makeRemoteEvent(remotesFolder, "PassState"), -- server -> phone: pass XP, claimed keys, premium flag, equipped rewards
+	ShopAction = makeRemoteEvent(remotesFolder, "ShopAction"), -- phone -> server: ("buy", itemId) / ("equip", itemId) / ("refresh")
+	ShopState = makeRemoteEvent(remotesFolder, "ShopState"), -- server -> phone: coins, owned shop item ids, equipped map
 }
 
 -- ============================================================================
@@ -3522,6 +3638,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
+local ShopService = require(script.Parent:WaitForChild("ShopService"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
 local RoundManager = {}
@@ -4031,6 +4148,7 @@ function RoundManager.init(remotes)
 
 	-- Battle Pass: claim remote, XP hook for quests, round events.
 	BattlePass.init(Remotes)
+	ShopService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
@@ -4116,6 +4234,7 @@ function RoundManager.start()
 	-- PlayerAdded / PlayerRemoving itself.
 	Economy.init(Remotes)
 	BattlePass.start()
+	ShopService.start()
 
 	-- A player who joins while a round is already being set up or played is too
 	-- late for that round, so they only watch it. They have no character for
@@ -4251,6 +4370,171 @@ return RoundManager
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">ShopService</string>
+          <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - ShopService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.ShopService
+
+	Coin Cosmetic Shop: players spend coins earned from matches and quests on
+	titles, shove trails, dash trails, and ring-out effects defined in Config.Shop.
+
+	Every purchase and equip is validated on the server:
+	  * ShopAction:FireServer("buy", itemId)
+	  * ShopAction:FireServer("equip", itemId)
+	  * ShopAction:FireServer("refresh")
+
+	Owned item IDs are stored in Economy's DataStore record (shopOwned) and
+	equipped items share pass.equipped so BattlePass visuals and HUD titles work
+	for both Battle Pass and Shop cosmetics.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
+
+local Shop = Config.Shop
+
+local ShopService = {}
+
+local shopAction = nil -- RemoteEvent, client -> server
+local shopState = nil -- RemoteEvent, server -> client
+local itemsById = {} -- [itemId] = item config
+
+local function buildCatalog()
+	table.clear(itemsById)
+	for _, item in (Shop and Shop.Items or {}) do
+		if type(item) == "table" and type(item.Id) == "string" then
+			itemsById[item.Id] = item
+		end
+	end
+end
+
+local function sendState(player)
+	local pass = Economy.getPass(player)
+	local owned = Economy.getShopOwned(player)
+	if not pass or not owned or not shopState then
+		return
+	end
+	shopState:FireClient(player, {
+		coins = Economy.getCoins(player),
+		owned = owned,
+		equipped = pass.equipped,
+	})
+end
+
+local function saveSoon(player)
+	task.spawn(function()
+		local ok, err = pcall(Economy.savePlayer, player, true)
+		if not ok then
+			warn("[SHOVE OFF!] Shop save skipped for " .. player.Name .. ": " .. tostring(err))
+		end
+	end)
+end
+
+local function handleBuy(player, itemId)
+	if type(itemId) ~= "string" then
+		return
+	end
+	local item = itemsById[itemId]
+	if not item then
+		return
+	end
+	local pass = Economy.getPass(player)
+	local owned = Economy.getShopOwned(player)
+	if not pass or not owned then
+		return
+	end
+	if owned[itemId] then
+		return -- already owned
+	end
+	local price = math.max(0, math.floor(tonumber(item.Price) or 0))
+	if not Economy.spendCoins(player, price) then
+		return -- not enough coins
+	end
+
+	owned[itemId] = true
+	pass.equipped[item.Type] = item.Id
+	BattlePass.applyEquipped(player, item.Type)
+	sendState(player)
+	BattlePass.sendState(player)
+	saveSoon(player)
+end
+
+local function handleEquip(player, itemId)
+	if type(itemId) ~= "string" then
+		return
+	end
+	local item = itemsById[itemId]
+	if not item then
+		return
+	end
+	local pass = Economy.getPass(player)
+	local owned = Economy.getShopOwned(player)
+	if not pass or not owned or not owned[itemId] then
+		return -- must own item to equip it
+	end
+
+	pass.equipped[item.Type] = item.Id
+	BattlePass.applyEquipped(player, item.Type)
+	sendState(player)
+	BattlePass.sendState(player)
+	saveSoon(player)
+end
+
+function ShopService.sendState(player)
+	sendState(player)
+end
+
+function ShopService.init(remotes)
+	buildCatalog()
+	shopAction = remotes and remotes.ShopAction or nil
+	shopState = remotes and remotes.ShopState or nil
+
+	if shopAction then
+		shopAction.OnServerEvent:Connect(function(player, action, itemId)
+			if action == "buy" then
+				pcall(handleBuy, player, itemId)
+			elseif action == "equip" then
+				pcall(handleEquip, player, itemId)
+			elseif action == "refresh" then
+				sendState(player)
+			end
+		end)
+	end
+end
+
+function ShopService.start()
+	local function setupPlayer(player)
+		task.spawn(function()
+			sendState(player)
+			task.delay(1.5, function()
+				if player.Parent then
+					sendState(player)
+				end
+			end)
+			task.delay(4, function()
+				if player.Parent then
+					sendState(player)
+				end
+			end)
+		end)
+	end
+
+	for _, player in Players:GetPlayers() do
+		setupPlayer(player)
+	end
+	Players.PlayerAdded:Connect(setupPlayer)
+end
+
+return ShopService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">ShoveService</string>
           <string name="Source"><![CDATA[--[[
@@ -4645,25 +4929,25 @@ return ShoveService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="15">
+  <Item class="SoundService" referent="16">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="16">
+  <Item class="StarterPlayer" referent="17">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="17">
+    <Item class="StarterPlayerScripts" referent="18">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="18">
+      <Item class="Folder" referent="19">
         <Properties>
           <string name="Name">KnockoutBR</string>
         </Properties>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">ClientFx</string>
             <string name="Source"><![CDATA[--[[
@@ -4757,7 +5041,7 @@ return ClientFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="20">
+        <Item class="LocalScript" referent="21">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -5195,6 +5479,7 @@ local currentQuestCount = 0
 local coinPopupBaseX = 172
 local coinPopupBaseY = 62
 local passButton = nil -- created right below; layoutHud guards nil
+local shopButton = nil -- created right below; layoutHud guards nil
 local passTitleLabel = nil -- created right below; layoutHud guards nil
 
 local function updateQuestPanelSize()
@@ -5266,6 +5551,12 @@ local function layoutHud()
 			passButton.Size = UDim2.fromOffset(72, 28)
 			passButton.TextSize = 15
 		end
+		if shopButton then
+			shopButton.AnchorPoint = Vector2.new(0, 0)
+			shopButton.Position = UDim2.new(0, 8, 0, 38)
+			shopButton.Size = UDim2.fromOffset(72, 28)
+			shopButton.TextSize = 15
+		end
 		questPanel.AnchorPoint = Vector2.new(0, 0)
 		questPanel.Position = UDim2.new(0, 8, 0, 72)
 
@@ -5321,6 +5612,12 @@ local function layoutHud()
 			passButton.Position = UDim2.new(0, 12, 0, 12)
 			passButton.Size = UDim2.fromOffset(90, 36)
 			passButton.TextSize = 20
+		end
+		if shopButton then
+			shopButton.AnchorPoint = Vector2.new(0, 0)
+			shopButton.Position = UDim2.new(0, 12, 0, 54)
+			shopButton.Size = UDim2.fromOffset(90, 36)
+			shopButton.TextSize = 20
 		end
 		questPanel.AnchorPoint = Vector2.new(0, 0.5)
 		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
@@ -5603,7 +5900,7 @@ local function refreshPassUi()
 		end
 	end
 
-	-- Equipped title, shown under the coin pill.
+	-- Equipped title, shown under the coin pill (checks Battle Pass and Shop).
 	local titleId = passInfo.equipped and passInfo.equipped.Title
 	local titleText = nil
 	if titleId then
@@ -5613,6 +5910,13 @@ local function refreshPassUi()
 					if reward.Type == "Title" and reward.Id == titleId then
 						titleText = reward.Name
 					end
+				end
+			end
+		end
+		if not titleText and Config.Shop and type(Config.Shop.Items) == "table" then
+			for _, item in Config.Shop.Items do
+				if item.Type == "Title" and item.Id == titleId then
+					titleText = item.Name
 				end
 			end
 		end
@@ -5659,6 +5963,208 @@ passStateEvent.OnClientEvent:Connect(function(state)
 end)
 
 refreshPassUi()
+
+-- ============================================================================
+-- Coin Cosmetic Shop panel (buy titles, trails and ring-out effects with coins)
+-- The server owns coin balance, ownership and equipping.
+-- ============================================================================
+
+local shopAction = remotes:WaitForChild("ShopAction")
+local shopStateEvent = remotes:WaitForChild("ShopState")
+local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
+
+local shopInfo = { coins = 0, owned = {}, equipped = {} }
+
+shopButton = Instance.new("TextButton")
+shopButton.Name = "ShopButton"
+shopButton.Text = "SHOP"
+shopButton.Font = FONT
+shopButton.TextSize = 20
+shopButton.TextColor3 = COLOR_WHITE
+shopButton.BackgroundColor3 = Color3.fromRGB(240, 165, 50)
+shopButton.BorderSizePixel = 0
+shopButton.AnchorPoint = Vector2.new(0, 0)
+shopButton.Position = UDim2.new(0, 12, 0, 54)
+shopButton.Size = UDim2.fromOffset(90, 36)
+shopButton.Parent = screenGui
+addCorner(shopButton, 0.5)
+layoutHud()
+
+local shopPanel = Instance.new("Frame")
+shopPanel.Name = "ShopPanel"
+shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+shopPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
+shopPanel.Size = UDim2.new(0.92, 0, 0.84, 0)
+shopPanel.BackgroundColor3 = COLOR_PANEL
+shopPanel.BackgroundTransparency = 0.04
+shopPanel.BorderSizePixel = 0
+shopPanel.Visible = false
+shopPanel.ZIndex = 20
+shopPanel.Parent = screenGui
+addCorner(shopPanel, 0.06)
+local shopPanelStroke = Instance.new("UIStroke")
+shopPanelStroke.Color = COLOR_GOLD
+shopPanelStroke.Transparency = 0.5
+shopPanelStroke.Thickness = 2
+shopPanelStroke.Parent = shopPanel
+
+local shopHeader = newLabel(shopPanel, "ShopHeader", "COSMETIC SHOP", 20, COLOR_GOLD, UDim2.new(0, 12, 0, 8), UDim2.new(1, -66, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+shopHeader.ZIndex = 21
+shopHeader.TextStrokeColor3 = COLOR_STROKE
+shopHeader.TextStrokeTransparency = 0.4
+
+local shopCoinsLabel = newLabel(shopPanel, "ShopCoins", "COINS: 0", 16, COLOR_GAIN, UDim2.new(0, 12, 0, 36), UDim2.new(1, -66, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+shopCoinsLabel.ZIndex = 21
+shopCoinsLabel.TextStrokeColor3 = COLOR_STROKE
+shopCoinsLabel.TextStrokeTransparency = 0.4
+
+local shopClose = Instance.new("TextButton")
+shopClose.Name = "ShopClose"
+shopClose.Text = "X"
+shopClose.Font = FONT
+shopClose.TextSize = 20
+shopClose.TextColor3 = COLOR_WHITE
+shopClose.BackgroundColor3 = COLOR_BUTTON_READY
+shopClose.BorderSizePixel = 0
+shopClose.AnchorPoint = Vector2.new(1, 0)
+shopClose.Position = UDim2.new(1, -10, 0, 8)
+shopClose.Size = UDim2.fromOffset(40, 32)
+shopClose.ZIndex = 22
+shopClose.Parent = shopPanel
+addCorner(shopClose, 0.5)
+
+local shopScroll = Instance.new("ScrollingFrame")
+shopScroll.Name = "ShopItems"
+shopScroll.Position = UDim2.new(0, 8, 0, 66)
+shopScroll.Size = UDim2.new(1, -16, 1, -74)
+shopScroll.BackgroundTransparency = 1
+shopScroll.BorderSizePixel = 0
+shopScroll.ScrollBarThickness = 8
+shopScroll.CanvasSize = UDim2.new(0, 0, 0, #SHOP_ITEMS * 66)
+shopScroll.ZIndex = 21
+shopScroll.Parent = shopPanel
+
+local shopTypeLabels = {
+	Title = "TITLE",
+	ShoveTrail = "SHOVE TRAIL",
+	DashTrail = "DASH TRAIL",
+	RingOutEffect = "RING-OUT FX",
+}
+
+local shopRows = {}
+for index, item in SHOP_ITEMS do
+	local row = Instance.new("Frame")
+	row.Name = "Item_" .. tostring(item.Id)
+	row.Position = UDim2.new(0, 0, 0, (index - 1) * 66)
+	row.Size = UDim2.new(1, -8, 0, 60)
+	row.BackgroundColor3 = Color3.fromRGB(28, 28, 58)
+	row.BackgroundTransparency = 0.15
+	row.BorderSizePixel = 0
+	row.ZIndex = 22
+	row.Parent = shopScroll
+	addCorner(row, 0.16)
+
+	local swatch = Instance.new("Frame")
+	swatch.Name = "Swatch"
+	swatch.Position = UDim2.new(0, 10, 0.5, 0)
+	swatch.AnchorPoint = Vector2.new(0, 0.5)
+	swatch.Size = UDim2.fromOffset(24, 24)
+	swatch.BackgroundColor3 = item.Color or COLOR_GOLD
+	swatch.BorderSizePixel = 0
+	swatch.ZIndex = 23
+	swatch.Parent = row
+	addCorner(swatch, 0.5)
+
+	local typeLbl = newLabel(row, "TypeLabel", shopTypeLabels[item.Type] or string.upper(tostring(item.Type)), 12, COLOR_SOFT, UDim2.new(0, 44, 0, 8), UDim2.new(1, -162, 0, 16), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	typeLbl.ZIndex = 23
+
+	local nameLbl = newLabel(row, "NameLabel", tostring(item.Name), 18, COLOR_WHITE, UDim2.new(0, 44, 0, 26), UDim2.new(1, -162, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.ZIndex = 23
+
+	local actionBtn = Instance.new("TextButton")
+	actionBtn.Name = "ActionButton"
+	actionBtn.Text = tostring(item.Price) .. " C"
+	actionBtn.Font = FONT
+	actionBtn.TextSize = 15
+	actionBtn.TextColor3 = COLOR_WHITE
+	actionBtn.BackgroundColor3 = COLOR_BUTTON_READY
+	actionBtn.BorderSizePixel = 0
+	actionBtn.AnchorPoint = Vector2.new(1, 0.5)
+	actionBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	actionBtn.Size = UDim2.fromOffset(108, 34)
+	actionBtn.ZIndex = 23
+	actionBtn.Parent = row
+	addCorner(actionBtn, 0.5)
+
+	shopRows[index] = {
+		item = item,
+		button = actionBtn,
+	}
+end
+
+local function refreshShopUi()
+	local coins = math.floor(tonumber(shopInfo.coins) or 0)
+	shopCoinsLabel.Text = string.format("COINS: %d", coins)
+	local owned = shopInfo.owned or {}
+	local equipped = shopInfo.equipped or {}
+
+	for _, row in shopRows do
+		local item = row.item
+		local isOwned = owned[item.Id] == true
+		local isEquipped = equipped[item.Type] == item.Id
+		if isEquipped then
+			setTrackButton(row.button, "EQUIPPED", false, COLOR_BUTTON_OFF)
+		elseif isOwned then
+			setTrackButton(row.button, "EQUIP", true, Color3.fromRGB(90, 180, 255))
+		elseif coins >= (item.Price or 0) then
+			setTrackButton(row.button, tostring(item.Price) .. " COINS", true, Color3.fromRGB(240, 165, 50))
+		else
+			setTrackButton(row.button, tostring(item.Price) .. " COINS", false, COLOR_BUTTON_OFF)
+		end
+	end
+end
+
+for _, row in shopRows do
+	row.button.Activated:Connect(function()
+		local txt = row.button.Text
+		if txt == "EQUIP" then
+			shopAction:FireServer("equip", row.item.Id)
+		elseif row.button.BackgroundColor3 ~= COLOR_BUTTON_OFF and string.find(txt, "COINS", 1, true) then
+			shopAction:FireServer("buy", row.item.Id)
+		end
+	end)
+end
+
+shopButton.Activated:Connect(function()
+	local opening = not shopPanel.Visible
+	shopPanel.Visible = opening
+	if opening then
+		passPanel.Visible = false
+		shopAction:FireServer("refresh")
+		refreshShopUi()
+	end
+end)
+shopClose.Activated:Connect(function()
+	shopPanel.Visible = false
+end)
+
+passButton.Activated:Connect(function()
+	if passPanel.Visible then
+		shopPanel.Visible = false
+	end
+end)
+
+shopStateEvent.OnClientEvent:Connect(function(state)
+	if type(state) ~= "table" then
+		return
+	end
+	shopInfo.coins = tonumber(state.coins) or 0
+	shopInfo.owned = state.owned or {}
+	shopInfo.equipped = state.equipped or {}
+	refreshShopUi()
+end)
+
+refreshShopUi()
 
 -- ============================================================================
 -- Local state
@@ -5735,6 +6241,13 @@ end
 local function refreshRewards(info)
 	coinTotalLabel.Text = "COINS " .. tostring(info.coinsTotal or 0)
 	coinRoundLabel.Text = "+" .. tostring(info.coinsRound or 0) .. " THIS ROUND"
+	local liveCoins = math.floor(tonumber(info.coinsTotal) or 0)
+	if shopInfo.coins ~= liveCoins then
+		shopInfo.coins = liveCoins
+		if shopPanel.Visible then
+			refreshShopUi()
+		end
+	end
 
 	local quests = info.quests or {}
 	local shown = 0
@@ -6265,7 +6778,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="21">
+  <Item class="Workspace" referent="22">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

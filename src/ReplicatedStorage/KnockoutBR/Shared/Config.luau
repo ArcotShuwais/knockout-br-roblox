@@ -418,4 +418,21 @@ Config.BattlePass = {
 	},
 }
 
+-- ============================================================================
+-- COSMETIC SHOP (spend earned coins on titles, trails and ring-out effects)
+-- Uses the same cosmetic Type names as Config.BattlePass, saved in Economy's
+-- DataStore record (shopOwned + passEquipped). Server checks every purchase.
+-- ============================================================================
+Config.Shop = {
+	Items = {
+		{ Id = "title_brawler", Type = "Title", Name = "Brawler", Price = 50 },
+		{ Id = "title_ring_king", Type = "Title", Name = "Ring King", Price = 120 },
+		{ Id = "trail_shove_gold", Type = "ShoveTrail", Name = "Gold Burst Trail", Price = 80, Color = Color3.fromRGB(255, 214, 80) },
+		{ Id = "trail_shove_crimson", Type = "ShoveTrail", Name = "Crimson Blast Trail", Price = 100, Color = Color3.fromRGB(255, 75, 95) },
+		{ Id = "trail_dash_emerald", Type = "DashTrail", Name = "Emerald Dash Trail", Price = 90, Color = Color3.fromRGB(90, 235, 160) },
+		{ Id = "ko_starburst", Type = "RingOutEffect", Name = "Starburst Ring-Out", Price = 110, Color = Color3.fromRGB(255, 235, 120) },
+		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 130, Color = Color3.fromRGB(130, 225, 255) },
+	},
+}
+
 return Config

@@ -71,6 +71,8 @@ local Remotes = {
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
 	PassAction = makeRemoteEvent(remotesFolder, "PassAction"), -- phone -> server: claim a Battle Pass reward ("claim", tier, track) or ("buyPremium")
 	PassState = makeRemoteEvent(remotesFolder, "PassState"), -- server -> phone: pass XP, claimed keys, premium flag, equipped rewards
+	ShopAction = makeRemoteEvent(remotesFolder, "ShopAction"), -- phone -> server: ("buy", itemId) / ("equip", itemId) / ("refresh")
+	ShopState = makeRemoteEvent(remotesFolder, "ShopState"), -- server -> phone: coins, owned shop item ids, equipped map
 }
 
 -- ============================================================================

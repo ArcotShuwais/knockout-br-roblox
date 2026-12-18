@@ -64,6 +64,7 @@ local DEFAULT_SAVE = {
 	passClaimed = {},
 	passPremium = false,
 	passEquipped = {},
+	shopOwned = {},
 }
 
 local function isBadNumber(n, tooBig)
@@ -131,6 +132,7 @@ local function toSaveRecord(value)
 		passClaimed = {},
 		passPremium = false,
 		passEquipped = {},
+		shopOwned = {},
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -140,6 +142,7 @@ local function toSaveRecord(value)
 		record.passClaimed = cleanKeys(value.passClaimed)
 		record.passPremium = value.passPremium == true
 		record.passEquipped = cleanMap(value.passEquipped)
+		record.shopOwned = cleanKeys(value.shopOwned)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -265,6 +268,8 @@ local function newData()
 			claimed = {}, -- [reward key] = true
 			equipped = {}, -- [reward Type] = reward Id (newest claim wins)
 		},
+		-- Shop owned cosmetic IDs (see ShopService.luau).
+		shopOwned = {}, -- [itemId] = true
 	}
 	fillQuests(data)
 	return data
@@ -303,6 +308,9 @@ local function loadCoins(player, data)
 				data.pass.equipped[kind] = id
 			end
 		end
+		for _, id in record.shopOwned do
+			data.shopOwned[id] = true
+		end
 	end
 	data.loaded = true
 end
@@ -325,19 +333,25 @@ local function saveNow(player, data, force)
 
 	local value = math.floor(data.coinsTotal)
 	local claimed, equippedText = passSnapshot(data.pass)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText }, "|")
+	local owned = {}
+	for id in data.shopOwned do
+		table.insert(owned, id)
+	end
+	table.sort(owned)
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ",") }, "|")
 	if signature == data.lastSavedSig then
 		return -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins and pass fields go out together in one record.
+	-- Coins, pass fields and shop ownership go out together in one record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
 		passClaimed = claimed,
 		passPremium = data.pass.premium,
 		passEquipped = cleanMap(data.pass.equipped),
+		shopOwned = owned,
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -542,6 +556,41 @@ function Economy.saveAll()
 	for player, data in playerData do
 		saveNow(player, data, false)
 	end
+end
+
+-- Read a player's current coin total (0 if not loaded).
+function Economy.getCoins(player)
+	local data = playerData[player]
+	if not data then
+		return 0
+	end
+	return math.floor(data.coinsTotal)
+end
+
+-- Deduct coins on the server if the player can afford it. Returns true on success.
+function Economy.spendCoins(player, amount)
+	if not player then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	amount = math.floor(tonumber(amount) or 0)
+	if amount < 0 or data.coinsTotal < amount then
+		return false
+	end
+	data.coinsTotal -= amount
+	return true
+end
+
+-- Map of [itemId] = true for cosmetics bought in the shop.
+function Economy.getShopOwned(player)
+	local data = playerData[player]
+	if not data then
+		return nil
+	end
+	return data.shopOwned
 end
 
 -- The Battle Pass part of one player's data: { xp, premium, claimed, equipped }.

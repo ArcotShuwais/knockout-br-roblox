@@ -30,6 +30,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
+local ShopService = require(script.Parent:WaitForChild("ShopService"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
 local RoundManager = {}
@@ -539,6 +540,7 @@ function RoundManager.init(remotes)
 
 	-- Battle Pass: claim remote, XP hook for quests, round events.
 	BattlePass.init(Remotes)
+	ShopService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
@@ -624,6 +626,7 @@ function RoundManager.start()
 	-- PlayerAdded / PlayerRemoving itself.
 	Economy.init(Remotes)
 	BattlePass.start()
+	ShopService.start()
 
 	-- A player who joins while a round is already being set up or played is too
 	-- late for that round, so they only watch it. They have no character for

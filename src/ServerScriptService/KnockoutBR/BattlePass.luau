@@ -105,6 +105,19 @@ local function burst(position, color, size)
 	Debris:AddItem(part, 1.2)
 end
 
+local function findShopItem(itemType, itemId)
+	local shop = Config.Shop
+	if type(shop) ~= "table" or type(shop.Items) ~= "table" then
+		return nil
+	end
+	for _, item in shop.Items do
+		if item.Type == itemType and item.Id == itemId then
+			return item
+		end
+	end
+	return nil
+end
+
 local function applyOverheadTitle(player)
 	local pass = Economy.getPass(player)
 	local character = player.Character
@@ -131,6 +144,12 @@ local function applyOverheadTitle(player)
 					titleText = reward.Name
 				end
 			end
+		end
+	end
+	if not titleText then
+		local shopItem = findShopItem("Title", titleId)
+		if shopItem then
+			titleText = shopItem.Name
 		end
 	end
 	if not titleText then
@@ -318,6 +337,18 @@ end
 -- Round hooks (called by RoundManager)
 -- ============================================================================
 
+function BattlePass.sendState(player)
+	sendState(player)
+end
+
+function BattlePass.applyEquipped(player, itemType)
+	if itemType == "Aura" then
+		pcall(applyAura, player)
+	elseif itemType == "Title" then
+		pcall(applyOverheadTitle, player)
+	end
+end
+
 -- A player shoved: show their equipped Shove Trail / Striped Glove burst.
 function BattlePass.onShove(fighter)
 	local pass = fighter and fighter.player and Economy.getPass(fighter.player)
@@ -330,8 +361,14 @@ function BattlePass.onShove(fighter)
 	end
 	local origin = root.Position + root.CFrame.LookVector * 5
 	pcall(function()
-		if pass.equipped.ShoveTrail == "trail_shove_neon_cyan" then
+		local trailId = pass.equipped.ShoveTrail
+		if trailId == "trail_shove_neon_cyan" then
 			burst(origin, Color3.fromRGB(60, 230, 255), 1.3)
+		elseif trailId then
+			local shopItem = findShopItem("ShoveTrail", trailId)
+			if shopItem and shopItem.Color then
+				burst(origin, shopItem.Color, 1.3)
+			end
 		end
 		if pass.equipped.ShoveSkin == "skin_shove_striped_glove" then
 			burst(origin, Color3.fromRGB(255, 90, 90), 1.0)
@@ -351,8 +388,14 @@ function BattlePass.onAbility(fighter, abilityId)
 	end
 	local position = root.Position
 	pcall(function()
-		if pass.equipped.DashTrail == "trail_dash_electric_spark" and abilityId == "DashStrike" then
+		local dashTrailId = pass.equipped.DashTrail
+		if dashTrailId == "trail_dash_electric_spark" and abilityId == "DashStrike" then
 			burst(position, Color3.fromRGB(255, 240, 120), 1.2)
+		elseif dashTrailId and abilityId == "DashStrike" then
+			local shopItem = findShopItem("DashTrail", dashTrailId)
+			if shopItem and shopItem.Color then
+				burst(position, shopItem.Color, 1.2)
+			end
 		end
 		local skin = pass.equipped.AbilitySkin
 		if skin == "skin_dash_frostbite" and abilityId == "DashStrike" then
@@ -386,6 +429,11 @@ function BattlePass.onEliminated(fighter)
 			burst(position, Color3.fromRGB(255, 240, 120), 1.7)
 		elseif kind == "ko_black_hole" then
 			burst(position, Color3.fromRGB(150, 90, 255), 2.1)
+		else
+			local shopItem = findShopItem("RingOutEffect", kind)
+			if shopItem and shopItem.Color then
+				burst(position, shopItem.Color, 1.6)
+			end
 		end
 	end)
 end
