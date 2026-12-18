@@ -5817,9 +5817,9 @@ local passPanel = Instance.new("Frame")
 passPanel.Name = "PassPanel"
 passPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 passPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
-passPanel.Size = UDim2.new(0.94, 0, 0.86, 0)
+passPanel.Size = UDim2.new(0.90, 0, 0.80, 0)
 passPanel.BackgroundColor3 = COLOR_PANEL
-passPanel.BackgroundTransparency = 0.04
+passPanel.BackgroundTransparency = 0.02
 passPanel.BorderSizePixel = 0
 passPanel.Visible = false
 passPanel.ZIndex = 20
@@ -6091,9 +6091,9 @@ local shopPanel = Instance.new("Frame")
 shopPanel.Name = "ShopPanel"
 shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 shopPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
-shopPanel.Size = UDim2.new(0.92, 0, 0.84, 0)
+shopPanel.Size = UDim2.new(0.90, 0, 0.80, 0)
 shopPanel.BackgroundColor3 = COLOR_PANEL
-shopPanel.BackgroundTransparency = 0.04
+shopPanel.BackgroundTransparency = 0.02
 shopPanel.BorderSizePixel = 0
 shopPanel.Visible = false
 shopPanel.ZIndex = 20
@@ -6232,6 +6232,12 @@ for _, row in shopRows do
 	end)
 end
 
+shopPanel:GetPropertyChangedSignal("Visible"):Connect(function()
+	if shopPanel.Visible then
+		refreshShopUi()
+	end
+end)
+
 shopButton.Activated:Connect(function()
 	local opening = not shopPanel.Visible
 	shopPanel.Visible = opening
@@ -6341,9 +6347,7 @@ local function refreshRewards(info)
 	local liveCoins = math.floor(tonumber(info.coinsTotal) or 0)
 	if shopInfo.coins ~= liveCoins then
 		shopInfo.coins = liveCoins
-		if shopPanel.Visible then
-			refreshShopUi()
-		end
+		refreshShopUi()
 	end
 
 	local quests = info.quests or {}
