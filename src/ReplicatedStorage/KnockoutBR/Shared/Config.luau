@@ -382,7 +382,7 @@ Config.Sounds = {
 -- the server.
 --
 -- Two IDs to fill in later (both 0 = not for sale yet):
---   PremiumGamePassId  - the "Season 1 Premium Pass" GamePass (about 399 Robux)
+--   PremiumGamePassId  - the "Season 1 Premium Pass" GamePass (249 Robux)
 --   TierSkipProductId  - optional Developer Product for a tier skip (reserved)
 -- With PremiumGamePassId = 0 nobody owns Premium and the panel shows the
 -- Premium track as "SOON". With a real ID the pass checks ownership on join
@@ -391,8 +391,8 @@ Config.Sounds = {
 Config.BattlePass = {
 	SeasonId = "S1",
 	SeasonName = "Season 1: Shove Off!",
-	PremiumGamePassId = 0, -- placeholder, real GamePass ID comes later (~399 Robux)
-	PremiumPriceRobux = 399,
+	PremiumGamePassId = 2136138874, -- Season 1 Premium Pass
+	PremiumPriceRobux = 249,
 	TierSkipProductId = 0,
 
 	-- Pass XP for real players only (server-granted).

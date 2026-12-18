@@ -493,7 +493,14 @@ end
 -- ============================================================================
 
 function BattlePass.checkPremium(player)
+	-- Wait briefly for Economy to initialize this player's record on join
+	-- (avoids missing ownership if PlayerAdded fires before Economy.onPlayerAdded).
+	local deadline = os.clock() + 5
 	local pass = Economy.getPass(player)
+	while not pass and player.Parent and os.clock() < deadline do
+		task.wait(0.1)
+		pass = Economy.getPass(player)
+	end
 	if not pass then
 		return
 	end
