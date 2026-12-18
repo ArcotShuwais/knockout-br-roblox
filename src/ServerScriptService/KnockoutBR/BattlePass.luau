@@ -105,6 +105,59 @@ local function burst(position, color, size)
 	Debris:AddItem(part, 1.2)
 end
 
+local function applyOverheadTitle(player)
+	local pass = Economy.getPass(player)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local head = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("PassTitleTag")
+	if old then
+		old:Destroy()
+	end
+	local titleId = pass and pass.equipped and pass.equipped.Title
+	if not titleId then
+		return
+	end
+	local titleText = nil
+	for _, tier in BP.Tiers do
+		for _, list in { tier.Free, tier.Premium } do
+			for _, reward in list do
+				if reward.Type == "Title" and reward.Id == titleId then
+					titleText = reward.Name
+				end
+			end
+		end
+	end
+	if not titleText then
+		return
+	end
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "PassTitleTag"
+	gui.Size = UDim2.fromOffset(180, 24)
+	gui.StudsOffset = Vector3.new(0, 2.7, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 80
+	gui.Adornee = head
+	gui.Parent = head
+
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.Text = titleText
+	label.TextSize = 16
+	label.TextColor3 = Color3.fromRGB(255, 214, 80)
+	label.TextStrokeColor3 = Color3.fromRGB(18, 12, 40)
+	label.TextStrokeTransparency = 0
+	label.Parent = gui
+end
+
 -- Looping aura ring around the character when an Aura is equipped.
 local function applyAura(player)
 	local pass = Economy.getPass(player)
@@ -219,6 +272,8 @@ local function applyReward(player, pass, reward)
 	pass.equipped[reward.Type] = reward.Id
 	if reward.Type == "Aura" then
 		applyAura(player)
+	elseif reward.Type == "Title" then
+		applyOverheadTitle(player)
 	end
 end
 
@@ -417,11 +472,12 @@ function BattlePass.start()
 		thresholds[tier.Tier] = sum
 	end
 
-	Players.PlayerAdded:Connect(function(player)
+	local function setupPlayer(player)
 		selected[player] = 1
 		player.CharacterAdded:Connect(function()
 			task.wait(0.3)
 			pcall(applyAura, player)
+			pcall(applyOverheadTitle, player)
 		end)
 		task.spawn(function()
 			BattlePass.checkPremium(player)
@@ -430,15 +486,24 @@ function BattlePass.start()
 			task.delay(1.5, function()
 				if player.Parent then
 					sendState(player)
+					pcall(applyAura, player)
+					pcall(applyOverheadTitle, player)
 				end
 			end)
 			task.delay(4, function()
 				if player.Parent then
 					sendState(player)
+					pcall(applyAura, player)
+					pcall(applyOverheadTitle, player)
 				end
 			end)
 		end)
-	end)
+	end
+
+	for _, player in Players:GetPlayers() do
+		setupPlayer(player)
+	end
+	Players.PlayerAdded:Connect(setupPlayer)
 
 	Players.PlayerRemoving:Connect(function(player)
 		selected[player] = nil

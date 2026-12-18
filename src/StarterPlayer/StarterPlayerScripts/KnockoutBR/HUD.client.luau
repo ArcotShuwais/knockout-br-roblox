@@ -295,7 +295,7 @@ questPanel.BorderSizePixel = 0
 questPanel.Parent = screenGui
 addCorner(questPanel, 0.2)
 
-newLabel(
+local questHeader = newLabel(
 	questPanel,
 	"QuestHeader",
 	"QUESTS",
@@ -381,12 +381,17 @@ local toast = newLabel(
 	28,
 	COLOR_GOLD,
 	UDim2.new(0.5, 0, 0.66, 0),
-	UDim2.new(0.9, 0, 0, 40),
+	UDim2.new(0.56, 0, 0, 40),
 	Vector2.new(0.5, 0.5)
 )
+toast.TextScaled = true
 toast.TextStrokeColor3 = COLOR_STROKE
 toast.TextStrokeTransparency = 0
 toast.Visible = false
+local toastSizeLimit = Instance.new("UITextSizeConstraint")
+toastSizeLimit.MaxTextSize = 28
+toastSizeLimit.MinTextSize = 14
+toastSizeLimit.Parent = toast
 
 -- "SPECTATING" pill along the bottom edge
 local spectateLabel = newLabel(
@@ -421,25 +426,159 @@ abilityLabelLimit.MaxTextSize = 26
 abilityLabelLimit.MinTextSize = 10
 abilityLabelLimit.Parent = abilityLabel
 
--- Size the buttons from the screen height so they fit small and big phones.
+-- Responsive HUD sizing: fits compact Android landscape phones (e.g. 705x338)
+-- without overlapping TopBar, PlayerList, QuestPanel, thumbstick, or ability buttons.
+local isCompactHud = false
+local currentQuestCount = 0
+local coinPopupBaseX = 172
+local coinPopupBaseY = 62
+local passButton = nil -- created right below; layoutHud guards nil
+local passTitleLabel = nil -- created right below; layoutHud guards nil
+
+local function updateQuestPanelSize()
+	if currentQuestCount <= 0 then
+		questPanel.Visible = false
+		return
+	end
+	local rowStep = if isCompactHud then 16 else 22
+	local rowTop = if isCompactHud then 18 else 24
+	local panelW = if isCompactHud then 154 else 204
+	local rowTextSize = if isCompactHud then 12 else 16
+	questHeader.TextSize = if isCompactHud then 10 else 13
+	questHeader.Position = UDim2.new(0, 10, 0, if isCompactHud then 4 else 5)
+	for i, row in questRows do
+		row.TextSize = rowTextSize
+		row.Position = UDim2.new(0, 10, 0, rowTop + (i - 1) * rowStep)
+		row.Size = UDim2.new(1, -16, 0, if isCompactHud then 15 else 20)
+	end
+	questPanel.Size = UDim2.fromOffset(panelW, rowTop + currentQuestCount * rowStep + 4)
+	questPanel.Visible = true
+end
+
 local function layoutHud()
 	local camera = Workspace.CurrentCamera
 	local viewport = Vector2.new(1280, 720)
 	if camera then
 		viewport = camera.ViewportSize
 	end
-	local shoveSize = math.clamp(math.floor(viewport.Y * 0.27), 86, 132)
-	local abilitySize = math.floor(shoveSize * 0.8)
-	local margin = 22
+	isCompactHud = viewport.Y < 450 or viewport.X < 900
 
-	shoveButton.Size = UDim2.fromOffset(shoveSize, shoveSize)
-	shoveButton.Position = UDim2.new(1, -24, 1, -margin)
-	shoveLabel.TextSize = math.floor(shoveSize * 0.24)
+	if isCompactHud then
+		topBar.Position = UDim2.new(0.5, 0, 0, 4)
+		topBar.Size = UDim2.fromOffset(math.min(310, math.max(240, viewport.X - 200)), 36)
+		aliveLabel.TextSize = 16
+		aliveLabel.Position = UDim2.new(0, 14, 0.5, 0)
+		aliveLabel.Size = UDim2.fromOffset(100, 28)
+		roundLabel.TextSize = 11
+		roundLabel.Size = UDim2.fromOffset(72, 24)
+		timerLabel.TextSize = 16
+		timerLabel.Position = UDim2.new(1, -14, 0.5, 0)
+		timerLabel.Size = UDim2.fromOffset(72, 28)
 
-	-- The ability button sits right above SHOVE, where the thumb can reach it.
-	abilityButton.Size = UDim2.fromOffset(abilitySize, abilitySize)
-	abilityButton.Position = UDim2.new(1, -24, 1, -(margin + shoveSize + 14))
-	abilityLabelLimit.MaxTextSize = math.max(12, math.floor(abilitySize * 0.24))
+		coinBar.Position = UDim2.new(0.5, 0, 0, 44)
+		coinBar.Size = UDim2.fromOffset(244, 24)
+		coinTotalLabel.TextSize = 14
+		coinTotalLabel.Position = UDim2.new(0, 10, 0.5, 0)
+		coinTotalLabel.Size = UDim2.fromOffset(102, 20)
+		coinRoundLabel.TextSize = 12
+		coinRoundLabel.Position = UDim2.new(1, -10, 0.5, 0)
+		coinRoundLabel.Size = UDim2.fromOffset(120, 20)
+		coinPopupBaseX = 128
+		coinPopupBaseY = 44
+		coinPopup.TextSize = 19
+
+		if passTitleLabel then
+			passTitleLabel.Position = UDim2.new(0.5, 0, 0, 70)
+			passTitleLabel.Size = UDim2.fromOffset(260, 18)
+			passTitleLabel.TextSize = 14
+		end
+
+		warningLabel.Position = UDim2.new(0.5, 0, 0, 90)
+		warningLabel.Size = UDim2.fromOffset(280, 24)
+		warningLabel.TextSize = 18
+
+		-- Left column: PASS button at top-left, quests cleanly below it & above thumbstick.
+		if passButton then
+			passButton.AnchorPoint = Vector2.new(0, 0)
+			passButton.Position = UDim2.new(0, 8, 0, 6)
+			passButton.Size = UDim2.fromOffset(72, 28)
+			passButton.TextSize = 15
+		end
+		questPanel.AnchorPoint = Vector2.new(0, 0)
+		questPanel.Position = UDim2.new(0, 8, 0, 72)
+
+		spectateLabel.Size = UDim2.fromOffset(math.max(220, math.min(360, viewport.X - 240)), 28)
+		spectateLabel.TextSize = 14
+		toast.Size = UDim2.new(0.52, 0, 0, 28)
+		toastSizeLimit.MaxTextSize = 20
+
+		local shoveSize = math.clamp(math.floor(viewport.Y * 0.25), 74, 88)
+		local abilitySize = math.floor(shoveSize * 0.78)
+		shoveButton.Size = UDim2.fromOffset(shoveSize, shoveSize)
+		shoveButton.Position = UDim2.new(1, -16, 1, -14)
+		shoveLabel.TextSize = math.floor(shoveSize * 0.24)
+		abilityButton.Size = UDim2.fromOffset(abilitySize, abilitySize)
+		abilityButton.Position = UDim2.new(1, -16, 1, -(14 + shoveSize + 10))
+		abilityLabelLimit.MaxTextSize = math.max(11, math.floor(abilitySize * 0.24))
+	else
+		topBar.Position = UDim2.new(0.5, 0, 0, 8)
+		topBar.Size = UDim2.fromOffset(430, 50)
+		aliveLabel.TextSize = 23
+		aliveLabel.Position = UDim2.new(0, 22, 0.5, 0)
+		aliveLabel.Size = UDim2.fromOffset(132, 40)
+		roundLabel.TextSize = 14
+		roundLabel.Size = UDim2.fromOffset(96, 30)
+		timerLabel.TextSize = 23
+		timerLabel.Position = UDim2.new(1, -22, 0.5, 0)
+		timerLabel.Size = UDim2.fromOffset(110, 40)
+
+		coinBar.Position = UDim2.new(0.5, 0, 0, 62)
+		coinBar.Size = UDim2.fromOffset(320, 30)
+		coinTotalLabel.TextSize = 18
+		coinTotalLabel.Position = UDim2.new(0, 14, 0.5, 0)
+		coinTotalLabel.Size = UDim2.fromOffset(135, 26)
+		coinRoundLabel.TextSize = 15
+		coinRoundLabel.Position = UDim2.new(1, -14, 0.5, 0)
+		coinRoundLabel.Size = UDim2.fromOffset(155, 26)
+		coinPopupBaseX = 172
+		coinPopupBaseY = 62
+		coinPopup.TextSize = 26
+
+		if passTitleLabel then
+			passTitleLabel.Position = UDim2.new(0.5, 0, 0, 96)
+			passTitleLabel.Size = UDim2.fromOffset(360, 22)
+			passTitleLabel.TextSize = 19
+		end
+
+		warningLabel.Position = UDim2.new(0.5, 0, 0, 120)
+		warningLabel.Size = UDim2.fromOffset(440, 34)
+		warningLabel.TextSize = 26
+
+		if passButton then
+			passButton.AnchorPoint = Vector2.new(0, 0)
+			passButton.Position = UDim2.new(0, 12, 0, 12)
+			passButton.Size = UDim2.fromOffset(90, 36)
+			passButton.TextSize = 20
+		end
+		questPanel.AnchorPoint = Vector2.new(0, 0.5)
+		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
+
+		spectateLabel.Size = UDim2.fromOffset(450, 34)
+		spectateLabel.TextSize = 20
+		toast.Size = UDim2.new(0.56, 0, 0, 40)
+		toastSizeLimit.MaxTextSize = 28
+
+		local shoveSize = math.clamp(math.floor(viewport.Y * 0.27), 86, 132)
+		local abilitySize = math.floor(shoveSize * 0.8)
+		local margin = 22
+		shoveButton.Size = UDim2.fromOffset(shoveSize, shoveSize)
+		shoveButton.Position = UDim2.new(1, -24, 1, -margin)
+		shoveLabel.TextSize = math.floor(shoveSize * 0.24)
+		abilityButton.Size = UDim2.fromOffset(abilitySize, abilitySize)
+		abilityButton.Position = UDim2.new(1, -24, 1, -(margin + shoveSize + 14))
+		abilityLabelLimit.MaxTextSize = math.max(12, math.floor(abilitySize * 0.24))
+	end
+	updateQuestPanelSize()
 end
 
 local viewportConnection = nil
@@ -498,12 +637,12 @@ local function rewardNames(list)
 end
 
 -- Equipped title, shown under the coin pill.
-local passTitleLabel = newLabel(screenGui, "PlayerTitleLabel", "", 19, COLOR_GOLD, UDim2.new(0.5, 0, 0, 96), UDim2.fromOffset(360, 22), Vector2.new(0.5, 0))
+passTitleLabel = newLabel(screenGui, "PlayerTitleLabel", "", 19, COLOR_GOLD, UDim2.new(0.5, 0, 0, 96), UDim2.fromOffset(360, 22), Vector2.new(0.5, 0))
 passTitleLabel.TextStrokeColor3 = COLOR_STROKE
 passTitleLabel.TextStrokeTransparency = 0
 passTitleLabel.Visible = false
 
-local passButton = Instance.new("TextButton")
+passButton = Instance.new("TextButton")
 passButton.Name = "PassButton"
 passButton.Text = "PASS"
 passButton.Font = FONT
@@ -511,11 +650,12 @@ passButton.TextSize = 20
 passButton.TextColor3 = COLOR_WHITE
 passButton.BackgroundColor3 = Color3.fromRGB(150, 80, 255)
 passButton.BorderSizePixel = 0
-passButton.AnchorPoint = Vector2.new(1, 0)
-passButton.Position = UDim2.new(1, -10, 0, 62)
+passButton.AnchorPoint = Vector2.new(0, 0)
+passButton.Position = UDim2.new(0, 12, 0, 12)
 passButton.Size = UDim2.fromOffset(90, 36)
 passButton.Parent = screenGui
 addCorner(passButton, 0.5)
+layoutHud()
 
 local passPanel = Instance.new("Frame")
 passPanel.Name = "PassPanel"
@@ -823,7 +963,7 @@ local function showCoinPopup(amount)
 	coinPopupStartedAt = now
 	coinPopupUntil = now + COIN_POPUP_TIME
 	coinPopup.Text = "+" .. tostring(coinPopupAmount)
-	coinPopup.Position = UDim2.new(0.5, 172, 0, 62)
+	coinPopup.Position = UDim2.new(0.5, coinPopupBaseX, 0, coinPopupBaseY)
 	coinPopup.TextTransparency = 0
 	coinPopup.TextStrokeTransparency = 0
 	coinPopup.Visible = true
@@ -851,12 +991,8 @@ local function refreshRewards(info)
 			row.Visible = false
 		end
 	end
-	if shown > 0 then
-		questPanel.Size = UDim2.fromOffset(204, 24 + shown * 22 + 4)
-		questPanel.Visible = true
-	else
-		questPanel.Visible = false
-	end
+	currentQuestCount = shown
+	updateQuestPanelSize()
 end
 
 local function showFloorWarning(duration)
@@ -1354,7 +1490,7 @@ RunService.RenderStepped:Connect(function()
 			coinPopup.Visible = false
 		else
 			local t = math.clamp(elapsed / COIN_POPUP_TIME, 0, 1)
-			coinPopup.Position = UDim2.new(0.5, 172, 0, 62 - math.floor(26 * t))
+			coinPopup.Position = UDim2.new(0.5, coinPopupBaseX, 0, coinPopupBaseY - math.floor(26 * t))
 			local fade = math.clamp((t - 0.55) / 0.45, 0, 1)
 			coinPopup.TextTransparency = fade
 			coinPopup.TextStrokeTransparency = fade
