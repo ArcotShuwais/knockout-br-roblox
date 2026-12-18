@@ -71,22 +71,102 @@ local function buildBackdrop()
 	haze.Transparency = 0.72
 	haze.Parent = backdrop
 
-	-- Floating rocks give the arena a sense of height and speed.
+	-- Floating rock islands give the arena a sense of height and depth.
 	local rng = Random.new(20261229)
+	local rockMaterials = { Enum.Material.Slate, Enum.Material.Basalt, Enum.Material.Rock }
+	local rockColors = {
+		Color3.fromRGB(40, 34, 78),
+		Color3.fromRGB(52, 38, 92),
+		Color3.fromRGB(34, 30, 66),
+		Color3.fromRGB(60, 44, 102),
+	}
+	local crystalColors = {
+		Color3.fromRGB(90, 225, 255),
+		Color3.fromRGB(175, 110, 255),
+		Color3.fromRGB(255, 110, 190),
+	}
+
+	local function makeDecorPart(className, name, size, cframe, material, color, parent)
+		local p = Instance.new(className)
+		p.Name = name
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Size = size
+		p.CFrame = cframe
+		p.Material = material
+		p.Color = color
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = parent
+		return p
+	end
+
 	for i = 1, 14 do
-		local rock = Instance.new("Part")
-		rock.Name = "FloatingRock"
-		rock.Anchored = true
-		rock.CanCollide = false
-		rock.CastShadow = false
-		rock.Size = Vector3.new(rng:NextNumber(24, 70), rng:NextNumber(8, 22), rng:NextNumber(24, 70))
-		local angle = rng:NextNumber(0, math.pi * 2)
-		local distance = rng:NextNumber(230, 520)
-		local position = A.Center + Vector3.new(math.cos(angle) * distance, rng:NextNumber(-110, 30), math.sin(angle) * distance)
-		rock.CFrame = CFrame.new(position) * CFrame.Angles(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, 6.28), rng:NextNumber(-0.2, 0.2))
-		rock.Material = Enum.Material.Slate
-		rock.Color = Color3.fromRGB(38, 34, 72)
-		rock.Parent = backdrop
+		local w = rng:NextNumber(24, 62)
+		local h = rng:NextNumber(10, 20)
+		local d = rng:NextNumber(24, 62)
+		local angle = (i - 1) * (math.pi * 2 / 14) + rng:NextNumber(-0.18, 0.18)
+		local distance = rng:NextNumber(240, 500)
+		local position = A.Center + Vector3.new(math.cos(angle) * distance, rng:NextNumber(-100, 36), math.sin(angle) * distance)
+		local baseCF = CFrame.new(position) * CFrame.Angles(rng:NextNumber(-0.18, 0.18), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.18, 0.18))
+		local mat = rockMaterials[rng:NextInteger(1, #rockMaterials)]
+		local col = rockColors[rng:NextInteger(1, #rockColors)]
+
+		local cluster = Instance.new("Model")
+		cluster.Name = "FloatingRock"
+		cluster.Parent = backdrop
+
+		-- Main cap slab
+		makeDecorPart("Part", "Cap", Vector3.new(w, h, d), baseCF, mat, col, cluster)
+
+		-- Tapered wedge crag underneath so the island reads jagged instead of boxy
+		local cragH = rng:NextNumber(16, 36)
+		makeDecorPart(
+			"WedgePart",
+			"Underside",
+			Vector3.new(w * 0.65, cragH, d * 0.72),
+			baseCF * CFrame.new(0, -(h * 0.5 + cragH * 0.45), 0) * CFrame.Angles(math.pi, rng:NextNumber(-0.4, 0.4), 0),
+			mat,
+			Color3.new(col.R * 0.78, col.G * 0.78, col.B * 0.85),
+			cluster
+		)
+
+		-- 1-2 jagged side shards
+		local shardCount = rng:NextInteger(1, 2)
+		for s = 1, shardCount do
+			local sa = rng:NextNumber(0, math.pi * 2)
+			local sw = w * rng:NextNumber(0.32, 0.55)
+			local sh = h * rng:NextNumber(0.6, 1.35)
+			local sd = d * rng:NextNumber(0.32, 0.55)
+			makeDecorPart(
+				"WedgePart",
+				"Shard" .. s,
+				Vector3.new(sw, sh, sd),
+				baseCF
+					* CFrame.new(math.cos(sa) * w * 0.42, rng:NextNumber(-h * 0.35, h * 0.2), math.sin(sa) * d * 0.42)
+					* CFrame.Angles(rng:NextNumber(-0.35, 0.35), sa, rng:NextNumber(-0.35, 0.35)),
+				rockMaterials[rng:NextInteger(1, #rockMaterials)],
+				rockColors[rng:NextInteger(1, #rockColors)],
+				cluster
+			)
+		end
+
+		-- Every third island gets a small glowing crystal accent
+		if i % 3 == 0 then
+			local glowCol = crystalColors[(i // 3 - 1) % #crystalColors + 1]
+			makeDecorPart(
+				"WedgePart",
+				"Crystal",
+				Vector3.new(rng:NextNumber(4, 7), rng:NextNumber(12, 22), rng:NextNumber(4, 7)),
+				baseCF * CFrame.new(rng:NextNumber(-w * 0.22, w * 0.22), h * 0.75, rng:NextNumber(-d * 0.22, d * 0.22)) * CFrame.Angles(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, math.pi), rng:NextNumber(-0.25, 0.25)),
+				Enum.Material.Neon,
+				glowCol,
+				cluster
+			)
+		end
 	end
 end
 
@@ -97,7 +177,8 @@ local function buildCore()
 	core.Anchored = true
 	core.Size = Vector3.new(A.TileThickness, A.CoreRadius * 2, A.CoreRadius * 2)
 	-- A Cylinder's flat faces are on its X axis. Rotate it so the axis is vertical.
-	core.CFrame = CFrame.new(A.Center + Vector3.new(0, -A.TileThickness / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	-- Slight +0.02 Y lift keeps Ring 1's inner tile corners cleanly tucked beneath the core circle.
+	core.CFrame = CFrame.new(A.Center + Vector3.new(0, -A.TileThickness / 2 + 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	core.Material = Enum.Material.SmoothPlastic
 	core.Color = A.CoreColor
 	core.TopSurface = Enum.SurfaceType.Smooth
@@ -114,7 +195,7 @@ local function buildCore()
 	emblem.Massless = true
 	emblem.CastShadow = false
 	emblem.Size = Vector3.new(0.12, A.CoreRadius * 1.3, A.CoreRadius * 1.3)
-	emblem.CFrame = CFrame.new(A.Center + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	emblem.CFrame = CFrame.new(A.Center + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	emblem.Material = Enum.Material.Neon
 	emblem.Color = A.EmblemColor
 	emblem.Parent = core
@@ -132,21 +213,25 @@ local function buildTileRing(ringIndex)
 	local parts = {}
 	local centers = {}
 	local radius = A.CoreRadius + (ringIndex - 0.5) * A.TileDepth
+	local outerRadius = radius + A.TileDepth / 2
 	local count = math.max(3, math.floor((2 * math.pi * radius) / A.TileDepth))
-	local arcWidth = (2 * math.pi * radius) / count
+	-- Size tiles to the OUTER ring chord so no wedge/V-shaped gaps appear.
+	local outerWidth = 2 * outerRadius * math.sin(math.pi / count) + 0.2
 	local color = A.RingColors[(ringIndex - 1) % #A.RingColors + 1]
 	local rng = Random.new(ringIndex * 7919)
 
 	for i = 0, count - 1 do
 		local angle = (i + 0.5) * (2 * math.pi / count)
 		local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local position = A.Center + direction * radius + Vector3.new(0, -A.TileThickness / 2, 0)
+		-- Tiny alternating height bias prevents Z-fighting where inner corners overlap.
+		local yBias = (i % 2) * 0.004
+		local position = A.Center + direction * radius + Vector3.new(0, -A.TileThickness / 2 + yBias, 0)
 
 		local tile = Instance.new("Part")
 		tile.Name = "Tile_R" .. ringIndex
 		tile.Anchored = true
-		-- X runs along the ring (arc), Z runs across the ring (depth).
-		tile.Size = Vector3.new(arcWidth - A.TileGap, A.TileThickness, A.TileDepth - A.TileGap)
+		-- X runs along the ring (outer arc width closes V-gaps), Z runs across the ring (depth).
+		tile.Size = Vector3.new(outerWidth, A.TileThickness, A.TileDepth - 0.12)
 		tile.CFrame = CFrame.lookAt(position, position + direction)
 		tile.Material = Enum.Material.SmoothPlastic
 		-- A small brightness change per tile stops the floor from looking flat.
