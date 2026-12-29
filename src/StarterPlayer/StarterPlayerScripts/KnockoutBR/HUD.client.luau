@@ -4,6 +4,9 @@
 
 	Builds the whole phone HUD in code (no UI objects to add in Studio):
 	  * Top bar:  ALIVE count, ROUND number, round timer.
+	  * Coin pill under the top bar: total coins and coins earned this round.
+	  * Quest panel on the left: the active quests with progress, for example
+	    "KNOCK OUTS 1/3". A finished quest is swapped for a new one.
 	  * Big round SHOVE button in the bottom-right corner, with a cooldown
 	    fill and countdown number. (Desktop test key: E.)
 	  * A second round button right above it for the Power Orb ability you
@@ -12,7 +15,8 @@
 	    (Desktop test key: Q.)
 	  * Big centre banner for the 3-2-1 countdown, "SHOVE!", and the winner.
 	  * "FLOOR CRUMBLING!" warning when a ring turns red.
-	  * Small toasts for hits, knockouts and ability pickups.
+	  * Small toasts for hits, knockouts, ability pickups and finished quests.
+	  * A small "+N" popup next to the coin pill when you earn coins.
 	  * Spectator camera: when you are out, the camera follows the fight
 	    until the next round starts.
 
@@ -51,6 +55,7 @@ ClientFx.start()
 
 local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
 local COLOR_GOLD = Color3.fromRGB(255, 214, 80)
+local COLOR_GAIN = Color3.fromRGB(120, 235, 160) -- green: coins earned this round
 local COLOR_RED = Color3.fromRGB(255, 90, 100)
 local COLOR_SOFT = Color3.fromRGB(210, 212, 240)
 local COLOR_STROKE = Color3.fromRGB(18, 12, 40)
@@ -197,14 +202,114 @@ local timerLabel = newLabel(
 	Enum.TextXAlignment.Right
 )
 
--- "FLOOR CRUMBLING!" label, shown under the top bar during a ring warning.
+-- Coin pill under the top bar: COINS total | +N THIS ROUND
+local coinBar = Instance.new("Frame")
+coinBar.Name = "CoinBar"
+coinBar.AnchorPoint = Vector2.new(0.5, 0)
+coinBar.Position = UDim2.new(0.5, 0, 0, 62)
+coinBar.Size = UDim2.fromOffset(300, 30)
+coinBar.BackgroundColor3 = COLOR_PANEL
+coinBar.BackgroundTransparency = 0.25
+coinBar.BorderSizePixel = 0
+coinBar.Parent = screenGui
+addCorner(coinBar, 0.5)
+local coinBarStroke = Instance.new("UIStroke")
+coinBarStroke.Color = COLOR_WHITE
+coinBarStroke.Transparency = 0.85
+coinBarStroke.Thickness = 1.5
+coinBarStroke.Parent = coinBar
+
+local coinTotalLabel = newLabel(
+	coinBar,
+	"CoinTotalLabel",
+	"COINS 0",
+	18,
+	COLOR_GOLD,
+	UDim2.new(0, 14, 0.5, 0),
+	UDim2.fromOffset(170, 26),
+	Vector2.new(0, 0.5),
+	Enum.TextXAlignment.Left
+)
+
+local coinRoundLabel = newLabel(
+	coinBar,
+	"CoinRoundLabel",
+	"+0 THIS ROUND",
+	15,
+	COLOR_GAIN,
+	UDim2.new(1, -14, 0.5, 0),
+	UDim2.fromOffset(160, 26),
+	Vector2.new(1, 0.5),
+	Enum.TextXAlignment.Right
+)
+
+-- Short "+5" popup that floats up beside the coin pill.
+local coinPopup = newLabel(
+	screenGui,
+	"CoinPopup",
+	"",
+	26,
+	COLOR_GOLD,
+	UDim2.new(0.5, 162, 0, 62),
+	UDim2.fromOffset(120, 32),
+	Vector2.new(0, 0.5),
+	Enum.TextXAlignment.Left
+)
+coinPopup.TextStrokeColor3 = COLOR_STROKE
+coinPopup.TextStrokeTransparency = 0
+coinPopup.Visible = false
+
+-- Quest panel on the left: active quests with progress, e.g. "KNOCK OUTS 1/3".
+local questPanel = Instance.new("Frame")
+questPanel.Name = "QuestPanel"
+questPanel.AnchorPoint = Vector2.new(0, 0.5)
+questPanel.Position = UDim2.new(0, 10, 0.5, 12)
+questPanel.Size = UDim2.fromOffset(204, 94)
+questPanel.BackgroundColor3 = COLOR_PANEL
+questPanel.BackgroundTransparency = 0.3
+questPanel.BorderSizePixel = 0
+questPanel.Parent = screenGui
+addCorner(questPanel, 0.2)
+
+newLabel(
+	questPanel,
+	"QuestHeader",
+	"QUESTS",
+	13,
+	COLOR_GOLD,
+	UDim2.new(0, 12, 0, 5),
+	UDim2.fromOffset(140, 16),
+	Vector2.new(0, 0),
+	Enum.TextXAlignment.Left
+)
+
+local questRows = {}
+local questRowCount = math.clamp(math.floor(Config.Quests.ActiveCount or 3), 1, 10)
+for i = 1, questRowCount do
+	local row = newLabel(
+		questPanel,
+		"QuestRow" .. i,
+		"",
+		16,
+		COLOR_WHITE,
+		UDim2.new(0, 12, 0, 24 + (i - 1) * 22),
+		UDim2.new(1, -20, 0, 20),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	row.Visible = false
+	questRows[i] = row
+end
+questPanel.Visible = false -- shown once the server sends quests
+
+-- "FLOOR CRUMBLING!" label, shown under the coin pill during a ring warning.
 local warningLabel = newLabel(
 	screenGui,
 	"WarningLabel",
 	"FLOOR CRUMBLING!",
 	26,
 	COLOR_RED,
-	UDim2.new(0.5, 0, 0, 66),
+	UDim2.new(0.5, 0, 0, 100),
 	UDim2.fromOffset(440, 34),
 	Vector2.new(0.5, 0)
 )
@@ -349,6 +454,9 @@ local roundInfo = {
 	winnerName = nil,
 	winnerUserId = nil,
 	suddenDeath = false,
+	coinsTotal = 0,
+	coinsRound = 0,
+	quests = {},
 }
 
 -- Local cool-down clocks for the two buttons. They start on the tap (instant
@@ -364,11 +472,69 @@ local toastUntil = 0
 local warningUntil = 0
 local lastCountdownNumber = nil
 
+-- Coin popup state
+local COIN_POPUP_TIME = 0.9 -- seconds the "+N" popup floats up
+local coinPopupAmount = 0
+local coinPopupStartedAt = 0
+local coinPopupUntil = 0
+
 local function showToast(text, color, duration)
 	toast.Text = text
 	toast.TextColor3 = color
 	toast.Visible = true
 	toastUntil = os.clock() + (duration or 1.7)
+end
+
+-- Show "+N" beside the coin pill. Gains that arrive together (for example an
+-- orb pickup that also finishes a quest) add up into one popup.
+local function showCoinPopup(amount)
+	amount = math.floor(tonumber(amount) or 0)
+	if amount <= 0 then
+		return
+	end
+	local now = os.clock()
+	if now < coinPopupUntil then
+		coinPopupAmount += amount
+	else
+		coinPopupAmount = amount
+	end
+	coinPopupStartedAt = now
+	coinPopupUntil = now + COIN_POPUP_TIME
+	coinPopup.Text = "+" .. tostring(coinPopupAmount)
+	coinPopup.Position = UDim2.new(0.5, 162, 0, 62)
+	coinPopup.TextTransparency = 0
+	coinPopup.TextStrokeTransparency = 0
+	coinPopup.Visible = true
+end
+
+-- Coin total, coins this round, and the active quest lines from the server.
+local function refreshRewards(info)
+	coinTotalLabel.Text = "COINS " .. tostring(info.coinsTotal or 0)
+	coinRoundLabel.Text = "+" .. tostring(info.coinsRound or 0) .. " THIS ROUND"
+
+	local quests = info.quests or {}
+	local shown = 0
+	for i, row in questRows do
+		local quest = quests[i]
+		if quest then
+			row.Text = string.format(
+				"%s  %d/%d",
+				tostring(quest.label or "QUEST"),
+				math.floor(tonumber(quest.progress) or 0),
+				math.max(1, math.floor(tonumber(quest.goal) or 1))
+			)
+			row.Visible = true
+			shown = i
+		else
+			row.Visible = false
+		end
+	end
+	if shown > 0 then
+		questPanel.Size = UDim2.fromOffset(204, 24 + shown * 22 + 4)
+		questPanel.Visible = true
+	else
+		questPanel.Visible = false
+	end
 end
 
 local function showFloorWarning(duration)
@@ -577,6 +743,9 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 	aliveLabel.Text = string.format("ALIVE %d/%d", info.alive, info.total)
 	roundLabel.Text = "ROUND " .. tostring(info.round)
 
+	-- Coins (session total, this round) and quest progress
+	refreshRewards(info)
+
 	if info.state == "Active" then
 		local seconds = math.max(0, math.ceil(info.timeLeft))
 		timerLabel.Text = string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
@@ -735,6 +904,13 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			ClientFx.shake(0.5, 0.22)
 			showToast("SMASH!", COLOR_WHITE, 0.9)
 		end
+	elseif kind == "Coins" then
+		-- Sent only to the player who earned the coins.
+		ClientFx.play("Coin", 1.0, 1.0 + math.random() * 0.08)
+		showCoinPopup(message.amount or 0)
+	elseif kind == "QuestComplete" then
+		ClientFx.play("QuestDone", 0.9, 1.0)
+		showToast("QUEST DONE!  +" .. tostring(math.floor(tonumber(message.reward) or 0)) .. " COINS", COLOR_GOLD, 2.4)
 	elseif kind == "Eliminated" then
 		if message.userId == player.UserId then
 			-- You fell: the fall whoosh and a shake.
@@ -838,5 +1014,19 @@ RunService.RenderStepped:Connect(function()
 	end
 	if warningLabel.Visible and now >= warningUntil then
 		warningLabel.Visible = false
+	end
+
+	-- Coin popup: float up and fade out
+	if coinPopup.Visible then
+		local elapsed = now - coinPopupStartedAt
+		if now >= coinPopupUntil then
+			coinPopup.Visible = false
+		else
+			local t = math.clamp(elapsed / COIN_POPUP_TIME, 0, 1)
+			coinPopup.Position = UDim2.new(0.5, 162, 0, 62 - math.floor(26 * t))
+			local fade = math.clamp((t - 0.55) / 0.45, 0, 1)
+			coinPopup.TextTransparency = fade
+			coinPopup.TextStrokeTransparency = fade
+		end
 	end
 end)

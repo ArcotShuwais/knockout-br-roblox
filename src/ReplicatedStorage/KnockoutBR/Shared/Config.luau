@@ -216,6 +216,45 @@ Config.Abilities = {
 }
 
 -- ============================================================================
+-- COINS
+-- Real players earn coins during a round. Coins only add up for now: there is
+-- no shop and nothing to spend them on yet. Bots never earn or keep coins.
+-- Each player's coin total is saved with DataStoreService. If saving is not
+-- available (for example in Studio with API access off), the game still runs
+-- and coins last for the session only.
+-- ============================================================================
+Config.Coins = {
+	Elimination = 5, -- coins when your hit causes a ring-out (within KillCreditWindow)
+	RoundWin = 25, -- bonus coins for winning the round (last one standing)
+	OrbPickup = 2, -- coins for each Power Orb you grab
+	SaveMinInterval = 6, -- seconds between round-end saves, so DataStore is not spammed
+	DataStoreName = "KnockoutBR_Coins_v1", -- DataStore name (change it to start from zero)
+}
+
+-- ============================================================================
+-- QUESTS
+-- Every real player gets ActiveCount quests at a time, picked at random from
+-- Pool. A finished quest pays its reward in coins and is replaced by a new
+-- quest from the pool. Progress is tracked on the server from the same events
+-- as coins: eliminations (Eliminations), round wins (RoundWins) and Power Orb
+-- pickups (OrbPickups). Quests last for the whole session and across rounds.
+-- Quest progress is not saved; a new session starts with new quests.
+-- The HUD shows Label and progress, for example "KNOCK OUTS 1/3".
+-- Keep ActiveCount at or below the number of entries in Pool.
+-- ============================================================================
+Config.Quests = {
+	ActiveCount = 3,
+	Pool = {
+		{ id = "Knockouts3", kind = "Eliminations", label = "KNOCK OUTS", goal = 3, reward = 30 },
+		{ id = "Knockouts6", kind = "Eliminations", label = "KNOCK OUTS", goal = 6, reward = 60 },
+		{ id = "Wins1", kind = "RoundWins", label = "ROUND WINS", goal = 1, reward = 40 },
+		{ id = "Wins2", kind = "RoundWins", label = "ROUND WINS", goal = 2, reward = 90 },
+		{ id = "Orbs5", kind = "OrbPickups", label = "ORB GRABS", goal = 5, reward = 20 },
+		{ id = "Orbs10", kind = "OrbPickups", label = "ORB GRABS", goal = 10, reward = 45 },
+	},
+}
+
+-- ============================================================================
 -- BOTS
 -- They fill empty slots, stay on safe tiles, grab orbs, and fight with a
 -- human-like delay.
@@ -320,6 +359,10 @@ Config.Sounds = {
 	Slam = { id = "rbxassetid://9120703361", volume = 0.95, pitch = 0.62 }, -- heavy downward whoosh
 	Tornado = { id = "rbxassetid://9120703361", volume = 0.9, pitch = 0.85 }, -- long wind wall whoosh
 	Magnet = { id = "rbxassetid://9125646918", volume = 0.85, pitch = 0.8 }, -- pulling shimmer
+
+	-- Coin and quest cues (same public assets, higher pitch)
+	Coin = { id = "rbxassetid://9125646918", volume = 0.75, pitch = 1.7 }, -- short bright coin chime
+	QuestDone = { id = "rbxassetid://1836473422", volume = 0.7, pitch = 1.3 }, -- short quest complete sting
 }
 
 return Config

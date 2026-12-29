@@ -27,6 +27,7 @@ local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild
 local Arena = require(script.Parent:WaitForChild("Arena"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
@@ -92,8 +93,12 @@ broadcastState = function()
 
 	for _, player in Players:GetPlayers() do
 		local fighter = fighterByPlayer[player]
+		local rewards = Economy.buildState(player)
 		Remotes.RoundState:FireClient(player, {
 			state = phase,
+			coinsTotal = rewards.coinsTotal,
+			coinsRound = rewards.coinsRound,
+			quests = rewards.quests,
 			round = roundNumber,
 			alive = alive,
 			total = #fighters,
@@ -273,6 +278,7 @@ end
 
 -- A fighter (player or bot) touched a Power Orb. OrbService already gave them
 -- the random ability; here we tell the HUD so it can show it right away.
+-- Real players also earn coins and quest progress. Bots earn nothing.
 onOrbPickup = function(fighter, abilityId, orb)
 	sendFx({
 		kind = "OrbPickup",
@@ -280,6 +286,11 @@ onOrbPickup = function(fighter, abilityId, orb)
 		ability = abilityId,
 		ring = orb and orb.ring or nil,
 	})
+
+	if not fighter.isBot and fighter.player then
+		Economy.addCoins(fighter.player, Config.Coins.OrbPickup, "orb")
+		Economy.addProgress(fighter.player, "OrbPickups", 1)
+	end
 end
 
 -- ============================================================================
@@ -299,6 +310,11 @@ eliminate = function(fighter, now)
 	end
 	if credit then
 		credit.eliminations += 1
+		-- Ring-out coins and quest progress for the real player who got the credit.
+		if not credit.isBot and credit.player then
+			Economy.addCoins(credit.player, Config.Coins.Elimination, "elimination")
+			Economy.addProgress(credit.player, "Eliminations", 1)
+		end
 	end
 
 	sendFx({
@@ -373,12 +389,27 @@ finishRound = function()
 		end
 	end
 
+	-- Round win coins and quest progress for a real winner.
+	if winner and not winner.isBot and winner.player and winner.player.Parent then
+		Economy.addCoins(winner.player, Config.Coins.RoundWin, "win")
+		Economy.addProgress(winner.player, "RoundWins", 1)
+	end
+
 	sendFx({
 		kind = "Victory",
 		hasWinner = winner ~= nil,
 		userId = winner and winner.userId or nil,
 		isBot = winner ~= nil and winner.isBot or false,
 	})
+
+	-- Save coins at round end. Throttled inside Economy; the task keeps the
+	-- round loop from waiting on DataStore.
+	task.spawn(function()
+		local ok, err = xpcall(Economy.saveAll, debug.traceback)
+		if not ok then
+			warn("[KnockoutBR] Economy.saveAll failed: " .. tostring(err))
+		end
+	end)
 
 	broadcastState()
 end
@@ -424,6 +455,7 @@ local function enterIntermission()
 	table.clear(fighterByPlayer)
 	ShoveService.reset()
 	Abilities.reset()
+	Economy.resetRound() -- "coins this round" starts from zero; quests carry over
 	Arena.reset()
 	OrbService.reset() -- fresh Power Orbs on the new tiles
 	Arena.hidePodium()
@@ -575,6 +607,10 @@ end
 
 -- Call once from Main, after RoundManager.init.
 function RoundManager.start()
+	-- Coins (DataStore save/load) and per-player quests. Economy listens to
+	-- PlayerAdded / PlayerRemoving itself.
+	Economy.init(Remotes)
+
 	-- A player who joins while a round is already being set up or played is too
 	-- late for this round, so they watch from the spectator spot. Next round the
 	-- fighter list is built again and they take a bot's slot.

@@ -1,14 +1,14 @@
-# Knockout BR — Phase 1 + Phase 2 (Power Orbs and 4 abilities)
+# Knockout BR — Phases 1–3 (core loop, Power Orbs + abilities, coins + quests)
 
 A mobile-first arcade **knockback battle royale** for Roblox. No guns, no building, no slow lobbies.
 
-12 fighters drop onto a floating arena made of rings of tiles. The outer ring turns red, shakes, then drops into the void. You get **SHOVE** (a short forward blast) and, if you grab a **Power Orb**, one extra ability. Launch rivals off the edge. Last one standing wins. Rounds last about 2–3 minutes, and the first round starts 3 seconds after the first player joins.
+12 fighters drop onto a floating arena made of rings of tiles. The outer ring turns red, shakes, then drops into the void. You get **SHOVE** (a short forward blast) and, if you grab a **Power Orb**, one extra ability. Launch rivals off the edge. Last one standing wins. Rounds last about 2–3 minutes, and the first round starts 3 seconds after the first player joins. Real players earn **coins** and finish **quests** along the way.
 
-**Repo:** <https://github.com/ArcotShuwais/knockout-br>
+**Repo:** <https://github.com/ArcotShuwais/knockout-br-roblox>
 
 | In the game now | Not built yet (on purpose) |
 | --- | --- |
-| Circular tile arena over a void (edge to edge = 20 s at walk speed 16) | Battle pass, quests, coins, shops, Robux products |
+| Circular tile arena over a void (edge to edge = 20 s at walk speed 16) | Battle pass, shop, spending coins, Robux products |
 | Ring crumble: red warning + shake + tick, 3 s, then the ring drops | Extra abilities beyond the four below, guns, building |
 | SHOVE: forward cone, low knockback, 2.5 s cooldown, server-checked | Emotes, skins, settings screens, leaderboards |
 | LinearVelocity knockback shared by SHOVE and all abilities (tunable in one file) | |
@@ -21,7 +21,9 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Round manager: Waiting → Intermission (3 s) → Active → Podium (3 s) → reset → next round | |
 | Bot fill to 12 fighters, random names + avatars, safe-tile AI, bots can grab orbs and use the abilities | |
 | Phone HUD: big SHOVE button, a second round ability button above it with its own cooldown, timer, alive count | |
-| Screen shake, loud hit sounds, ability sound cues, fall whoosh, victory fanfare | |
+| **Coins:** real players earn 5 per ring-out, 25 for a round win and 2 per Power Orb. The total is shown under the top bar and saved per player with DataStore (the game still runs if saving is off). | |
+| **Quests:** 3 active quests per player, picked from a pool of 6, with progress lines on the left of the HUD (for example `KNOCK OUTS 1/3`). A finished quest pays its coins and is swapped for a new one. | |
+| Screen shake, loud hit sounds, ability sound cues, coin chime, quest sting, fall whoosh, victory fanfare | |
 
 ---
 
@@ -45,6 +47,7 @@ src/
 │       ├── Abilities.luau       (ModuleScript)  the 4 Power Orb abilities (server-side hits and knockback)
 │       ├── OrbService.luau      (ModuleScript)  Power Orb pedestals, pickup, respawn timer, ring-drop cleanup
 │       ├── BotService.luau      (ModuleScript)  bot models (name + avatar), bot AI, bot animations
+│       ├── Economy.luau         (ModuleScript)  coins, quests, DataStore load/save (all pcall wrapped)
 │       └── RoundManager.luau    (ModuleScript)  round states, fighters, spawning, ring-outs, credit, winner, HUD messages
 └── StarterPlayer/
     └── StarterPlayerScripts/
@@ -68,6 +71,7 @@ ServerScriptService
     ├── Abilities (ModuleScript)
     ├── OrbService (ModuleScript)
     ├── BotService (ModuleScript)
+    ├── Economy (ModuleScript)
     └── RoundManager (ModuleScript)
 StarterPlayer
 └── StarterPlayerScripts
@@ -130,9 +134,10 @@ Create these folders and scripts in Studio's Explorer. **Names must match exactl
 | 9 | inside the same folder | ModuleScript | `OrbService` | `src/ServerScriptService/KnockoutBR/OrbService.luau` |
 | 10 | inside the same folder | ModuleScript | `BotService` | `src/ServerScriptService/KnockoutBR/BotService.luau` |
 | 11 | inside the same folder | ModuleScript | `RoundManager` | `src/ServerScriptService/KnockoutBR/RoundManager.luau` |
-| 12 | `StarterPlayer` → `StarterPlayerScripts` → Folder | Folder | `KnockoutBR` | – |
-| 13 | inside that folder | LocalScript | `HUD` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/HUD.client.luau` |
-| 14 | inside the same folder | ModuleScript | `ClientFx` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/ClientFx.luau` |
+| 12 | inside the same folder | ModuleScript | `Economy` | `src/ServerScriptService/KnockoutBR/Economy.luau` |
+| 13 | `StarterPlayer` → `StarterPlayerScripts` → Folder | Folder | `KnockoutBR` | – |
+| 14 | inside that folder | LocalScript | `HUD` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/HUD.client.luau` |
+| 15 | inside the same folder | ModuleScript | `ClientFx` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/ClientFx.luau` |
 
 Do **not** paste a script into a different place — the `require` paths in the code expect exactly the tree above. Delete any default `Baseplate` and `SpawnLocation` (or leave them; `Main` deletes them). You do not need to create any RemoteEvents.
 
@@ -159,7 +164,7 @@ What to check, in order:
 
 | Time | What should happen |
 | --- | --- |
-| 0 s | Big gold **3 … 2 … 1** countdown in the middle, tick sound for each number. Top bar shows `ALIVE 12/12`, `ROUND 1`, `--:--`. Ten glowing cyan orbs float on pedestals on the three inner rings. |
+| 0 s | Big gold **3 … 2 … 1** countdown in the middle, tick sound for each number. Top bar shows `ALIVE 12/12`, `ROUND 1`, `--:--`. Under it the coin pill shows `COINS 0` and `+0 THIS ROUND`, and the left side shows three quest lines (for example `KNOCK OUTS 0/3`, `ROUND WINS 0/1`, `ORB GRABS 0/5`). Ten glowing cyan orbs float on pedestals on the three inner rings. |
 | 3 s | **"SHOVE!"** flash, round timer starts (3:10 counting down), fighters are released. Bots run at each other and go for orbs. |
 | any time | Tap **SHOVE** (or E). A blast ring fires forward. Anyone in the cone gets launched, with a hit sound, screen shake and a white flash. |
 | grab an orb | Walk through a floating orb: it vanishes, a chime plays, a toast shows **"GOT DASH STRIKE!"** (or another name) and a second round button appears above SHOVE in that ability's colour with its short name (DASH / SLAM / TORNADO / MAGNET). The orb comes back after 6 s. |
@@ -168,13 +173,16 @@ What to check, in order:
 | ~10 s | The outer ring turns bright red, shakes, and "FLOOR CRUMBLING!" + three ticks play. |
 | ~13 s | That ring drops into the void with a thud and a small shake. The next ring gets its warning ~10 s later, and so on every 13.2 s. When ring 3 drops, the orbs on it fall too. |
 | when you fall | The screen shows "KNOCKED OUT!" and you hear a falling whoosh. The camera then follows the fight until the next round. |
-| last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. |
-| +3 s | Arena and orbs reset, new bots, **ROUND 2** countdown. |
+| last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. A real winner gets 25 coins and quest progress toward `ROUND WINS`. |
+| earn coins | Grab an orb (2 coins), knock out a rival (5 coins) or win a round (25 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
+| finish a quest | When a quest line reaches its goal (for example `KNOCK OUTS 3/3`), a toast shows `QUEST DONE! +30 COINS`, the reward is added, and that line is swapped for a new quest with 0 progress. |
+| +3 s | Arena and orbs reset, new bots, **ROUND 2** countdown. `+N THIS ROUND` goes back to 0. Quests and quest progress carry over to the next round; the `COINS` total never goes down. |
 
 More tests:
 
 - **Two or more players:** Studio → **Test → Local Server** tab → Players: `2` → **Start**. Two Studio windows open. Each player is a fighter; bots fill the remaining 10 slots. A player who joins while a round is running watches as a spectator and takes a bot's slot in the next round. Close one window mid-round: the round keeps going with the rest.
 - **Phone layout:** Studio → **Test → Device** tab → pick a phone (for example an iPhone or a small Android in landscape) → **Play**. The SHOVE button is sized from the screen height (86–132 px); the ability button is 80 % of that and sits directly above it.
+- **Saved coins (Studio):** saved coins need DataStore access. In Studio, turn on **Game Settings → Security → Allow Studio to access API services** (and API access on the experience). With it off the Output may show a DataStore error from Roblox; the game still runs and coins last for that session only. To test saving: finish one round, stop the play test, press Play again, and check that `COINS` came back. Player data keys are `u_<UserId>` in the `KnockoutBR_Coins_v1` DataStore.
 - **Feel and balance:** everything is in `Config` (section 6).
 
 Commands used while building this project (both passed; see "What was checked" at the end):
@@ -262,6 +270,10 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | Crumbles per round | `Crumble.Interval` (13.2 s, keep 12–15), `Crumble.WarningTime` (3 s) |
 | Arena size | `Arena.CoreRadius`, `Arena.RingCount`, `Arena.TileDepth` — keep `CoreRadius + RingCount * TileDepth == TotalRadius` (the game checks this on start) |
 | Fighter count | `Round.Fighters` (12) |
+| Coins per elimination / round win / orb | `Coins.Elimination` (5), `Coins.RoundWin` (25), `Coins.OrbPickup` (2) |
+| Coin save throttle / DataStore name | `Coins.SaveMinInterval` (6 s between round-end saves), `Coins.DataStoreName` (`"KnockoutBR_Coins_v1"`; change it to start everyone from zero). The default save record `DEFAULT_SAVE = { coins = 0 }` is at the top of `Economy.luau`. |
+| Quests active at once | `Quests.ActiveCount` (3). Keep it at or below the number of quests in the pool. |
+| Quest pool and rewards | `Quests.Pool` — `Knockouts3` (knock out 3 → 30), `Knockouts6` (6 → 60), `Wins1` (win 1 round → 40), `Wins2` (win 2 rounds → 90), `Orbs5` (grab 5 orbs → 20), `Orbs10` (10 → 45). Add or edit entries freely; `label` is the HUD text and `kind` must be `Eliminations`, `RoundWins` or `OrbPickups`. |
 | Countdown / podium length | `Round.IntermissionTime` (3), `Round.PodiumTime` (3) |
 | Credit window | `Round.KillCreditWindow` (5 s) |
 | Bot difficulty | `Bot.AggroRange`, `Bot.ReactionMin/Max`, `Bot.FirstReactionMin/Max`, `Bot.WalkSpeedMin/Max`, `Bot.RetreatRatio` |
@@ -297,11 +309,12 @@ How the numbers fit together, so rounds stay 2–3 minutes:
   - `giveRandom(fighter)` picks a random ability, avoids repeating the one you hold, and makes the new one ready to use.
 - `OrbService` — builds a dark pedestal and a glowing, bobbing orb on tile centres of rings 1–3. While the round is active a Heartbeat loop checks every fighter (players and bots) against every active orb, hides a grabbed orb for `RespawnTime` seconds, and calls back to the round manager. `onRingDrop` lets pedestals on a crumbled ring fall too. `getSeekPoint` gives bots the nearest safe orb.
 - `BotService` — builds each bot from a random `HumanoidDescription`, gives it a random name, and runs its AI 10 times a second: chase and shove the nearest rival; use a held ability when a rival is inside that ability's `BotRange`; walk between safe spots inside `safeRadius × 0.6` (sometimes toward a free orb); retreat to the centre past `safeRadius × 0.8`; never chase onto a doomed ring.
-- `RoundManager` — one loop runs `Waiting → Intermission → Active → Podium → back to Intermission`. It spawns real players, fills empty slots with bots, runs the ring-out check, handles credit, the podium, and sends HUD state 5 times a second (including the real SHOVE and ability cool-downs). Phase changes run through a small `safeCall` wrapper so an unexpected error is logged instead of freezing the round loop.
+- `Economy` — coins and quests for real players only. `addCoins` and `addProgress` are called from the same three server events: ring-out credit (`eliminate`), orb pickup (`onOrbPickup`) and round win (`finishRound`). It sends `Coins` and `QuestComplete` messages to that one player. On join it loads the saved total with `GetAsync`, then adds it to anything already earned; at round end it saves every player (throttled by `Coins.SaveMinInterval`); on leaving it saves once more, waiting briefly for a load that is still running so a fresh save cannot overwrite saved coins with zero. Every DataStore call is in `pcall`: with API access off the game runs on session coins, and a failed save never changes the in-memory total. `resetRound()` sets "coins this round" back to 0; quest progress carries over between rounds.
+- `RoundManager` — one loop runs `Waiting → Intermission → Active → Podium → back to Intermission`. It spawns real players, fills empty slots with bots, runs the ring-out check, handles credit, the podium, and sends HUD state 5 times a second (including the real SHOVE and ability cool-downs, the coin totals and the active quests). Phase changes run through a small `safeCall` wrapper so an unexpected error is logged instead of freezing the round loop.
 
 **Client (`StarterPlayerScripts.KnockoutBR`)**
 
-- `HUD` — builds the whole ScreenGui in code: top bar (alive/timer/round), big round SHOVE button with a dark cooldown fill and countdown number, a second round button above it for the held ability (hidden until you grab an orb; shows the ability's short name and colour), a centre banner (3-2-1, SHOVE!, winner), a "FLOOR CRUMBLING!" warning, toasts (hits, knockouts, "GOT GROUND SLAM!"), and a spectator camera that follows the fight while you are out. Cooldowns start on the tap for instant feedback, then snap to the server's value, so a rejected tap (for example Magnet Pull with nobody in range) does not leave the button stuck.
+- `HUD` — builds the whole ScreenGui in code: top bar (alive/timer/round), a coin pill under it (`COINS <total>` and `+<n> THIS ROUND`), a quest panel on the left with one line per active quest (`KNOCK OUTS 1/3`), a small `+N` popup that floats up beside the coin pill, big round SHOVE button with a dark cooldown fill and countdown number, a second round button above it for the held ability (hidden until you grab an orb; shows the ability's short name and colour), a centre banner (3-2-1, SHOVE!, winner), a "FLOOR CRUMBLING!" warning, toasts (hits, knockouts, "GOT GROUND SLAM!", "QUEST DONE! +30 COINS"), and a spectator camera that follows the fight while you are out. Cooldowns start on the tap for instant feedback, then snap to the server's value, so a rejected tap (for example Magnet Pull with nobody in range) does not leave the button stuck.
 - `ClientFx` — screen shake (applied after Roblox's camera step, fading out fast) and local 2D sounds (`SoundService:PlayLocalSound`), so hits are loud on a phone speaker.
 
 **Design choices worth knowing**
@@ -313,7 +326,42 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 ---
 
-## 8. Review pass (Phase 2, step 2)
+## 8. Coins and quests (Phase 3)
+
+**Coins (real players only — bots never earn or keep coins)**
+
+| Event (server side) | Coins | Quest kind it moves | Config key |
+| --- | --- | --- | --- |
+| Your hit causes a ring-out (within `Round.KillCreditWindow`) | 5 | `Eliminations` | `Coins.Elimination` |
+| You win the round (last one standing) | 25 | `RoundWins` | `Coins.RoundWin` |
+| You grab a Power Orb | 2 | `OrbPickups` | `Coins.OrbPickup` |
+| You finish a quest | its `reward` | – | `Quests.Pool[i].reward` |
+
+- The HUD shows `COINS <session total>` and `+<n> THIS ROUND` in a small pill under the top bar. Every gain plays the `Coin` sound, and a short `+N` popup floats up beside the pill.
+- Coins only add up. There is no shop, no spending, no battle pass and no Robux product.
+
+**Quests**
+
+- Each real player has `Quests.ActiveCount` (3) active quests, picked at random from `Quests.Pool` (6 entries) when they join.
+- Progress moves only on the server, from the same three events as coins. The client never reports progress or coins.
+- The HUD shows one line per active quest on the left: `KNOCK OUTS 1/3`, `ROUND WINS 0/1`, `ORB GRABS 2/5`.
+- When a quest reaches its goal, its reward is paid as coins, a toast shows `QUEST DONE! +30 COINS`, the `QuestDone` sound plays, and the quest is replaced by a new one from the pool (never one that is already active, as long as the pool has a free entry).
+- Quest progress and the coin total carry across rounds in one session; they do not reset between rounds. `+<n> THIS ROUND` resets to 0 when the next round is built (`enterIntermission`). A new session starts with new random quests at 0 progress.
+
+**Saving (DataStoreService)**
+
+- One DataStore, `Coins.DataStoreName` (`KnockoutBR_Coins_v1`), one key per player: `u_<UserId>`, value = one table per player: `{ coins = <total> }` (a whole number). A plain number from an older build is still read as the coin total.
+- Default save record: `DEFAULT_SAVE = { coins = 0 }` in `Economy.luau`. It is used when the DataStore has no entry for a player (new player), when a load fails, and when API access is off in Studio. The game runs normally on it.
+- Load: on join (`GetAsync`), added to anything already earned in the session.
+- Save: at round end (all players, throttled to one write per player per `Coins.SaveMinInterval` = 6 s), on `PlayerRemoving` (final, not throttled; waits up to 5 s for a load that is still running so it cannot overwrite saved coins with 0), and on server shutdown through `game:BindToClose` (every online player, not throttled, with a short wait of up to 12 s so the writes can finish). A write is skipped when the total did not change.
+- Every DataStore call (`GetAsync` and `SetAsync`; there is no `UpdateAsync`) is inside `pcall`. With API access off (the Studio default) the calls fail quietly: no error screens, and the game runs on the session total. A failed save never changes the in-memory total; the next save tries again.
+- Quest progress is not saved. Bots have no data.
+
+**What is not built (on purpose):** shop, spending, inventory, battle pass, Robux products, quest screens, leaderboards.
+
+---
+
+## 9. Review pass (Phase 2, step 2)
 
 Every script was read through line by line after the new features were added. Fixed in this pass:
 
@@ -344,7 +392,7 @@ Not changed, on purpose: `BotService` keeps the old `CreateHumanoidModelFromDesc
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
@@ -352,6 +400,9 @@ Not changed, on purpose: `BotService` keeps the old `CreateHumanoidModelFromDesc
 | `Infinite yield possible on 'ReplicatedStorage:WaitForChild("KnockoutBR")'` | `Config` is not in `ReplicatedStorage.KnockoutBR.Shared` with that exact name. |
 | `RequestAbility is not a valid member of Folder "Remotes"` | An old client script is still cached. Stop the play test and start it again; in Studio use **Plugins → Rojo → Disconnect / Connect** if you sync. |
 | No orbs appear | They are placed on rings 1–3. Check `Config.Orbs.SpotsPerRing` and that the Output has no `[KnockoutBR]` warning. The `Orbs` folder is in `Workspace.KnockoutBR`. |
+| Coins do not save between sessions | DataStores need API access. In Studio: **Game Settings → Security → Allow Studio to access API services**; in a published game, the experience must allow DataStores. Until then coins last for the session only. The game does not break; Output may show a Roblox DataStore error from the blocked call. |
+| A new quest list every time I rejoin | Quests are kept in memory on purpose: each session starts with new random quests at 0 progress. Only the coin total is saved. |
+| A quest line shows a strange label or the same quest twice | Check `Config.Quests.Pool` (each entry needs `id`, `kind`, `label`, `goal`, `reward`) and keep `Quests.ActiveCount` at or below the pool size. `kind` must be `Eliminations`, `RoundWins` or `OrbPickups`. |
 | Orbs appear but cannot be grabbed | Pickup only runs while the round is **Active**. Walk through the floating orb (pickup radius 4 studs). |
 | A player lands on a Baseplate instead of the arena | Delete `Baseplate` from Workspace, or let `Main` do it (it removes children named exactly `Baseplate` and `SpawnLocation`). |
 | Bots stand still / slide with no animation | Roblox could not build a bot rig from `HumanoidDescription` (Output shows a `[KnockoutBR]` warning). The code then copies the first player's character instead. Animation IDs are in `Config.Bot.AnimationIdle/AnimationRun`. |
@@ -361,14 +412,16 @@ Not changed, on purpose: `BotService` keeps the old `CreateHumanoidModelFromDesc
 
 ---
 
-## 10. What was checked (honest status)
+## 11. What was checked (honest status)
 
 Done without Roblox Studio (none was available):
 
-- `rojo build -o KnockoutBR.rbxlx` — builds the place from `src/` with Rojo 7.5.1. The output contains the tree in section 1 (10 scripts, including `Abilities` and `OrbService`).
-- `luau-lsp analyze` with Roblox type definitions and a Rojo sourcemap — **0 errors** across all 10 Luau files. Two "deprecated API" notes remain for the deliberate fallback call in `BotService`.
-- Every pushed file was compared against the local file by git blob hash.
+- `rojo build -o KnockoutBR.rbxlx` — builds the place from `src/` with Rojo 7.5.1. The output contains the tree in section 1 (11 scripts, including `Abilities`, `OrbService` and `Economy`).
+- `luau-lsp analyze` with Roblox type definitions and a Rojo sourcemap — **0 errors** across all 11 Luau files. Two "deprecated API" notes remain for the deliberate fallback call in `BotService`.
+- The phase 3 files (`Config`, `Economy`, `RoundManager`, `HUD`, `README`) are in one local git commit. Nothing was pushed: Kitler approves each push first.
 
 Not done (needs Roblox Studio):
 
-- The game has **not been run in Roblox yet**, neither phase 1 nor phase 2. Untested in particular: the feel of every push (SHOVE and all four abilities), Ground Slam's hop/landing and its floor contact, Dash Strike's travel and hit timing, the Tornado wall sweep, Magnet Pull's arrival distance and combo timing, orb visuals and pickup radius, bot orb seeking and bot ability use, all sound IDs (especially the new Orb / Dash / Slam / Tornado / Magnet cues), and the phone layout with two stacked buttons. Section 4 lists exactly what to check on the first Play test; expect to tune `Shove.Knockback`, the ability `Knockback` values and the cooldowns after that test.
+- The game has **not been run in Roblox yet**, in any phase. Untested in particular: the feel of every push (SHOVE and all four abilities), Ground Slam's hop/landing and its floor contact, Dash Strike's travel and hit timing, the Tornado wall sweep, Magnet Pull's arrival distance and combo timing, orb visuals and pickup radius, bot orb seeking and bot ability use, all sound IDs (especially the Orb / Dash / Slam / Tornado / Magnet / Coin / QuestDone cues), and the phone layout with two stacked buttons.
+- Phase 3 specifically: DataStore coin save and load (with API access on and off), the `DEFAULT_SAVE` fallback for new players and failed loads, the `BindToClose` shutdown save (and its short wait), the 5-second wait for a load that is still running when a player leaves, coin awards on ring-outs / wins / orb pickups with real players and bots, quest completion and swapping to a new quest, the coin pill and quest panel on a small phone screen, the `+N` popup and its overlap with the other toasts, and the round reset with 1 real player and with 12.
+- Section 4 lists exactly what to check on the first Play test; expect to tune `Shove.Knockback`, the ability `Knockback` values and the cooldowns after that test.
