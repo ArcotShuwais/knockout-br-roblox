@@ -1,0 +1,45 @@
+name: Build place file
+
+# Rebuilds KnockoutBR.rbxlx from src/ with Rojo whenever the source changes on
+# main, and commits the new place file if it changed.
+# You can also run it by hand: repo page -> Actions -> "Build place file" -> Run workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "default.project.json"
+      - ".github/workflows/build-place.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install Rojo 7.5.1
+        run: |
+          curl -sL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-7.5.1-linux-x86_64.zip
+          unzip -q rojo.zip -d rojo
+          chmod +x rojo/rojo
+          echo "$PWD/rojo" >> "$GITHUB_PATH"
+
+      - name: Build KnockoutBR.rbxlx
+        run: rojo build default.project.json -o KnockoutBR.rbxlx
+
+      - name: Commit the place file if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add KnockoutBR.rbxlx
+          if git diff --cached --quiet; then
+            echo "KnockoutBR.rbxlx is already up to date."
+          else
+            git commit -m "chore: rebuild KnockoutBR.rbxlx from src/ with Rojo"
+            git push
+          fi
