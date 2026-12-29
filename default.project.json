@@ -1,0 +1,44 @@
+{
+  "name": "KnockoutBR",
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "KnockoutBR": {
+        "$path": "src/ReplicatedStorage/KnockoutBR"
+      }
+    },
+
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "KnockoutBR": {
+        "$path": "src/ServerScriptService/KnockoutBR"
+      }
+    },
+
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "KnockoutBR": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/KnockoutBR"
+        }
+      }
+    },
+
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "FilteringEnabled": true
+      }
+    },
+
+    "SoundService": {
+      "$className": "SoundService",
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
+    }
+  }
+}
