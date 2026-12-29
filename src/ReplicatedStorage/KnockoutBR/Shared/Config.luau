@@ -1,0 +1,325 @@
+--[[
+	Knockout BR - Shared Config (ModuleScript)
+	Location: ReplicatedStorage.KnockoutBR.Shared.Config
+
+	Every number that changes how the game FEELS lives in this one file.
+	Both the server and the phone HUD read this module, so a change here
+	always stays in sync.
+
+	Tip: change one value at a time, press Play in Studio, and feel the difference.
+]]
+
+local Config = {}
+
+-- ============================================================================
+-- ARENA
+-- A round arena made of rings of separate tiles, floating over a void.
+-- Ring 1 is the inner ring. Ring "RingCount" is the outer edge.
+-- Ring 0 is the solid centre core. It crumbles last.
+-- ============================================================================
+Config.Arena = {
+	Center = Vector3.new(0, 0, 0), -- top surface of the arena sits at Y = 0
+	CoreRadius = 16, -- radius of the solid centre disc (studs)
+	RingCount = 12, -- number of tile rings around the core
+	TileDepth = 12, -- width of one ring (also the tile size) in studs
+	TileThickness = 2, -- how thick the floor is
+	TileGap = 0.4, -- small gap between tiles so the void shows through
+
+	-- CoreRadius + RingCount * TileDepth must equal TotalRadius.
+	-- 16 + 12 * 12 = 160 studs radius = 320 studs across.
+	-- At the default walk speed of 16 studs/s, edge to edge takes 20 seconds.
+	TotalRadius = 160,
+
+	WarningColor = Color3.fromRGB(255, 45, 60), -- bright red warning state
+	WarningTweenTime = 0.2, -- seconds for the tile to turn red
+	ShakeAmplitude = 0.22, -- studs the warning tiles jitter
+	ShakeFrequency = 30, -- shakes per second
+
+	CoreColor = Color3.fromRGB(40, 46, 96),
+	EmblemColor = Color3.fromRGB(120, 240, 255),
+
+	-- Ring colours, repeating from the inside out.
+	RingColors = {
+		Color3.fromRGB(64, 196, 255),
+		Color3.fromRGB(72, 120, 255),
+		Color3.fromRGB(168, 96, 255),
+		Color3.fromRGB(255, 96, 168),
+		Color3.fromRGB(255, 150, 70),
+		Color3.fromRGB(255, 214, 80),
+	},
+
+	VoidColor = Color3.fromRGB(34, 12, 86), -- glowing haze far below the arena
+	VoidHazeColor = Color3.fromRGB(88, 34, 160),
+}
+
+-- ============================================================================
+-- CRUMBLE
+-- The outermost remaining ring warns for WarningTime seconds, then falls.
+-- A ring drops every Interval seconds, so a full round lasts about
+-- (RingCount + 1) * Interval = 13 * 13.2 = 171 seconds (under 3 minutes).
+-- ============================================================================
+Config.Crumble = {
+	Interval = 13.2, -- seconds between ring drops (keep between 12 and 15)
+	WarningTime = 3, -- seconds the ring turns red and shakes before it falls
+	WarningTicks = 3, -- warning tick sounds played during the warning
+	TileFallLifetime = 5, -- seconds a falling tile stays in the world
+}
+
+-- ============================================================================
+-- ROUND
+-- ============================================================================
+Config.Round = {
+	Fighters = 12, -- every round fills up to this many fighters with bots
+	IntermissionTime = 3, -- seconds of countdown before a round starts
+	PodiumTime = 3, -- seconds the winner stands on the podium
+	MaxDuration = 190, -- safety timer: after this, the whole arena drops
+	FallKillY = -45, -- fall below this height and you are out
+	KillCreditWindow = 5, -- seconds a hit (or ability hit) counts for the ring-out credit
+	SpawnRingRadius = 10, -- fighters start in a circle this far from the centre
+	SpectateDelay = 1.1, -- seconds a knocked-out player watches their fall
+	SpectatePosition = Vector3.new(0, 90, 0), -- where spectators float (camera follows the fight)
+}
+
+-- ============================================================================
+-- SHOVE  (your basic 1-tap attack, always available)
+-- A short forward blast. Everything about its feel is here.
+-- ============================================================================
+Config.Shove = {
+	Range = 11, -- studs in front of you that the blast reaches
+	VerticalRange = 8, -- studs above/below you that the blast reaches
+	ConeDegrees = 70, -- total width of the forward cone
+	TargetRadius = 2.5, -- extra forgiveness around each target
+	MaxTargets = 3, -- one shove can launch at most this many fighters
+	Cooldown = 2.5, -- seconds before you can shove again
+
+	-- Knockback (the main feel knobs)
+	Knockback = 68, -- horizontal launch speed in studs/second
+	Upward = 32, -- upward launch speed in studs/second
+	HoldTime = 0.16, -- seconds the LinearVelocity pushes at full power
+	StunTime = 0.35, -- extra seconds the victim cannot steer after the push
+	MaxForce = 100000, -- LinearVelocity strength (keep this high)
+
+	-- Visuals
+	ShockwaveSize = 12, -- studs, the blast ring that bursts out in front
+	ShockwaveLife = 0.22, -- seconds
+}
+
+-- ============================================================================
+-- POWER ORBS
+-- Glowing pedestals on the three inner rings. Walk into an orb to grab the
+-- ability inside. The orb comes back a few seconds later.
+-- ============================================================================
+Config.Orbs = {
+	-- How many pedestals sit on each ring. Rings 1-3 are the inner rings.
+	-- 2 + 4 + 4 = 10 pedestals. Keep the total between 8 and 12.
+	SpotsPerRing = { [1] = 2, [2] = 4, [3] = 4 },
+	RespawnTime = 6, -- seconds until a picked-up orb comes back
+	PickupRadius = 4, -- studs (sideways distance from the pedestal)
+	PickupHeight = 9, -- studs above/below the pedestal that can still grab it
+	OrbHeight = 4.2, -- studs the glowing orb floats above the floor
+	OrbSize = 3, -- diameter of the glowing orb
+	BaseColor = Color3.fromRGB(60, 66, 120),
+	OrbColor = Color3.fromRGB(120, 240, 255),
+	LightBrightness = 2.5,
+	LightRange = 12,
+	BobHeight = 0.25, -- studs the orb bobs up and down
+	BobSpeed = 2, -- bobbing speed
+	AvoidSameAbility = true, -- a new orb never gives the ability you already hold
+	BotSeekChance = 0.4, -- 0-1: chance a wandering bot heads for a free orb
+}
+
+-- ============================================================================
+-- ABILITIES (from Power Orbs)
+-- Picking up an orb gives you ONE extra 1-tap button next to SHOVE.
+-- Picking up another orb swaps that button to the new ability.
+-- Every ability also has BotRange: bots only try it when a rival is that close.
+-- ============================================================================
+Config.Abilities = {
+	Order = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
+
+	-- Dash Strike: zip forward through anyone in your path.
+	DashStrike = {
+		DisplayName = "DASH STRIKE",
+		ShortName = "DASH",
+		Color = Color3.fromRGB(80, 210, 255),
+		Sound = "Dash",
+		Cooldown = 6,
+		Distance = 34, -- studs you travel
+		Duration = 0.22, -- seconds the dash lasts
+		Lift = 14, -- upward speed at the start (lets you dash across a gap)
+		HitRadius = 5, -- studs around you that knock rivals aside
+		HitHeight = 8, -- studs above/below you that still get hit
+		Knockback = 62, -- sideways push on rivals you pass
+		Upward = 28,
+		StunTime = 0.38,
+		BotRange = 18,
+	},
+
+	-- Ground Slam: hop up, smash down, and blast everyone around you outward.
+	GroundSlam = {
+		DisplayName = "GROUND SLAM",
+		ShortName = "SLAM",
+		Color = Color3.fromRGB(255, 150, 60),
+		Sound = "Slam",
+		Cooldown = 8,
+		JumpSpeed = 70, -- upward speed of the hop
+		RiseTime = 0.2, -- seconds the hop is pushed upward
+		SlamSpeed = 68, -- downward speed of the smash (kept low so nobody clips the floor)
+		FallTime = 0.09, -- seconds the downward push lasts before gravity takes over
+		LandTimeout = 0.7, -- seconds after the hop starts when the slam gives up
+		Radius = 15, -- studs from the landing spot that get launched
+		Height = 9, -- studs above/below the landing spot that get launched
+		Knockback = 80,
+		Upward = 42,
+		StunTime = 0.45,
+		BotRange = 9,
+	},
+
+	-- Tornado Push: send a wide wall of wind forward that sweeps everyone it touches.
+	TornadoPush = {
+		DisplayName = "TORNADO PUSH",
+		ShortName = "TORNADO",
+		Color = Color3.fromRGB(140, 235, 190),
+		Sound = "Tornado",
+		Cooldown = 9,
+		StartOffset = 4, -- studs in front of you where the wall appears
+		Distance = 46, -- studs the wall travels
+		Speed = 36, -- studs per second
+		HalfWidth = 8, -- half the wall width (so 16 studs wide in total)
+		Depth = 2.5, -- studs of thickness in the travel direction
+		WallHeight = 9, -- height of the wind wall
+		Knockback = 62,
+		Upward = 24,
+		StunTime = 0.4,
+		BotRange = 24,
+	},
+
+	-- Magnet Pull: yank the nearest rival in front of you to your feet, then SHOVE.
+	MagnetPull = {
+		DisplayName = "MAGNET PULL",
+		ShortName = "MAGNET",
+		Color = Color3.fromRGB(255, 110, 200),
+		Sound = "Magnet",
+		Cooldown = 5,
+		Range = 26, -- studs the pull reaches
+		ConeDegrees = 130, -- total width of the forward arc
+		VerticalRange = 10, -- studs above/below you that can be pulled
+		TargetRadius = 2.5, -- extra forgiveness around the target
+		PullSpeed = 95, -- studs per second the victim flies toward you
+		StopDistance = 4.5, -- studs in front of you where the victim stops
+		MinHold = 0.06, -- shortest pull time
+		MaxHold = 0.4, -- longest pull time
+		Lift = 6, -- small upward pop at the start of the pull
+		StunTime = 0.38, -- seconds the victim is helpless after arriving (your combo window)
+		BotRange = 24,
+	},
+}
+
+-- ============================================================================
+-- BOTS
+-- They fill empty slots, stay on safe tiles, grab orbs, and fight with a
+-- human-like delay.
+-- ============================================================================
+Config.Bot = {
+	AggroRange = 24, -- studs: a bot walks toward a rival inside this range
+	AggroHeight = 8, -- studs: ignore rivals far above/below
+	WalkSpeedMin = 13.5, -- bots are a little slower than players (16)
+	WalkSpeedMax = 15,
+	SafeZoneRatio = 0.6, -- bots wander inside this share of the safe radius
+	RetreatRatio = 0.8, -- closer than this to the danger edge? run for the middle
+	WanderMin = 1.5, -- seconds between picking a new safe spot
+	WanderMax = 3.5,
+	ThinkInterval = 0.1, -- seconds between AI ticks (0.1 = 10 ticks a second)
+	ReactionMin = 0.45, -- shortest delay before a bot shoves after seeing you
+	ReactionMax = 1.15, -- longest delay first time it sees you
+	FirstReactionMin = 0.8, -- slower first reaction when the round starts
+	FirstReactionMax = 1.8,
+	ShoveCooldownMin = 2.8, -- bot shove cooldown is slightly longer than yours
+	ShoveCooldownMax = 3.6,
+	NameDisplayDistance = 50, -- studs you can read a bot's name from
+
+	-- Default Roblox R15 animations (public Roblox assets). Leave "" to disable.
+	AnimationIdle = "rbxassetid://507766951",
+	AnimationRun = "rbxassetid://507767714",
+
+	-- Random names. A number is sometimes added, for example "Zap 42".
+	Names = {
+		"Zap", "Mochi", "Turbo", "Kiwi", "Bolt", "Pixel", "Noodle", "Bubbles",
+		"Rocket", "Fang", "Dizzy", "Waffle", "Comet", "Juno", "Rex", "Suki",
+		"Tango", "Nova", "Pepper", "Ghost", "Duke", "Mango", "Echo", "Fizz",
+		"Bandit", "Cosmo", "Lucky", "Pogo", "Sparx", "Yuzu", "Blitz", "Dumpling",
+	},
+
+	-- Random avatar colours
+	SkinTones = {
+		Color3.fromRGB(255, 224, 196), Color3.fromRGB(241, 194, 152),
+		Color3.fromRGB(214, 160, 110), Color3.fromRGB(170, 116, 76),
+		Color3.fromRGB(120, 80, 56), Color3.fromRGB(255, 205, 170),
+	},
+	ShirtColors = {
+		Color3.fromRGB(255, 86, 86), Color3.fromRGB(255, 150, 60),
+		Color3.fromRGB(255, 214, 70), Color3.fromRGB(90, 210, 120),
+		Color3.fromRGB(60, 190, 235), Color3.fromRGB(90, 110, 255),
+		Color3.fromRGB(180, 100, 255), Color3.fromRGB(255, 100, 190),
+	},
+	PantsColors = {
+		Color3.fromRGB(40, 44, 70), Color3.fromRGB(70, 70, 90),
+		Color3.fromRGB(30, 60, 90), Color3.fromRGB(90, 50, 80),
+		Color3.fromRGB(50, 80, 60), Color3.fromRGB(120, 90, 60),
+	},
+}
+
+-- ============================================================================
+-- PLAYER
+-- ============================================================================
+Config.Player = {
+	WalkSpeed = 16, -- default Roblox walk speed. Edge to edge = 20 seconds.
+}
+
+-- ============================================================================
+-- PODIUM
+-- ============================================================================
+Config.Podium = {
+	Height = 14, -- studs above the arena centre
+	Size = 18, -- deck width and depth
+	Color = Color3.fromRGB(255, 205, 60),
+	Facing = Vector3.new(0, 0, 1), -- the winner faces this direction
+}
+
+-- ============================================================================
+-- LOOK
+-- ============================================================================
+Config.Look = {
+	Ambient = Color3.fromRGB(105, 105, 140),
+	OutdoorAmbient = Color3.fromRGB(125, 125, 160),
+	Brightness = 2.4,
+	ClockTime = 15.5,
+	FogColor = Color3.fromRGB(70, 40, 130),
+	FogStart = 380,
+	FogEnd = 1400,
+}
+
+-- ============================================================================
+-- SOUNDS  (played on the player's device, 2D, so they are loud and clear)
+-- Every sound is a public Roblox Creator Store asset from the licensed
+-- Pro Sound Effects / APMOfficial libraries. If one ever goes quiet,
+-- paste a different rbxassetid:// ID here. The game still works without sound.
+-- ============================================================================
+Config.Sounds = {
+	Shove = { id = "rbxassetid://9120710054", volume = 0.65, pitch = 1.15 }, -- fast whoosh
+	Hit = { id = "rbxassetid://9113523853", volume = 1.0, pitch = 1.05 }, -- body impact
+	Hurt = { id = "rbxassetid://9117969584", volume = 1.0, pitch = 0.9 }, -- beefy punch
+	Fall = { id = "rbxassetid://9120703361", volume = 1.0, pitch = 0.62 }, -- long fall whoosh
+	Tick = { id = "rbxassetid://9119717523", volume = 0.65, pitch = 1.15 }, -- warning / countdown tick
+	Drop = { id = "rbxassetid://9117969584", volume = 0.7, pitch = 0.55 }, -- heavy ring drop thud
+	Victory = { id = "rbxassetid://1836473422", volume = 0.75, pitch = 1.0 }, -- victory fanfare
+
+	-- Power Orb and ability cues
+	Orb = { id = "rbxassetid://9125646918", volume = 0.8, pitch = 1.35 }, -- sparkly pickup
+	Dash = { id = "rbxassetid://9119466852", volume = 0.85, pitch = 1.25 }, -- fast pass-by whoosh
+	Slam = { id = "rbxassetid://9120703361", volume = 0.95, pitch = 0.62 }, -- heavy downward whoosh
+	Tornado = { id = "rbxassetid://9120703361", volume = 0.9, pitch = 0.85 }, -- long wind wall whoosh
+	Magnet = { id = "rbxassetid://9125646918", volume = 0.85, pitch = 0.8 }, -- pulling shimmer
+}
+
+return Config
