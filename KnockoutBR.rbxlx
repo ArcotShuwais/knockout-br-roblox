@@ -1,0 +1,4312 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">KnockoutBR</string>
+      </Properties>
+      <Item class="Folder" referent="2">
+        <Properties>
+          <string name="Name">Shared</string>
+        </Properties>
+        <Item class="ModuleScript" referent="3">
+          <Properties>
+            <string name="Name">Config</string>
+            <string name="Source"><![CDATA[--[[
+	Knockout BR - Shared Config (ModuleScript)
+	Location: ReplicatedStorage.KnockoutBR.Shared.Config
+
+	Every number that changes how the game FEELS lives in this one file.
+	Both the server and the phone HUD read this module, so a change here
+	always stays in sync.
+
+	Tip: change one value at a time, press Play in Studio, and feel the difference.
+]]
+
+local Config = {}
+
+-- ============================================================================
+-- ARENA
+-- A round arena made of rings of separate tiles, floating over a void.
+-- Ring 1 is the inner ring. Ring "RingCount" is the outer edge.
+-- Ring 0 is the solid centre core. It crumbles last.
+-- ============================================================================
+Config.Arena = {
+	Center = Vector3.new(0, 0, 0), -- top surface of the arena sits at Y = 0
+	CoreRadius = 16, -- radius of the solid centre disc (studs)
+	RingCount = 12, -- number of tile rings around the core
+	TileDepth = 12, -- width of one ring (also the tile size) in studs
+	TileThickness = 2, -- how thick the floor is
+	TileGap = 0.4, -- small gap between tiles so the void shows through
+
+	-- CoreRadius + RingCount * TileDepth must equal TotalRadius.
+	-- 16 + 12 * 12 = 160 studs radius = 320 studs across.
+	-- At the default walk speed of 16 studs/s, edge to edge takes 20 seconds.
+	TotalRadius = 160,
+
+	WarningColor = Color3.fromRGB(255, 45, 60), -- bright red warning state
+	WarningTweenTime = 0.2, -- seconds for the tile to turn red
+	ShakeAmplitude = 0.22, -- studs the warning tiles jitter
+	ShakeFrequency = 30, -- shakes per second
+
+	CoreColor = Color3.fromRGB(40, 46, 96),
+	EmblemColor = Color3.fromRGB(120, 240, 255),
+
+	-- Ring colours, repeating from the inside out.
+	RingColors = {
+		Color3.fromRGB(64, 196, 255),
+		Color3.fromRGB(72, 120, 255),
+		Color3.fromRGB(168, 96, 255),
+		Color3.fromRGB(255, 96, 168),
+		Color3.fromRGB(255, 150, 70),
+		Color3.fromRGB(255, 214, 80),
+	},
+
+	VoidColor = Color3.fromRGB(34, 12, 86), -- glowing haze far below the arena
+	VoidHazeColor = Color3.fromRGB(88, 34, 160),
+}
+
+-- ============================================================================
+-- CRUMBLE
+-- The outermost remaining ring warns for WarningTime seconds, then falls.
+-- A ring drops every Interval seconds, so a full round lasts about
+-- (RingCount + 1) * Interval = 13 * 13.2 = 171 seconds (under 3 minutes).
+-- ============================================================================
+Config.Crumble = {
+	Interval = 13.2, -- seconds between ring drops (keep between 12 and 15)
+	WarningTime = 3, -- seconds the ring turns red and shakes before it falls
+	WarningTicks = 3, -- warning tick sounds played during the warning
+	TileFallLifetime = 5, -- seconds a falling tile stays in the world
+}
+
+-- ============================================================================
+-- ROUND
+-- ============================================================================
+Config.Round = {
+	Fighters = 12, -- every round fills up to this many fighters with bots
+	IntermissionTime = 3, -- seconds of countdown before a round starts
+	PodiumTime = 3, -- seconds the winner stands on the podium
+	MaxDuration = 190, -- safety timer: after this, the whole arena drops
+	FallKillY = -45, -- fall below this height and you are out
+	KillCreditWindow = 5, -- seconds a hit (or ability hit) counts for the ring-out credit
+	SpawnRingRadius = 10, -- fighters start in a circle this far from the centre
+	SpectateDelay = 1.1, -- seconds a knocked-out player watches their fall
+	SpectatePosition = Vector3.new(0, 90, 0), -- where spectators float (camera follows the fight)
+}
+
+-- ============================================================================
+-- SHOVE  (your basic 1-tap attack, always available)
+-- A short forward blast. Everything about its feel is here.
+-- ============================================================================
+Config.Shove = {
+	Range = 11, -- studs in front of you that the blast reaches
+	VerticalRange = 8, -- studs above/below you that the blast reaches
+	ConeDegrees = 70, -- total width of the forward cone
+	TargetRadius = 2.5, -- extra forgiveness around each target
+	MaxTargets = 3, -- one shove can launch at most this many fighters
+	Cooldown = 2.5, -- seconds before you can shove again
+
+	-- Knockback (the main feel knobs)
+	Knockback = 68, -- horizontal launch speed in studs/second
+	Upward = 32, -- upward launch speed in studs/second
+	HoldTime = 0.16, -- seconds the LinearVelocity pushes at full power
+	StunTime = 0.35, -- extra seconds the victim cannot steer after the push
+	MaxForce = 100000, -- LinearVelocity strength (keep this high)
+
+	-- Visuals
+	ShockwaveSize = 12, -- studs, the blast ring that bursts out in front
+	ShockwaveLife = 0.22, -- seconds
+}
+
+-- ============================================================================
+-- POWER ORBS
+-- Glowing pedestals on the three inner rings. Walk into an orb to grab the
+-- ability inside. The orb comes back a few seconds later.
+-- ============================================================================
+Config.Orbs = {
+	-- How many pedestals sit on each ring. Rings 1-3 are the inner rings.
+	-- 2 + 4 + 4 = 10 pedestals. Keep the total between 8 and 12.
+	SpotsPerRing = { [1] = 2, [2] = 4, [3] = 4 },
+	RespawnTime = 6, -- seconds until a picked-up orb comes back
+	PickupRadius = 4, -- studs (sideways distance from the pedestal)
+	PickupHeight = 9, -- studs above/below the pedestal that can still grab it
+	OrbHeight = 4.2, -- studs the glowing orb floats above the floor
+	OrbSize = 3, -- diameter of the glowing orb
+	BaseColor = Color3.fromRGB(60, 66, 120),
+	OrbColor = Color3.fromRGB(120, 240, 255),
+	LightBrightness = 2.5,
+	LightRange = 12,
+	BobHeight = 0.25, -- studs the orb bobs up and down
+	BobSpeed = 2, -- bobbing speed
+	AvoidSameAbility = true, -- a new orb never gives the ability you already hold
+	BotSeekChance = 0.4, -- 0-1: chance a wandering bot heads for a free orb
+}
+
+-- ============================================================================
+-- ABILITIES (from Power Orbs)
+-- Picking up an orb gives you ONE extra 1-tap button next to SHOVE.
+-- Picking up another orb swaps that button to the new ability.
+-- Every ability also has BotRange: bots only try it when a rival is that close.
+-- ============================================================================
+Config.Abilities = {
+	Order = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
+
+	-- Dash Strike: zip forward through anyone in your path.
+	DashStrike = {
+		DisplayName = "DASH STRIKE",
+		ShortName = "DASH",
+		Color = Color3.fromRGB(80, 210, 255),
+		Sound = "Dash",
+		Cooldown = 6,
+		Distance = 34, -- studs you travel
+		Duration = 0.22, -- seconds the dash lasts
+		Lift = 14, -- upward speed at the start (lets you dash across a gap)
+		HitRadius = 5, -- studs around you that knock rivals aside
+		HitHeight = 8, -- studs above/below you that still get hit
+		Knockback = 62, -- sideways push on rivals you pass
+		Upward = 28,
+		StunTime = 0.38,
+		BotRange = 18,
+	},
+
+	-- Ground Slam: hop up, smash down, and blast everyone around you outward.
+	GroundSlam = {
+		DisplayName = "GROUND SLAM",
+		ShortName = "SLAM",
+		Color = Color3.fromRGB(255, 150, 60),
+		Sound = "Slam",
+		Cooldown = 8,
+		JumpSpeed = 70, -- upward speed of the hop
+		RiseTime = 0.2, -- seconds the hop is pushed upward
+		SlamSpeed = 68, -- downward speed of the smash (kept low so nobody clips the floor)
+		FallTime = 0.09, -- seconds the downward push lasts before gravity takes over
+		LandTimeout = 0.7, -- seconds after the hop starts when the slam gives up
+		Radius = 15, -- studs from the landing spot that get launched
+		Height = 9, -- studs above/below the landing spot that get launched
+		Knockback = 80,
+		Upward = 42,
+		StunTime = 0.45,
+		BotRange = 9,
+	},
+
+	-- Tornado Push: send a wide wall of wind forward that sweeps everyone it touches.
+	TornadoPush = {
+		DisplayName = "TORNADO PUSH",
+		ShortName = "TORNADO",
+		Color = Color3.fromRGB(140, 235, 190),
+		Sound = "Tornado",
+		Cooldown = 9,
+		StartOffset = 4, -- studs in front of you where the wall appears
+		Distance = 46, -- studs the wall travels
+		Speed = 36, -- studs per second
+		HalfWidth = 8, -- half the wall width (so 16 studs wide in total)
+		Depth = 2.5, -- studs of thickness in the travel direction
+		WallHeight = 9, -- height of the wind wall
+		Knockback = 62,
+		Upward = 24,
+		StunTime = 0.4,
+		BotRange = 24,
+	},
+
+	-- Magnet Pull: yank the nearest rival in front of you to your feet, then SHOVE.
+	MagnetPull = {
+		DisplayName = "MAGNET PULL",
+		ShortName = "MAGNET",
+		Color = Color3.fromRGB(255, 110, 200),
+		Sound = "Magnet",
+		Cooldown = 5,
+		Range = 26, -- studs the pull reaches
+		ConeDegrees = 130, -- total width of the forward arc
+		VerticalRange = 10, -- studs above/below you that can be pulled
+		TargetRadius = 2.5, -- extra forgiveness around the target
+		PullSpeed = 95, -- studs per second the victim flies toward you
+		StopDistance = 4.5, -- studs in front of you where the victim stops
+		MinHold = 0.06, -- shortest pull time
+		MaxHold = 0.4, -- longest pull time
+		Lift = 6, -- small upward pop at the start of the pull
+		StunTime = 0.38, -- seconds the victim is helpless after arriving (your combo window)
+		BotRange = 24,
+	},
+}
+
+-- ============================================================================
+-- BOTS
+-- They fill empty slots, stay on safe tiles, grab orbs, and fight with a
+-- human-like delay.
+-- ============================================================================
+Config.Bot = {
+	AggroRange = 24, -- studs: a bot walks toward a rival inside this range
+	AggroHeight = 8, -- studs: ignore rivals far above/below
+	WalkSpeedMin = 13.5, -- bots are a little slower than players (16)
+	WalkSpeedMax = 15,
+	SafeZoneRatio = 0.6, -- bots wander inside this share of the safe radius
+	RetreatRatio = 0.8, -- closer than this to the danger edge? run for the middle
+	WanderMin = 1.5, -- seconds between picking a new safe spot
+	WanderMax = 3.5,
+	ThinkInterval = 0.1, -- seconds between AI ticks (0.1 = 10 ticks a second)
+	ReactionMin = 0.45, -- shortest delay before a bot shoves after seeing you
+	ReactionMax = 1.15, -- longest delay first time it sees you
+	FirstReactionMin = 0.8, -- slower first reaction when the round starts
+	FirstReactionMax = 1.8,
+	ShoveCooldownMin = 2.8, -- bot shove cooldown is slightly longer than yours
+	ShoveCooldownMax = 3.6,
+	NameDisplayDistance = 50, -- studs you can read a bot's name from
+
+	-- Default Roblox R15 animations (public Roblox assets). Leave "" to disable.
+	AnimationIdle = "rbxassetid://507766951",
+	AnimationRun = "rbxassetid://507767714",
+
+	-- Random names. A number is sometimes added, for example "Zap 42".
+	Names = {
+		"Zap", "Mochi", "Turbo", "Kiwi", "Bolt", "Pixel", "Noodle", "Bubbles",
+		"Rocket", "Fang", "Dizzy", "Waffle", "Comet", "Juno", "Rex", "Suki",
+		"Tango", "Nova", "Pepper", "Ghost", "Duke", "Mango", "Echo", "Fizz",
+		"Bandit", "Cosmo", "Lucky", "Pogo", "Sparx", "Yuzu", "Blitz", "Dumpling",
+	},
+
+	-- Random avatar colours
+	SkinTones = {
+		Color3.fromRGB(255, 224, 196), Color3.fromRGB(241, 194, 152),
+		Color3.fromRGB(214, 160, 110), Color3.fromRGB(170, 116, 76),
+		Color3.fromRGB(120, 80, 56), Color3.fromRGB(255, 205, 170),
+	},
+	ShirtColors = {
+		Color3.fromRGB(255, 86, 86), Color3.fromRGB(255, 150, 60),
+		Color3.fromRGB(255, 214, 70), Color3.fromRGB(90, 210, 120),
+		Color3.fromRGB(60, 190, 235), Color3.fromRGB(90, 110, 255),
+		Color3.fromRGB(180, 100, 255), Color3.fromRGB(255, 100, 190),
+	},
+	PantsColors = {
+		Color3.fromRGB(40, 44, 70), Color3.fromRGB(70, 70, 90),
+		Color3.fromRGB(30, 60, 90), Color3.fromRGB(90, 50, 80),
+		Color3.fromRGB(50, 80, 60), Color3.fromRGB(120, 90, 60),
+	},
+}
+
+-- ============================================================================
+-- PLAYER
+-- ============================================================================
+Config.Player = {
+	WalkSpeed = 16, -- default Roblox walk speed. Edge to edge = 20 seconds.
+}
+
+-- ============================================================================
+-- PODIUM
+-- ============================================================================
+Config.Podium = {
+	Height = 14, -- studs above the arena centre
+	Size = 18, -- deck width and depth
+	Color = Color3.fromRGB(255, 205, 60),
+	Facing = Vector3.new(0, 0, 1), -- the winner faces this direction
+}
+
+-- ============================================================================
+-- LOOK
+-- ============================================================================
+Config.Look = {
+	Ambient = Color3.fromRGB(105, 105, 140),
+	OutdoorAmbient = Color3.fromRGB(125, 125, 160),
+	Brightness = 2.4,
+	ClockTime = 15.5,
+	FogColor = Color3.fromRGB(70, 40, 130),
+	FogStart = 380,
+	FogEnd = 1400,
+}
+
+-- ============================================================================
+-- SOUNDS  (played on the player's device, 2D, so they are loud and clear)
+-- Every sound is a public Roblox Creator Store asset from the licensed
+-- Pro Sound Effects / APMOfficial libraries. If one ever goes quiet,
+-- paste a different rbxassetid:// ID here. The game still works without sound.
+-- ============================================================================
+Config.Sounds = {
+	Shove = { id = "rbxassetid://9120710054", volume = 0.65, pitch = 1.15 }, -- fast whoosh
+	Hit = { id = "rbxassetid://9113523853", volume = 1.0, pitch = 1.05 }, -- body impact
+	Hurt = { id = "rbxassetid://9117969584", volume = 1.0, pitch = 0.9 }, -- beefy punch
+	Fall = { id = "rbxassetid://9120703361", volume = 1.0, pitch = 0.62 }, -- long fall whoosh
+	Tick = { id = "rbxassetid://9119717523", volume = 0.65, pitch = 1.15 }, -- warning / countdown tick
+	Drop = { id = "rbxassetid://9117969584", volume = 0.7, pitch = 0.55 }, -- heavy ring drop thud
+	Victory = { id = "rbxassetid://1836473422", volume = 0.75, pitch = 1.0 }, -- victory fanfare
+
+	-- Power Orb and ability cues
+	Orb = { id = "rbxassetid://9125646918", volume = 0.8, pitch = 1.35 }, -- sparkly pickup
+	Dash = { id = "rbxassetid://9119466852", volume = 0.85, pitch = 1.25 }, -- fast pass-by whoosh
+	Slam = { id = "rbxassetid://9120703361", volume = 0.95, pitch = 0.62 }, -- heavy downward whoosh
+	Tornado = { id = "rbxassetid://9120703361", volume = 0.9, pitch = 0.85 }, -- long wind wall whoosh
+	Magnet = { id = "rbxassetid://9125646918", volume = 0.85, pitch = 0.8 }, -- pulling shimmer
+}
+
+return Config
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="4">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="5">
+      <Properties>
+        <string name="Name">KnockoutBR</string>
+      </Properties>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Abilities</string>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - Abilities (ModuleScript)
+	Location: ServerScriptService.KnockoutBR.Abilities
+
+	The four Power Orb abilities. A fighter holds at most ONE ability at a time
+	(fighter.ability). Picking up another orb swaps it.
+
+	  1. DashStrike  - fly forward and knock aside anyone in the path.
+	  2. GroundSlam  - hop up, smash down, blast everyone nearby outward.
+	  3. TornadoPush - send a wide wind wall forward that sweeps everyone it touches.
+	  4. MagnetPull  - yank the nearest rival in front of you to your feet, then SHOVE.
+
+	The server runs every ability. It checks the fighter, the cool-down and the
+	stun state, and it does every hit check. Knockback always goes through
+	ShoveService.launch / push, so it behaves exactly like a basic SHOVE.
+
+	RoundManager calls:
+		Abilities.configure({ isActive = fn, onHit = fn(attacker, victim, abilityId), onImpact = fn(fighter, abilityId) })
+		Abilities.reset()
+		Abilities.giveRandom(fighter) -> abilityId
+		Abilities.use(fighter, fighters) -> ok, abilityId
+		Abilities.getCooldownLeft(fighter) -> seconds
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
+
+local A = Config.Abilities
+local Shove = Config.Shove
+local Workspace = game:GetService("Workspace")
+
+local Abilities = {}
+
+local readyAt = {} -- [fighter.id] = os.clock() time when the held ability is ready again
+local hooks = nil -- { isActive = fn, onHit = fn, onImpact = fn }
+local rng = Random.new()
+
+-- ============================================================================
+-- Setup and bookkeeping
+-- ============================================================================
+
+function Abilities.configure(newHooks)
+	hooks = newHooks
+end
+
+-- Forget every ability cool-down (call at the start of each round).
+function Abilities.reset()
+	table.clear(readyAt)
+end
+
+-- Seconds until this fighter's held ability is ready (0 = ready now).
+function Abilities.getCooldownLeft(fighter)
+	if not fighter.ability then
+		return 0
+	end
+	local left = (readyAt[fighter.id] or 0) - os.clock()
+	if left < 0 then
+		return 0
+	end
+	return left
+end
+
+local function isRoundActive()
+	return hooks ~= nil and hooks.isActive ~= nil and hooks.isActive() == true
+end
+
+local function reportHit(attacker, victim, abilityId)
+	if hooks and hooks.onHit then
+		hooks.onHit(attacker, victim, abilityId)
+	end
+end
+
+local function reportImpact(fighter, abilityId)
+	if hooks and hooks.onImpact then
+		hooks.onImpact(fighter, abilityId)
+	end
+end
+
+-- One shared "you got hit" step: credit, knockback, spark, HUD message.
+local function hitVictim(attacker, victim, abilityId, direction, power, upward, stunTime, sparkColor)
+	local now = os.clock()
+	ShoveService.credit(attacker, victim, now)
+	ShoveService.push(victim, direction, power, upward, stunTime)
+	if victim.root and victim.root.Parent then
+		ShoveService.createBlast(victim.root.Position + Vector3.new(0, 1, 0), sparkColor or Color3.fromRGB(255, 255, 255), 1.2, 6, 0.2)
+	end
+	reportHit(attacker, victim, abilityId)
+end
+
+-- Give a fighter a random ability. By default the new orb never gives the
+-- same ability the fighter already holds, so every pickup feels like a swap.
+function Abilities.giveRandom(fighter)
+	local choices = {}
+	for _, abilityId in A.Order do
+		if not (Config.Orbs.AvoidSameAbility and fighter.ability == abilityId) then
+			table.insert(choices, abilityId)
+		end
+	end
+	if #choices == 0 then
+		for _, abilityId in A.Order do
+			table.insert(choices, abilityId)
+		end
+	end
+	local previous = fighter.ability
+	fighter.ability = choices[rng:NextInteger(1, #choices)]
+	if fighter.ability ~= previous then
+		readyAt[fighter.id] = 0 -- a fresh orb is ready to use right away
+	end
+	return fighter.ability
+end
+
+-- ============================================================================
+-- 1. Dash Strike
+-- ============================================================================
+
+local function startDashStrike(fighter, fighters, now)
+	local cfg = A.DashStrike
+	local root = fighter.root
+	local direction = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+
+	readyAt[fighter.id] = now + cfg.Cooldown
+
+	-- Fly forward with the same LinearVelocity helper that knockback uses.
+	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
+	local velocity = direction * speed + Vector3.new(0, cfg.Lift, 0)
+	if not ShoveService.launch(fighter, velocity, cfg.Duration, 0.05) then
+		readyAt[fighter.id] = 0
+		return false
+	end
+	local token = fighter.knockToken
+
+	task.spawn(function()
+		local startedAt = os.clock()
+		local lastTrailPosition = root.Position
+		local hitSet = {} -- every fighter is knocked aside only once per dash
+		local side = Vector3.new(-direction.Z, 0, direction.X)
+
+		while isRoundActive() and fighter.alive and fighter.knockToken == token do
+			local currentRoot = fighter.root
+			if not currentRoot or not currentRoot.Parent then
+				break
+			end
+			local position = currentRoot.Position
+
+			-- Leave a short streak behind us every few studs.
+			if (position - lastTrailPosition).Magnitude >= 4 then
+				ShoveService.createBeam(
+					lastTrailPosition + Vector3.new(0, 3, 0),
+					position + Vector3.new(0, 3, 0),
+					cfg.Color,
+					3,
+					0.22,
+					0.3
+				)
+				lastTrailPosition = position
+			end
+
+			-- Knock aside anyone we pass.
+			for _, target in fighters do
+				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
+					local offset = target.root.Position - position
+					local flat = Vector3.new(offset.X, 0, offset.Z)
+					if flat.Magnitude <= cfg.HitRadius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.HitHeight then
+						hitSet[target] = true
+						-- Push them out to the side of the dash line. If they are
+						-- dead centre in the path, push them straight ahead instead.
+						local pushDirection = direction
+						local sideways = side:Dot(flat)
+						if math.abs(sideways) >= 1 then
+							pushDirection = side * (if sideways > 0 then 1 else -1)
+						end
+						hitVictim(fighter, target, "DashStrike", pushDirection, cfg.Knockback, cfg.Upward, cfg.StunTime, cfg.Color)
+					end
+				end
+			end
+
+			if os.clock() - startedAt >= cfg.Duration then
+				break
+			end
+			RunService.Heartbeat:Wait()
+		end
+	end)
+
+	return true
+end
+
+-- ============================================================================
+-- 2. Ground Slam
+-- ============================================================================
+
+local function startGroundSlam(fighter, fighters, now)
+	local cfg = A.GroundSlam
+	local root = fighter.root
+	local startPosition = root.Position
+
+	readyAt[fighter.id] = now + cfg.Cooldown
+
+	-- Hop up. PlatformStand stays on until after the smash.
+	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25) then
+		readyAt[fighter.id] = 0
+		return false
+	end
+
+	task.spawn(function()
+		task.wait(cfg.RiseTime)
+		if not isRoundActive() or not fighter.alive then
+			return
+		end
+		local currentRoot = fighter.root
+		if not currentRoot or not currentRoot.Parent then
+			return
+		end
+
+		-- Smash down. The downward push is short and gentle (gravity does the
+		-- rest), so the feet never get a chance to clip through the floor.
+		if not ShoveService.launch(fighter, Vector3.new(0, -cfg.SlamSpeed, 0), cfg.FallTime, 0.3) then
+			return
+		end
+		local token = fighter.knockToken
+
+		-- Wait until we are back at floor height (or give up after a moment).
+		local deadline = os.clock() + cfg.LandTimeout
+		local landed = false
+		while os.clock() < deadline do
+			if not isRoundActive() or not fighter.alive or fighter.knockToken ~= token then
+				return -- got hit away, or the round ended
+			end
+			local r = fighter.root
+			if not r or not r.Parent then
+				return
+			end
+			if r.Position.Y <= startPosition.Y + 1.5 then
+				landed = true
+				break
+			end
+			task.wait(0.02)
+		end
+		if not landed then
+			return -- the floor under us is gone
+		end
+
+		-- Shockwave! Launch everyone around the landing spot outward.
+		local landRoot = fighter.root
+		if not landRoot or not landRoot.Parent then
+			return
+		end
+		local center = landRoot.Position
+		local floorCenter = Vector3.new(center.X, startPosition.Y, center.Z)
+		ShoveService.createRing(floorCenter + Vector3.new(0, 0.4, 0), cfg.Color, 2, cfg.Radius, 0.35, 0.8)
+		ShoveService.createBlast(floorCenter + Vector3.new(0, 1.2, 0), Color3.fromRGB(255, 240, 200), 2, cfg.Radius * 0.75, 0.25)
+		reportImpact(fighter, "GroundSlam")
+
+		local fallbackDirection = ShoveService.flatDirection(landRoot.CFrame.LookVector, Vector3.new(1, 0, 0))
+		for _, target in fighters do
+			if target ~= fighter and ShoveService.isTargetable(target) then
+				local offset = target.root.Position - center
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				if flat.Magnitude <= cfg.Radius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.Height then
+					local direction = ShoveService.flatDirection(flat, fallbackDirection)
+					hitVictim(fighter, target, "GroundSlam", direction, cfg.Knockback, cfg.Upward, cfg.StunTime, cfg.Color)
+				end
+			end
+		end
+	end)
+
+	return true
+end
+
+-- ============================================================================
+-- 3. Tornado Push
+-- ============================================================================
+
+local function newWallPart(name, size, color, transparency, folder)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CastShadow = false
+	part.Massless = true
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Size = size
+	part.Transparency = transparency
+	part.Parent = folder
+	return part
+end
+
+local function startTornadoPush(fighter, fighters, now)
+	local cfg = A.TornadoPush
+	local root = fighter.root
+	local direction = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+	local floorY = root.Position.Y - 3 -- roughly the floor height under the caster
+	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
+
+	readyAt[fighter.id] = now + cfg.Cooldown
+
+	-- Two see-through walls: a wide coloured one and a bright thin core,
+	-- so the wall reads clearly on a small phone screen.
+	local wallFolder = Instance.new("Folder")
+	wallFolder.Name = "TornadoWall"
+	wallFolder.Parent = Workspace
+
+	local wall = newWallPart("Wall", Vector3.new(cfg.HalfWidth * 2, cfg.WallHeight, 1.0), cfg.Color, 0.45, wallFolder)
+	local core = newWallPart(
+		"WallCore",
+		Vector3.new(cfg.HalfWidth * 2 - 3, cfg.WallHeight - 2.5, 0.5),
+		Color3.fromRGB(240, 255, 250),
+		0.2,
+		wallFolder
+	)
+
+	-- Put the wall in its starting place right away, so it never flashes at (0, 0, 0).
+	local firstMid = startPosition + Vector3.new(0, cfg.WallHeight / 2, 0)
+	local firstCFrame = CFrame.lookAt(firstMid, firstMid + direction)
+	wall.CFrame = firstCFrame
+	core.CFrame = firstCFrame
+
+	local hitSet = {} -- every fighter is swept only once by this wall
+
+	task.spawn(function()
+		local lastTick = os.clock()
+		local traveled = 0
+
+		while traveled < cfg.Distance and isRoundActive() do
+			task.wait(0.04)
+			local current = os.clock()
+			local dt = math.min(current - lastTick, 0.1) -- never jump far after a lag spike
+			lastTick = current
+			traveled += cfg.Speed * dt
+
+			local center = startPosition + direction * traveled
+			local mid = center + Vector3.new(0, cfg.WallHeight / 2, 0)
+			local wallCFrame = CFrame.lookAt(mid, mid + direction) -- wall faces the way it travels
+			wall.CFrame = wallCFrame
+			core.CFrame = wallCFrame
+
+			-- Sweep: anyone inside the wall gets pushed along with it.
+			for _, target in fighters do
+				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
+					local offset = target.root.Position - center
+					local along = offset.X * direction.X + offset.Z * direction.Z
+					local sideVector = Vector3.new(offset.X, 0, offset.Z) - direction * along
+					if
+						math.abs(along) <= cfg.Depth + 2
+						and sideVector.Magnitude <= cfg.HalfWidth + 2
+						and math.abs(offset.Y) <= cfg.WallHeight
+					then
+						hitSet[target] = true
+						hitVictim(fighter, target, "TornadoPush", direction, cfg.Knockback, cfg.Upward, cfg.StunTime, cfg.Color)
+					end
+				end
+			end
+		end
+
+		if wallFolder.Parent then
+			wallFolder:Destroy()
+		end
+	end)
+
+	return true
+end
+
+-- ============================================================================
+-- 4. Magnet Pull
+-- ============================================================================
+
+local function startMagnetPull(fighter, fighters, now)
+	local cfg = A.MagnetPull
+	local root = fighter.root
+	local origin = root.Position
+	local forward = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+
+	-- Nearest rival inside the forward arc.
+	local hits = ShoveService.findTargets(fighters, origin, forward, {
+		range = cfg.Range,
+		coneDegrees = cfg.ConeDegrees,
+		verticalRange = cfg.VerticalRange,
+		targetRadius = cfg.TargetRadius,
+		maxTargets = 1,
+	}, fighter)
+	local target = hits[1] and hits[1].fighter
+	if not target then
+		return false -- nothing in reach: no cool-down, the button stays ready
+	end
+
+	readyAt[fighter.id] = now + cfg.Cooldown
+	ShoveService.credit(fighter, target, now)
+
+	local targetRoot = target.root
+	local delta = origin - targetRoot.Position
+	local flat = Vector3.new(delta.X, 0, delta.Z)
+	local distance = flat.Magnitude
+	local direction = ShoveService.flatDirection(flat, -forward) -- from the victim toward the caster
+
+	-- How far the victim flies, and how long the pull lasts.
+	local travel = math.max(0, distance - cfg.StopDistance)
+	local hold = math.clamp(travel / cfg.PullSpeed, cfg.MinHold, cfg.MaxHold)
+	local speed = math.min(cfg.PullSpeed, travel / hold)
+	local lift = cfg.Lift * math.clamp(travel / 6, 0, 1)
+
+	-- 1. Yank them in (this replaces any knockback already running on them).
+	if ShoveService.launch(target, direction * speed + Vector3.new(0, lift, 0), hold, 0) then
+		local token = target.knockToken
+		-- Visual: a bright beam from chest to chest and a small flash on the victim.
+		ShoveService.createBeam(origin + Vector3.new(0, 3, 0), targetRoot.Position + Vector3.new(0, 3, 0), cfg.Color, 2.2, 0.3, 0.1)
+		ShoveService.createBlast(targetRoot.Position + Vector3.new(0, 2, 0), cfg.Color, 1.5, 5.5, 0.25)
+		reportHit(fighter, target, "MagnetPull")
+
+		-- 2. Brake them at your feet, then hold them still for the SHOVE combo.
+		task.delay(hold, function()
+			if not isRoundActive() or not ShoveService.isTargetable(target) then
+				return
+			end
+			if target.knockToken ~= token then
+				return -- they got hit by something else in the meantime
+			end
+			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
+		end)
+	end
+
+	return true
+end
+
+-- ============================================================================
+-- Use the held ability
+-- ============================================================================
+
+-- Try to use "fighter"'s held ability. Returns: success (boolean), abilityId
+function Abilities.use(fighter, fighters)
+	if not ShoveService.isTargetable(fighter) then
+		return false, nil
+	end
+	if not isRoundActive() then
+		return false, nil
+	end
+	if ShoveService.isStunned(fighter) then
+		return false, nil -- in the air / stunned / in the middle of another ability
+	end
+
+	local abilityId = fighter.ability
+	if not abilityId or abilityId == "Order" or type(A[abilityId]) ~= "table" then
+		return false, nil
+	end
+
+	local now = os.clock()
+	if (readyAt[fighter.id] or 0) > now then
+		return false, nil -- still on cool-down
+	end
+
+	local started = false
+	if abilityId == "DashStrike" then
+		started = startDashStrike(fighter, fighters, now)
+	elseif abilityId == "GroundSlam" then
+		started = startGroundSlam(fighter, fighters, now)
+	elseif abilityId == "TornadoPush" then
+		started = startTornadoPush(fighter, fighters, now)
+	elseif abilityId == "MagnetPull" then
+		started = startMagnetPull(fighter, fighters, now)
+	end
+
+	if not started then
+		return false, nil
+	end
+	return true, abilityId
+end
+
+return Abilities
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Arena</string>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - Arena (ModuleScript)
+	Location: ServerScriptService.KnockoutBR.Arena
+
+	Builds the floating arena, runs the ring crumble cycle, and resets the
+	arena between rounds.
+
+	How the crumble works:
+	  * Every ring is a table of separate, anchored parts.
+	  * The outermost ring that is still there turns red and shakes for
+	    "WarningTime" seconds, then its tiles fall into the void.
+	  * After the last tile ring (ring 1), the centre core (ring 0) is next.
+	  * Reset rebuilds every tile, so each round starts with a full arena.
+]]
+
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local A = Config.Arena
+local C = Config.Crumble
+
+local Arena = {}
+
+-- The round manager can set these two callbacks to react to crumble events.
+Arena.onWarning = nil -- function(ringIndex: number, warningTime: number)
+Arena.onDrop = nil -- function(ringIndex: number)
+
+local root -- Folder "KnockoutBR" in Workspace
+local tileFolder -- Folder "Arena" that holds every tile
+local podiumFolder -- only exists while the winner podium is shown
+local tilesByRing = {} -- [ringIndex] = { parts }. Ring 0 is the centre core.
+local ringColor = {} -- [ringIndex] = original Color3
+local ringCenters = {} -- [ringIndex] = { Vector3 }: top-surface centre of each tile
+local remainingOuter = A.RingCount -- outermost ring that still exists
+local crumbleRunning = false
+local crumbleToken = 0 -- bumped to stop an old crumble loop
+local warning = nil -- state of the ring that is turning red right now
+
+-- ============================================================================
+-- Building
+-- ============================================================================
+
+-- Decoration only: a glowing haze far below and a few floating rocks far away.
+local function buildBackdrop()
+	local backdrop = Instance.new("Folder")
+	backdrop.Name = "Backdrop"
+	backdrop.Parent = root
+
+	local void = Instance.new("Part")
+	void.Name = "VoidGlow"
+	void.Anchored = true
+	void.CanCollide = false
+	void.CastShadow = false
+	void.Size = Vector3.new(4000, 1, 4000)
+	void.Position = A.Center + Vector3.new(0, -160, 0)
+	void.Material = Enum.Material.Neon
+	void.Color = A.VoidColor
+	void.Transparency = 0.1
+	void.TopSurface = Enum.SurfaceType.Smooth
+	void.BottomSurface = Enum.SurfaceType.Smooth
+	void.Parent = backdrop
+
+	local haze = void:Clone()
+	haze.Name = "VoidHaze"
+	haze.Position = A.Center + Vector3.new(0, -120, 0)
+	haze.Color = A.VoidHazeColor
+	haze.Transparency = 0.72
+	haze.Parent = backdrop
+
+	-- Floating rocks give the arena a sense of height and speed.
+	local rng = Random.new(20261229)
+	for i = 1, 14 do
+		local rock = Instance.new("Part")
+		rock.Name = "FloatingRock"
+		rock.Anchored = true
+		rock.CanCollide = false
+		rock.CastShadow = false
+		rock.Size = Vector3.new(rng:NextNumber(24, 70), rng:NextNumber(8, 22), rng:NextNumber(24, 70))
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local distance = rng:NextNumber(230, 520)
+		local position = A.Center + Vector3.new(math.cos(angle) * distance, rng:NextNumber(-110, 30), math.sin(angle) * distance)
+		rock.CFrame = CFrame.new(position) * CFrame.Angles(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, 6.28), rng:NextNumber(-0.2, 0.2))
+		rock.Material = Enum.Material.Slate
+		rock.Color = Color3.fromRGB(38, 34, 72)
+		rock.Parent = backdrop
+	end
+end
+
+-- The centre core is one big solid cylinder. It is treated as ring 0.
+local function buildCore()
+	local core = Instance.new("Part")
+	core.Name = "Core"
+	core.Anchored = true
+	core.Size = Vector3.new(A.TileThickness, A.CoreRadius * 2, A.CoreRadius * 2)
+	-- A Cylinder's flat faces are on its X axis. Rotate it so the axis is vertical.
+	core.CFrame = CFrame.new(A.Center + Vector3.new(0, -A.TileThickness / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	core.Material = Enum.Material.SmoothPlastic
+	core.Color = A.CoreColor
+	core.TopSurface = Enum.SurfaceType.Smooth
+	core.BottomSurface = Enum.SurfaceType.Smooth
+	core.CastShadow = false
+	core.Parent = tileFolder
+	ringColor[0] = A.CoreColor
+
+	-- A glowing disc on top. It is welded to the core, so it falls with it.
+	local emblem = Instance.new("Part")
+	emblem.Name = "CoreEmblem"
+	emblem.Anchored = false
+	emblem.CanCollide = false
+	emblem.Massless = true
+	emblem.CastShadow = false
+	emblem.Size = Vector3.new(0.12, A.CoreRadius * 1.3, A.CoreRadius * 1.3)
+	emblem.CFrame = CFrame.new(A.Center + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	emblem.Material = Enum.Material.Neon
+	emblem.Color = A.EmblemColor
+	emblem.Parent = core
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = core
+	weld.Part1 = emblem
+	weld.Parent = core
+
+	return core
+end
+
+-- One ring of separate tiles. Returns the list of tile parts.
+local function buildTileRing(ringIndex)
+	local parts = {}
+	local centers = {}
+	local radius = A.CoreRadius + (ringIndex - 0.5) * A.TileDepth
+	local count = math.max(3, math.floor((2 * math.pi * radius) / A.TileDepth))
+	local arcWidth = (2 * math.pi * radius) / count
+	local color = A.RingColors[(ringIndex - 1) % #A.RingColors + 1]
+	local rng = Random.new(ringIndex * 7919)
+
+	for i = 0, count - 1 do
+		local angle = (i + 0.5) * (2 * math.pi / count)
+		local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local position = A.Center + direction * radius + Vector3.new(0, -A.TileThickness / 2, 0)
+
+		local tile = Instance.new("Part")
+		tile.Name = "Tile_R" .. ringIndex
+		tile.Anchored = true
+		-- X runs along the ring (arc), Z runs across the ring (depth).
+		tile.Size = Vector3.new(arcWidth - A.TileGap, A.TileThickness, A.TileDepth - A.TileGap)
+		tile.CFrame = CFrame.lookAt(position, position + direction)
+		tile.Material = Enum.Material.SmoothPlastic
+		-- A small brightness change per tile stops the floor from looking flat.
+		local shade = 0.92 + rng:NextNumber() * 0.16
+		tile.Color = Color3.new(math.min(color.R * shade, 1), math.min(color.G * shade, 1), math.min(color.B * shade, 1))
+		tile.TopSurface = Enum.SurfaceType.Smooth
+		tile.BottomSurface = Enum.SurfaceType.Smooth
+		tile.CastShadow = false -- cheaper on phones
+		tile:SetAttribute("Ring", ringIndex)
+		tile.Parent = tileFolder
+
+		table.insert(parts, tile)
+		table.insert(centers, A.Center + direction * radius) -- y = arena top surface
+	end
+
+	ringColor[ringIndex] = color
+	ringCenters[ringIndex] = centers
+	return parts
+end
+
+-- ============================================================================
+-- Warning and drop
+-- ============================================================================
+
+-- Stop the warning that is running now (if any).
+-- restoreColor = true puts the tiles back to their normal ring colour.
+local function cancelWarning(restoreColor)
+	if not warning then
+		return
+	end
+	if warning.connection then
+		warning.connection:Disconnect()
+	end
+	for _, part in warning.parts do
+		if part.Parent then
+			local base = warning.baseCFrames[part]
+			if base then
+				part.CFrame = base
+			end
+			if restoreColor then
+				part.Color = ringColor[warning.ring] or part.Color
+			end
+		end
+	end
+	warning = nil
+end
+
+-- Turn one ring bright red and shake it for C.WarningTime seconds.
+local function startWarning(ringIndex)
+	local parts = tilesByRing[ringIndex]
+	if not parts or #parts == 0 then
+		return
+	end
+	cancelWarning(true)
+
+	local baseCFrames = {}
+	local tweenInfo = TweenInfo.new(A.WarningTweenTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for _, part in parts do
+		baseCFrames[part] = part.CFrame
+		TweenService:Create(part, tweenInfo, { Color = A.WarningColor }):Play()
+	end
+
+	local state = {
+		ring = ringIndex,
+		parts = parts,
+		baseCFrames = baseCFrames,
+		lastShake = 0,
+	}
+	warning = state
+
+	state.connection = RunService.Heartbeat:Connect(function()
+		if warning ~= state then
+			return
+		end
+		local now = os.clock()
+		if now - state.lastShake < 1 / A.ShakeFrequency then
+			return
+		end
+		state.lastShake = now
+		local amp = A.ShakeAmplitude
+		for _, part in parts do
+			local base = baseCFrames[part]
+			if base and part.Parent then
+				local offset = CFrame.new((math.random() - 0.5) * 2 * amp, (math.random() - 0.5) * 2 * amp, (math.random() - 0.5) * 2 * amp)
+				local tilt = CFrame.Angles((math.random() - 0.5) * 0.03, 0, (math.random() - 0.5) * 0.03)
+				part.CFrame = base * offset * tilt
+			end
+		end
+	end)
+
+	if Arena.onWarning then
+		Arena.onWarning(ringIndex, C.WarningTime)
+	end
+end
+
+-- Let one ring fall into the void.
+local function dropRing(ringIndex)
+	local parts = tilesByRing[ringIndex]
+	if not parts then
+		return
+	end
+
+	local baseCFrames = nil
+	if warning and warning.ring == ringIndex then
+		baseCFrames = warning.baseCFrames
+		if warning.connection then
+			warning.connection:Disconnect()
+		end
+		warning = nil
+	end
+	tilesByRing[ringIndex] = nil
+
+	for _, part in parts do
+		if part.Parent then
+			if baseCFrames and baseCFrames[part] then
+				part.CFrame = baseCFrames[part]
+			end
+			-- Unanchor and switch off collision, then give it a shove and a spin.
+			part.Anchored = false
+			part.CanCollide = false
+			part.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 8, -25 - math.random() * 15, (math.random() - 0.5) * 8)
+			part.AssemblyAngularVelocity = Vector3.new((math.random() - 0.5) * 2, (math.random() - 0.5) * 0.6, (math.random() - 0.5) * 2)
+			Debris:AddItem(part, C.TileFallLifetime)
+		end
+	end
+
+	if Arena.onDrop then
+		Arena.onDrop(ringIndex)
+	end
+end
+
+-- ============================================================================
+-- Public functions
+-- ============================================================================
+
+-- Call once when the server starts. Builds the first full arena.
+function Arena.init()
+	assert(
+		A.CoreRadius + A.RingCount * A.TileDepth == A.TotalRadius,
+		"Config.Arena: CoreRadius + RingCount * TileDepth must equal TotalRadius"
+	)
+
+	root = Workspace:FindFirstChild("KnockoutBR")
+	if not root then
+		root = Instance.new("Folder")
+		root.Name = "KnockoutBR"
+		root.Parent = Workspace
+	end
+
+	local oldArena = root:FindFirstChild("Arena")
+	if oldArena then
+		oldArena:Destroy()
+	end
+	local oldBackdrop = root:FindFirstChild("Backdrop")
+	if oldBackdrop then
+		oldBackdrop:Destroy()
+	end
+	local oldPodium = root:FindFirstChild("Podium")
+	if oldPodium then
+		oldPodium:Destroy()
+	end
+	local oldOrbs = root:FindFirstChild("Orbs")
+	if oldOrbs then
+		oldOrbs:Destroy()
+	end
+
+	tileFolder = Instance.new("Folder")
+	tileFolder.Name = "Arena"
+	tileFolder.Parent = root
+
+	-- A fresh Bots folder, so no old bot model can be left behind in a saved place.
+	local oldBots = root:FindFirstChild("Bots")
+	if oldBots then
+		oldBots:Destroy()
+	end
+	local bots = Instance.new("Folder")
+	bots.Name = "Bots"
+	bots.Parent = root
+
+	buildBackdrop()
+	Arena.reset()
+end
+
+-- Destroy every tile and build a fresh, full arena. Used between rounds.
+function Arena.reset()
+	Arena.stopCrumble()
+
+	for _, parts in tilesByRing do
+		for _, part in parts do
+			if part then
+				part:Destroy()
+			end
+		end
+	end
+	table.clear(tilesByRing)
+	table.clear(ringColor)
+	table.clear(ringCenters)
+
+	-- Also remove tiles that are still falling from the last round.
+	for _, child in tileFolder:GetChildren() do
+		child:Destroy()
+	end
+
+	tilesByRing[0] = { buildCore() }
+	for ringIndex = 1, A.RingCount do
+		tilesByRing[ringIndex] = buildTileRing(ringIndex)
+	end
+
+	remainingOuter = A.RingCount
+	crumbleRunning = false
+end
+
+-- Start the crumble cycle. Call this when the round becomes active.
+function Arena.startCrumble()
+	if crumbleRunning then
+		return
+	end
+	crumbleRunning = true
+	crumbleToken += 1
+	local token = crumbleToken
+
+	task.spawn(function()
+		-- The first ring drops Interval seconds from now, so its warning
+		-- starts (Interval - WarningTime) seconds from now.
+		local waitTime = math.max(0.1, C.Interval - C.WarningTime)
+		while crumbleRunning and crumbleToken == token and remainingOuter >= 0 do
+			task.wait(waitTime)
+			if not crumbleRunning or crumbleToken ~= token then
+				return
+			end
+
+			local ringIndex = remainingOuter
+			startWarning(ringIndex)
+
+			task.wait(C.WarningTime)
+			if not crumbleRunning or crumbleToken ~= token then
+				return
+			end
+
+			dropRing(ringIndex)
+			remainingOuter -= 1
+			waitTime = math.max(0.1, C.Interval - C.WarningTime)
+		end
+		crumbleRunning = false
+	end)
+end
+
+-- Freeze the crumble cycle (round over, or waiting for players).
+function Arena.stopCrumble()
+	crumbleToken += 1
+	crumbleRunning = false
+	cancelWarning(true)
+end
+
+-- Sudden death: drop everything that is still standing, core included.
+function Arena.dropAll()
+	crumbleToken += 1
+	crumbleRunning = false
+	cancelWarning(false)
+	for ringIndex = remainingOuter, 0, -1 do
+		dropRing(ringIndex)
+	end
+	remainingOuter = -1
+end
+
+-- Radius (from the centre) that is safe from the next drop.
+-- Bots use this to stay away from red tiles and from the edge.
+function Arena.getSafeRadius()
+	if remainingOuter < 0 then
+		return 0
+	end
+	if remainingOuter == 0 then
+		return A.CoreRadius
+	end
+	if not crumbleRunning then
+		return A.TotalRadius
+	end
+	return A.CoreRadius + (remainingOuter - 1) * A.TileDepth
+end
+
+-- Top-surface centres of every tile on one ring. Power Orbs stand on these.
+function Arena.getRingTileCenters(ringIndex)
+	return ringCenters[ringIndex]
+end
+
+-- CFrames for the fighters' start spots. They form one circle near the centre.
+function Arena.getSpawnPads(count)
+	local pads = {}
+	local radius = Config.Round.SpawnRingRadius
+	for i = 1, count do
+		local angle = (i - 1) / count * math.pi * 2
+		local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local position = A.Center + direction * radius + Vector3.new(0, 4, 0)
+		pads[i] = CFrame.lookAt(position, Vector3.new(A.Center.X, position.Y, A.Center.Z))
+	end
+	return pads
+end
+
+-- Build the winner podium just above the arena centre. Returns the CFrame of
+-- the spot where the winner should stand.
+function Arena.showPodium()
+	Arena.hidePodium()
+
+	podiumFolder = Instance.new("Folder")
+	podiumFolder.Name = "Podium"
+	if root then
+		podiumFolder.Parent = root
+	else
+		podiumFolder.Parent = Workspace
+	end
+
+	local topY = A.Center.Y + Config.Podium.Height
+
+	local deck = Instance.new("Part")
+	deck.Name = "PodiumDeck"
+	deck.Anchored = true
+	deck.CanCollide = true
+	deck.Size = Vector3.new(Config.Podium.Size, 2, Config.Podium.Size)
+	deck.Position = Vector3.new(A.Center.X, topY - 1, A.Center.Z)
+	deck.Material = Enum.Material.Neon
+	deck.Color = Config.Podium.Color
+	deck.Parent = podiumFolder
+
+	-- Four glow posts around the deck.
+	for i = 0, 3 do
+		local angle = i * math.pi / 2 + math.pi / 4
+		local post = Instance.new("Part")
+		post.Name = "PodiumPost"
+		post.Anchored = true
+		post.CanCollide = false
+		post.CastShadow = false
+		post.Size = Vector3.new(1.2, 10, 1.2)
+		post.Position = Vector3.new(
+			A.Center.X + math.cos(angle) * (Config.Podium.Size / 2 + 1),
+			topY + 3,
+			A.Center.Z + math.sin(angle) * (Config.Podium.Size / 2 + 1)
+		)
+		post.Material = Enum.Material.Neon
+		post.Color = Color3.fromRGB(255, 250, 220)
+		post.Parent = podiumFolder
+	end
+
+	local standPosition = Vector3.new(A.Center.X, topY, A.Center.Z)
+	return CFrame.lookAt(standPosition + Vector3.new(0, 3, 0), standPosition + Vector3.new(0, 3, 0) + Config.Podium.Facing)
+end
+
+-- Remove the podium (start of a new round).
+function Arena.hidePodium()
+	if podiumFolder then
+		podiumFolder:Destroy()
+		podiumFolder = nil
+	end
+end
+
+return Arena
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">BotService</string>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - BotService (ModuleScript)
+	Location: ServerScriptService.KnockoutBR.BotService
+
+	Bots fill the empty fighter slots so a round always has 12 fighters.
+	Each bot gets a random name and a random look (skin, shirt, trousers, size).
+
+	Bot brain (runs 10 times a second while a round is active):
+	  1. If a rival is close, chase them. When close enough, face them and
+	     shove after a random reaction delay.
+	  2. If nobody is close, walk between safe spots near the middle.
+	  3. If the bot is near a ring that is about to fall, run for the centre.
+	     (The safe radius comes from Arena.getSafeRadius(), which already
+	     leaves out the red warning ring.)
+
+	Bots use the same ShoveService as real players, with a slightly longer
+	and slightly random cool-down, so they are fun to beat.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Abilities = require(script.Parent:WaitForChild("Abilities"))
+local B = Config.Bot
+local A = Config.Abilities
+local Shove = Config.Shove
+local ARENA_CENTER = Config.Arena.Center
+
+local BotService = {}
+
+local bots = {} -- list of bot fighters (the same tables the round manager uses)
+local botsFolder = nil -- Workspace.KnockoutBR.Bots
+local aiConnection = nil -- Heartbeat connection while a round is active
+local fighters = {} -- live list of every fighter in the round
+local performShove = nil -- function(fighter) set by the round manager
+local performAbility = nil -- function(fighter) set by the round manager
+local getSafeRadius = nil -- function() set by the round manager
+local getOrbPoint = nil -- function(position, safeRadius) set by the round manager
+local rng = Random.new()
+local botSerial = 0
+
+-- ============================================================================
+-- Looks: random HumanoidDescription
+-- ============================================================================
+
+local function pick(list)
+	return list[rng:NextInteger(1, #list)]
+end
+
+local function buildDescription()
+	local description = Instance.new("HumanoidDescription")
+	local skin = pick(B.SkinTones)
+	local shirt = pick(B.ShirtColors)
+	local pants = pick(B.PantsColors)
+
+	description.HeadColor = skin
+	description.TorsoColor = shirt
+	description.LeftArmColor = shirt
+	description.RightArmColor = shirt
+	description.LeftLegColor = pants
+	description.RightLegColor = pants
+
+	-- A little body variety so no two bots look the same.
+	description.HeightScale = rng:NextNumber(0.9, 1.08)
+	description.WidthScale = rng:NextNumber(0.85, 1.05)
+	description.DepthScale = rng:NextNumber(0.85, 1.05)
+	description.HeadScale = rng:NextNumber(0.9, 1.15)
+	description.BodyTypeScale = rng:NextNumber(0, 0.25)
+	return description
+end
+
+-- Backup plan: if Roblox cannot build a rig from a description, copy the
+-- first real player's character and recolour it.
+local function clonePlayerCharacter()
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character and character:FindFirstChild("Humanoid") and character:FindFirstChild("HumanoidRootPart") then
+			local clone = character:Clone()
+
+			-- Remove scripts and tools so nothing player-only runs in the bot.
+			for _, descendant in clone:GetDescendants() do
+				if descendant:IsA("LuaSourceContainer") or descendant:IsA("Tool") then
+					descendant:Destroy()
+				end
+			end
+
+			-- Make sure the clone is awake and free to move.
+			local root = clone:FindFirstChild("HumanoidRootPart")
+			if root then
+				root.Anchored = false
+			end
+
+			-- Recolour the body parts.
+			for _, descendant in clone:GetDescendants() do
+				if descendant:IsA("BasePart") and descendant.Name ~= "HumanoidRootPart" then
+					descendant.Color = pick(B.ShirtColors)
+				end
+			end
+
+			return clone
+		end
+	end
+	return nil
+end
+
+local function createBotModel()
+	-- Roblox has two versions of this call. Try the newer one first,
+	-- then the older one, then fall back to a recoloured clone.
+	local ok, model = pcall(function()
+		local description = buildDescription()
+		local newModel = Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
+		description:Destroy()
+		return newModel
+	end)
+
+	if (not ok or not model) and Players.CreateHumanoidModelFromDescription then
+		ok, model = pcall(function()
+			local description = buildDescription()
+			local newModel = Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
+			description:Destroy()
+			return newModel
+		end)
+	end
+
+	if not ok or not model then
+		warn("[KnockoutBR] Could not build a bot from a HumanoidDescription (" .. tostring(model) .. "). Using a recoloured clone instead.")
+		model = clonePlayerCharacter()
+	end
+
+	return model
+end
+
+-- ============================================================================
+-- Simple R15 idle / run animation for bots
+-- (A bot rig has no Animate script, so we play two default Roblox animations.)
+-- ============================================================================
+
+local function loadAnimationTracks(humanoid)
+	local ok, idleTrack, runTrack = pcall(function()
+		local animator = humanoid:FindFirstChildOfClass("Animator")
+		if not animator then
+			animator = Instance.new("Animator")
+			animator.Parent = humanoid
+		end
+
+		local idleAnimation = Instance.new("Animation")
+		idleAnimation.AnimationId = B.AnimationIdle
+		local runAnimation = Instance.new("Animation")
+		runAnimation.AnimationId = B.AnimationRun
+
+		local idle = animator:LoadAnimation(idleAnimation)
+		local run = animator:LoadAnimation(runAnimation)
+		idle.Priority = Enum.AnimationPriority.Idle
+		run.Priority = Enum.AnimationPriority.Movement
+		idle.Looped = true
+		run.Looped = true
+		return idle, run
+	end)
+
+	if ok then
+		return idleTrack, runTrack
+	end
+	return nil, nil
+end
+
+-- ============================================================================
+-- AI helpers
+-- ============================================================================
+
+-- "Run", "Idle" or "None": cross-fade the bot's animation tracks.
+local function setAnimation(ai, state)
+	if ai.animation == state then
+		return
+	end
+	ai.animation = state
+
+	local idle, run = ai.idleTrack, ai.runTrack
+	if run then
+		if state == "Run" then
+			pcall(function()
+				run:Play(0.15)
+			end)
+		else
+			run:Stop(0.15)
+		end
+	end
+	if idle then
+		if state == "Idle" then
+			pcall(function()
+				idle:Play(0.2)
+			end)
+		else
+			idle:Stop(0.2)
+		end
+	end
+end
+
+-- Turn the bot smoothly toward a point. Shove uses the bot's facing,
+-- so this has to happen before the shove is fired.
+local function faceToward(root, targetPosition)
+	local delta = Vector3.new(targetPosition.X - root.Position.X, 0, targetPosition.Z - root.Position.Z)
+	if delta.Magnitude < 0.01 then
+		return
+	end
+
+	local current = root.CFrame.LookVector
+	local flatCurrent = Vector3.new(current.X, 0, current.Z)
+	local desired = delta.Unit
+	local blended = desired
+	if flatCurrent.Magnitude > 0.01 then
+		blended = flatCurrent.Unit:Lerp(desired, 0.55)
+		if blended.Magnitude < 0.01 then
+			blended = desired
+		else
+			blended = blended.Unit
+		end
+	end
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + blended)
+end
+
+-- A random spot inside the safe part of the arena, near the bot's own "lane".
+-- Sometimes the bot heads for a free Power Orb instead.
+local function pickSafePoint(position, safeRadius, personalAngle)
+	if getOrbPoint and safeRadius > 8 and rng:NextNumber() < Config.Orbs.BotSeekChance then
+		local orbPoint = getOrbPoint(position, safeRadius)
+		if orbPoint then
+			return orbPoint
+		end
+	end
+	local innerRadius = math.max(3, safeRadius * B.SafeZoneRatio)
+	local radius = math.sqrt(rng:NextNumber()) * innerRadius
+	local angle = personalAngle + rng:NextNumber(-1.1, 1.1)
+	return ARENA_CENTER + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+end
+
+-- One AI step for one bot.
+local function updateBot(ai, now, safeRadius)
+	local fighter = ai.fighter
+	local root = fighter.root
+	local humanoid = fighter.humanoid
+	local position = root.Position
+
+	local fromCenter = Vector3.new(position.X - ARENA_CENTER.X, 0, position.Z - ARENA_CENTER.Z)
+	local distanceFromCenter = fromCenter.Magnitude
+	local retreating = distanceFromCenter > safeRadius * B.RetreatRatio
+
+	-- 1. Look for the nearest rival.
+	local prey = nil
+	local preyDistance = B.AggroRange
+	for _, other in fighters do
+		if other ~= fighter and other.alive and other.root and other.root.Parent then
+			local delta = other.root.Position - position
+			local flatDistance = Vector3.new(delta.X, 0, delta.Z).Magnitude
+			if flatDistance < preyDistance and math.abs(delta.Y) < B.AggroHeight then
+				prey = other
+				preyDistance = flatDistance
+			end
+		end
+	end
+
+	-- New target? Then wait a human-like reaction time before attacking.
+	if prey ~= ai.prey then
+		ai.prey = prey
+		if prey then
+			ai.nextAttackTime = math.max(ai.nextAttackTime, now + rng:NextNumber(B.ReactionMin, B.ReactionMax))
+		end
+	end
+
+	-- 2. Too close to the danger edge? Run straight for the middle.
+	if retreating then
+		ai.targetPoint = nil
+		local inward = -fromCenter
+		if inward.Magnitude > 0.1 then
+			humanoid:MoveTo(position + inward.Unit * 12)
+		else
+			humanoid:MoveTo(ARENA_CENTER)
+		end
+	end
+
+	-- 2b. Holding a Power Orb ability? Use it on the rival when the time is right.
+	local abilityId = fighter.ability
+	if abilityId and performAbility and prey and now >= ai.nextAbilityTime then
+		local abilityConfig = A[abilityId]
+		local useRange = 0
+		if type(abilityConfig) == "table" and type(abilityConfig.BotRange) == "number" then
+			useRange = abilityConfig.BotRange
+		end
+		if useRange > 0 and preyDistance <= useRange and Abilities.getCooldownLeft(fighter) <= 0 then
+			faceToward(root, prey.root.Position) -- most abilities fire "forward"
+			local used = performAbility(fighter)
+			if used then
+				-- The ability takes over now (dash, slam, ...). The next tick will see
+				-- PlatformStand and wait quietly until it has finished.
+				ai.nextAbilityTime = now + rng:NextNumber(B.ReactionMin, B.ReactionMax + 0.4)
+				return
+			end
+			ai.nextAbilityTime = now + 0.35 -- nothing in reach? try again shortly
+		end
+	end
+
+	-- 3. Act on the rival (or wander).
+	if prey and preyDistance <= Shove.Range then
+		-- Close enough: turn to face them and shove after the reaction delay.
+		faceToward(root, prey.root.Position)
+		if not retreating then
+			humanoid:MoveTo(position) -- stop walking
+		end
+		if now >= ai.nextAttackTime and preyDistance <= Shove.Range - 0.6 then
+			ai.nextAttackTime = now + rng:NextNumber(B.ReactionMin + 0.2, B.ReactionMax + 0.8)
+			if performShove then
+				performShove(fighter)
+			end
+		end
+	elseif prey and not retreating then
+		-- Chase the rival, but never follow them onto a doomed ring.
+		local preyPosition = prey.root.Position
+		local preyFromCenter = Vector3.new(preyPosition.X - ARENA_CENTER.X, 0, preyPosition.Z - ARENA_CENTER.Z)
+		local chaseLimit = safeRadius * 0.88
+		if chaseLimit > 1 and preyFromCenter.Magnitude > chaseLimit then
+			preyPosition = ARENA_CENTER + preyFromCenter.Unit * chaseLimit
+		end
+		ai.targetPoint = nil
+		humanoid:MoveTo(preyPosition)
+	elseif not retreating then
+		-- Nobody close: walk between safe spots near the middle.
+		local arrived = false
+		if ai.targetPoint then
+			local toPoint = Vector3.new(position.X - ai.targetPoint.X, 0, position.Z - ai.targetPoint.Z)
+			arrived = toPoint.Magnitude < 2.5
+		end
+		if not ai.targetPoint or arrived or now >= ai.nextPointTime then
+			ai.targetPoint = pickSafePoint(position, safeRadius, ai.personalAngle)
+			ai.nextPointTime = now + rng:NextNumber(B.WanderMin, B.WanderMax)
+		end
+		humanoid:MoveTo(ai.targetPoint)
+	end
+
+	-- 4. Pick the animation from how fast the bot is actually moving.
+	local velocity = root.AssemblyLinearVelocity
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	setAnimation(ai, speed > 0.8 and "Run" or "Idle")
+end
+
+-- One AI step for every bot.
+local function think(now)
+	local safeRadius = getSafeRadius and getSafeRadius() or Config.Arena.TotalRadius
+	for _, fighter in bots do
+		if fighter.alive then
+			local root = fighter.root
+			local humanoid = fighter.humanoid
+			local ai = fighter.ai
+			if root and root.Parent and humanoid and humanoid.Health > 0 and ai then
+				if humanoid.PlatformStand then
+					-- Knocked into the air: no steering, no thinking.
+					setAnimation(ai, "None")
+					ai.prey = nil
+				else
+					updateBot(ai, now, safeRadius)
+				end
+			end
+		end
+	end
+end
+
+local function nextBotName()
+	local used = {}
+	for _, fighter in bots do
+		used[fighter.name] = true
+	end
+	for _ = 1, 40 do
+		local name = B.Names[rng:NextInteger(1, #B.Names)]
+		if rng:NextNumber() < 0.45 then
+			name = name .. " " .. tostring(rng:NextInteger(10, 99))
+		end
+		if not used[name] then
+			return name
+		end
+	end
+	return "Bot " .. tostring(botSerial)
+end
+
+-- ============================================================================
+-- Public functions
+-- ============================================================================
+
+-- Build one bot and put it on a start pad. Returns the bot's fighter record,
+-- or nil if Roblox could not create the model.
+function BotService.spawnBot(padCFrame)
+	botSerial += 1
+
+	if not botsFolder or not botsFolder.Parent then
+		local root = Workspace:FindFirstChild("KnockoutBR")
+		if not root then
+			root = Instance.new("Folder")
+			root.Name = "KnockoutBR"
+			root.Parent = Workspace
+		end
+		botsFolder = root:FindFirstChild("Bots")
+		if not botsFolder then
+			botsFolder = Instance.new("Folder")
+			botsFolder.Name = "Bots"
+			botsFolder.Parent = root
+		end
+	end
+
+	local displayName = nextBotName()
+	local model = createBotModel()
+	if not model then
+		return nil
+	end
+
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root then
+		model:Destroy()
+		return nil
+	end
+
+	model.Name = "Bot_" .. displayName
+	model:PivotTo(padCFrame)
+	root.Anchored = false
+
+	humanoid.DisplayName = displayName
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
+	humanoid.NameDisplayDistance = B.NameDisplayDistance
+	humanoid.HealthDisplayDistance = 0
+	humanoid.WalkSpeed = 0 -- frozen until the round goes active
+	humanoid.JumpPower = 0
+	humanoid.JumpHeight = 0
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+	humanoid.BreakJointsOnDeath = false
+
+	model.Parent = botsFolder
+
+	local fighter = {
+		id = "B" .. botSerial,
+		userId = nil, -- bots are not real players
+		name = displayName,
+		isBot = true,
+		character = model,
+		humanoid = humanoid,
+		root = root,
+		alive = true,
+		eliminations = 0,
+		walkSpeed = rng:NextNumber(B.WalkSpeedMin, B.WalkSpeedMax),
+		cooldown = rng:NextNumber(B.ShoveCooldownMin, B.ShoveCooldownMax),
+		lastHitBy = nil,
+		lastHitTime = 0,
+		spectating = false,
+	}
+
+	local idleTrack, runTrack = loadAnimationTracks(humanoid)
+	if idleTrack then
+		pcall(function()
+			idleTrack:Play(0.2)
+		end)
+	end
+
+	fighter.ai = {
+		fighter = fighter,
+		prey = nil,
+		targetPoint = nil,
+		nextPointTime = 0,
+		nextAttackTime = os.clock() + rng:NextNumber(B.FirstReactionMin, B.FirstReactionMax),
+		personalAngle = rng:NextNumber(0, math.pi * 2),
+		idleTrack = idleTrack,
+		runTrack = runTrack,
+		animation = idleTrack and "Idle" or "None",
+	}
+
+	table.insert(bots, fighter)
+	return fighter
+end
+
+-- Start thinking. Called when the round becomes active.
+--   fighterList:        live list of all fighters in the round
+--   shoveFunction:      function(fighter) -> runs the same shove as a player
+--   safeRadiusFunction: function() -> radius that is safe from the next drop
+--   abilityFunction:    function(fighter) -> runs the held Power Orb ability (optional)
+--   orbPointFunction:   function(position, safeRadius) -> nearest free orb or nil (optional)
+function BotService.startAI(fighterList, shoveFunction, safeRadiusFunction, abilityFunction, orbPointFunction)
+	fighters = fighterList
+	performShove = shoveFunction
+	getSafeRadius = safeRadiusFunction
+	performAbility = abilityFunction
+	getOrbPoint = orbPointFunction
+
+	if aiConnection then
+		aiConnection:Disconnect()
+	end
+
+	local accumulator = 0
+	aiConnection = RunService.Heartbeat:Connect(function(dt)
+		accumulator += dt
+		if accumulator < B.ThinkInterval then
+			return
+		end
+		accumulator = 0
+		think(os.clock())
+	end)
+end
+
+-- Stop thinking (round over, or waiting for players).
+function BotService.stopAI()
+	if aiConnection then
+		aiConnection:Disconnect()
+		aiConnection = nil
+	end
+end
+
+-- Remove every bot. Called at the start of each round.
+function BotService.clear()
+	BotService.stopAI()
+	for _, fighter in bots do
+		if fighter.character and fighter.character.Parent then
+			fighter.character:Destroy()
+		end
+	end
+	table.clear(bots)
+end
+
+return BotService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="9">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - Main (Script, server only)
+	Location: ServerScriptService.KnockoutBR.Main
+
+	The server entry point. It:
+	  1. Sets up lighting and the game look.
+	  2. Removes the default Studio Baseplate / SpawnLocation, if present.
+	  3. Creates the three RemoteEvents the HUD needs.
+	  4. Builds the arena and starts the round manager.
+
+	Nothing else needs to be placed in Workspace by hand.
+]]
+
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
+local RoundManager = require(script.Parent:WaitForChild("RoundManager"))
+
+-- We spawn every character ourselves, at the right time and place.
+-- This stops Roblox from dropping players on a SpawnLocation or at the origin.
+Players.CharacterAutoLoads = false
+
+-- ============================================================================
+-- Clean up a default Studio place
+-- ============================================================================
+
+for _, name in { "Baseplate", "SpawnLocation" } do
+	local existing = Workspace:FindFirstChild(name)
+	if existing then
+		existing:Destroy()
+	end
+end
+
+-- ============================================================================
+-- Look: dark sky, glowing void, light fog so the arena feels high up
+-- ============================================================================
+
+local look = Config.Look
+Lighting.Ambient = look.Ambient
+Lighting.OutdoorAmbient = look.OutdoorAmbient
+Lighting.Brightness = look.Brightness
+Lighting.ClockTime = look.ClockTime
+Lighting.FogColor = look.FogColor
+Lighting.FogStart = look.FogStart
+Lighting.FogEnd = look.FogEnd
+Lighting.GlobalShadows = true
+
+-- ============================================================================
+-- Remotes (created by code, so nothing has to be added by hand in Studio)
+-- ============================================================================
+
+local function makeRemoteEvent(folder, name)
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+local remotesFolder = Instance.new("Folder")
+remotesFolder.Name = "Remotes"
+remotesFolder.Parent = ReplicatedStorage
+
+local Remotes = {
+	RequestShove = makeRemoteEvent(remotesFolder, "RequestShove"), -- phone -> server: "I tapped SHOVE"
+	RequestAbility = makeRemoteEvent(remotesFolder, "RequestAbility"), -- phone -> server: "I tapped my Power Orb ability"
+	RoundState = makeRemoteEvent(remotesFolder, "RoundState"), -- server -> phone: timer, alive count, state
+	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
+}
+
+-- ============================================================================
+-- Start the game
+-- ============================================================================
+
+Arena.init()
+RoundManager.init(Remotes)
+RoundManager.start()
+
+print("[KnockoutBR] Server ready. Phase 1: core fun loop.")
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">OrbService</string>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - OrbService (ModuleScript)
+	Location: ServerScriptService.KnockoutBR.OrbService
+
+	Power Orbs: glowing pedestals on the inner rings of the arena (rings 1-3).
+	Walk into an orb and you get one of the four abilities at random. The orb
+	disappears for Config.Orbs.RespawnTime seconds, then comes back.
+
+	* Reset: build every pedestal and orb again (start of a round).
+	* Start: watch for fighters (players AND bots) touching an orb, bob the orbs.
+	* onRingDrop: when a ring crumbles, the pedestals on that ring fall too.
+	* Clear: remove everything (no players online).
+
+	RoundManager calls:
+		OrbService.reset()
+		OrbService.start(fighters, onPickup)   onPickup(fighter, abilityId, orb)
+		OrbService.stop()
+		OrbService.clear()
+		OrbService.onRingDrop(ringIndex)
+		OrbService.getSeekPoint(position, safeRadius)  -> Vector3 or nil (for bots)
+]]
+
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Abilities = require(script.Parent:WaitForChild("Abilities"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
+
+local O = Config.Orbs
+
+local OrbService = {}
+
+local orbFolder = nil -- Workspace.KnockoutBR.Orbs
+local orbs = {} -- list of orb entries (see buildOrb)
+local connection = nil -- Heartbeat connection while a round is active
+local fighters = {} -- live list of every fighter in the round
+local onPickup = nil -- callback set by RoundManager
+local runTime = 0
+
+-- ============================================================================
+-- Building
+-- ============================================================================
+
+local function buildOrb(base, ringIndex, index)
+	-- The pedestal is a low, dark cylinder you can walk straight through.
+	local pedestal = Instance.new("Part")
+	pedestal.Name = "OrbPedestal_R" .. ringIndex
+	pedestal.Anchored = true
+	pedestal.CanCollide = false
+	pedestal.CastShadow = false
+	pedestal.Shape = Enum.PartType.Cylinder
+	pedestal.Size = Vector3.new(1.2, 3.4, 3.4)
+	-- A Cylinder lies along X. Turn it so the flat faces are up and down.
+	pedestal.CFrame = CFrame.new(base + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	pedestal.Material = Enum.Material.SmoothPlastic
+	pedestal.Color = O.BaseColor
+	pedestal.Parent = orbFolder
+
+	-- The floating, glowing orb.
+	local orb = Instance.new("Part")
+	orb.Name = "PowerOrb"
+	orb.Anchored = true
+	orb.CanCollide = false
+	orb.CastShadow = false
+	orb.Shape = Enum.PartType.Ball
+	orb.Size = Vector3.new(O.OrbSize, O.OrbSize, O.OrbSize)
+	orb.Material = Enum.Material.Neon
+	orb.Color = O.OrbColor
+	orb.Position = base + Vector3.new(0, O.OrbHeight, 0)
+	orb.Parent = orbFolder
+
+	local light = Instance.new("PointLight")
+	light.Color = O.OrbColor
+	light.Brightness = O.LightBrightness
+	light.Range = O.LightRange
+	light.Shadows = false
+	light.Parent = orb
+
+	return {
+		ring = ringIndex,
+		base = base, -- top-surface centre of the tile the pedestal stands on
+		pedestal = pedestal,
+		orb = orb,
+		light = light,
+		active = true, -- false while it is respawning or after its ring fell
+		dropped = false, -- true once its ring has crumbled
+		respawnAt = 0,
+		phase = index * 1.7, -- makes neighbouring orbs bob out of step
+	}
+end
+
+local function makeFall(part, lifetime)
+	part.Anchored = false
+	part.CanCollide = false
+	part.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 6, -20, (math.random() - 0.5) * 6)
+	part.AssemblyAngularVelocity = Vector3.new((math.random() - 0.5) * 2, 0, (math.random() - 0.5) * 2)
+	Debris:AddItem(part, lifetime)
+end
+
+-- ============================================================================
+-- Public functions
+-- ============================================================================
+
+-- Destroy every pedestal and orb, then build a fresh set on the inner rings.
+function OrbService.reset()
+	OrbService.stop()
+
+	if orbFolder then
+		orbFolder:Destroy()
+		orbFolder = nil
+	end
+	table.clear(orbs)
+
+	local root = Workspace:FindFirstChild("KnockoutBR")
+	if not root then
+		root = Instance.new("Folder")
+		root.Name = "KnockoutBR"
+		root.Parent = Workspace
+	end
+
+	-- Remove an old Orbs folder if one was left behind (for example in a saved place).
+	local oldFolder = root:FindFirstChild("Orbs")
+	if oldFolder then
+		oldFolder:Destroy()
+	end
+
+	orbFolder = Instance.new("Folder")
+	orbFolder.Name = "Orbs"
+	orbFolder.Parent = root
+
+	local index = 0
+	for ringIndex = 1, Config.Arena.RingCount do
+		local wanted = O.SpotsPerRing[ringIndex]
+		if wanted and wanted > 0 then
+			local centers = Arena.getRingTileCenters(ringIndex)
+			if centers and #centers > 0 then
+				local count = math.clamp(wanted, 1, #centers)
+				-- Spread the pedestals evenly around the ring, one per tile centre.
+				for j = 0, count - 1 do
+					local tileIndex = math.floor((j + 0.5) * #centers / count) + 1
+					index += 1
+					table.insert(orbs, buildOrb(centers[tileIndex], ringIndex, index))
+				end
+			end
+		end
+	end
+end
+
+-- Start watching for pickups and bobbing the orbs. Call when the round goes active.
+function OrbService.start(fighterList, pickupCallback)
+	OrbService.stop()
+	fighters = fighterList
+	onPickup = pickupCallback
+	runTime = 0
+
+	connection = RunService.Heartbeat:Connect(function(dt)
+		runTime += dt
+		local now = os.clock()
+
+		-- Bring orbs back after their respawn time, and bob the glowing ball.
+		for _, entry in orbs do
+			if not entry.active then
+				if entry.respawnAt > 0 and now >= entry.respawnAt then
+					entry.active = true
+					entry.respawnAt = 0
+					if entry.orb.Parent then
+						entry.orb.Transparency = 0
+					end
+					if entry.light.Parent then
+						entry.light.Enabled = true
+					end
+				end
+			elseif entry.orb.Parent then
+				local bob = math.sin(runTime * O.BobSpeed + entry.phase) * O.BobHeight
+				entry.orb.Position = entry.base + Vector3.new(0, O.OrbHeight + bob, 0)
+			end
+		end
+
+		-- Pickup check: any standing fighter that touches an active orb.
+		for _, entry in orbs do
+			if entry.active then
+				for _, fighter in fighters do
+					if fighter.alive and fighter.root and fighter.root.Parent then
+						local offset = fighter.root.Position - entry.base
+						local flat = Vector3.new(offset.X, 0, offset.Z)
+						if flat.Magnitude <= O.PickupRadius and math.abs(offset.Y) <= O.PickupHeight then
+							-- Grab it!
+							entry.active = false
+							entry.respawnAt = now + O.RespawnTime
+							entry.orb.Transparency = 1
+							entry.light.Enabled = false
+
+							local abilityId = Abilities.giveRandom(fighter)
+							if onPickup then
+								onPickup(fighter, abilityId, entry)
+							end
+							break -- this orb is gone, move on to the next orb
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- Stop watching for pickups (round over, or waiting for players). Orbs stay visible.
+function OrbService.stop()
+	if connection then
+		connection:Disconnect()
+		connection = nil
+	end
+	onPickup = nil
+end
+
+-- Remove every pedestal and orb.
+function OrbService.clear()
+	OrbService.stop()
+	if orbFolder then
+		orbFolder:Destroy()
+		orbFolder = nil
+	end
+	table.clear(orbs)
+end
+
+-- A ring crumbled: its pedestals and any orbs on it fall into the void.
+function OrbService.onRingDrop(ringIndex)
+	for _, entry in orbs do
+		if entry.ring == ringIndex and not entry.dropped then
+			entry.dropped = true
+			entry.active = false
+			entry.respawnAt = 0
+			if entry.light.Parent then
+				entry.light.Enabled = false
+			end
+			if entry.pedestal.Parent then
+				makeFall(entry.pedestal, 4)
+			end
+			if entry.orb.Parent then
+				makeFall(entry.orb, 4)
+			end
+		end
+	end
+end
+
+-- For bots: the closest free orb that is safely inside the arena, or nil.
+function OrbService.getSeekPoint(position, safeRadius)
+	local center = Config.Arena.Center
+	local best = nil
+	local bestDistance = math.huge
+	for _, entry in orbs do
+		if entry.active and not entry.dropped then
+			local fromCenter = Vector3.new(entry.base.X - center.X, 0, entry.base.Z - center.Z).Magnitude
+			if fromCenter <= safeRadius - 4 then
+				local distance = (entry.base - position).Magnitude
+				if distance < bestDistance then
+					best = entry.base
+					bestDistance = distance
+				end
+			end
+		end
+	end
+	return best
+end
+
+return OrbService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">RoundManager</string>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - RoundManager (ModuleScript)
+	Location: ServerScriptService.KnockoutBR.RoundManager
+
+	The boss of the game. It runs the round loop and owns every fighter.
+
+	States:
+	  Waiting      -> no real players online. The arena is empty and ready.
+	  Intermission -> 3 second countdown. Arena is reset, 12 fighters are placed.
+	  Active       -> round is on. Rings crumble. Last fighter standing wins.
+	  Podium       -> 3 second winner celebration, then back to Intermission.
+
+	Round flow:
+	  Waiting -> Intermission (3s) -> Active -> Podium (3s) -> reset -> Intermission ...
+
+	Fighters are plain tables (players and bots use the same kind of table):
+	  id, userId (nil for bots), name, isBot, character, humanoid, root,
+	  alive, eliminations, walkSpeed, cooldown, lastHitBy, lastHitTime
+]]
+
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
+local Abilities = require(script.Parent:WaitForChild("Abilities"))
+local BotService = require(script.Parent:WaitForChild("BotService"))
+local OrbService = require(script.Parent:WaitForChild("OrbService"))
+local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
+
+local RoundManager = {}
+
+local Remotes = nil
+
+-- Round state
+local phase = "Waiting"
+local roundNumber = 0
+local roundToken = 0 -- bumped at the start of every round; old delayed tasks check it
+local intermissionEndsAt = 0
+local roundDeadline = 0
+local podiumEndsAt = 0
+local suddenDeath = false
+local winner = nil -- fighter record of the current winner (nil = draw)
+
+-- Fighters of the current round
+local fighters = {} -- list of every fighter (players + bots)
+local fighterByPlayer = {} -- [Player] = fighter
+
+-- Forward declarations (these functions call each other)
+local broadcastState
+local eliminate
+local finishRound
+local performShove
+local performAbility
+local onOrbPickup
+
+-- ============================================================================
+-- Small helpers
+-- ============================================================================
+
+local function countAlive()
+	local count = 0
+	for _, fighter in fighters do
+		if fighter.alive then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function sendFx(message)
+	if Remotes then
+		Remotes.GameFx:FireAllClients(message)
+	end
+end
+
+-- Tell every real player what is going on (the HUD listens to this).
+broadcastState = function()
+	local now = os.clock()
+	local alive = countAlive()
+
+	local timeLeft = 0
+	if phase == "Intermission" then
+		timeLeft = math.max(0, intermissionEndsAt - now)
+	elseif phase == "Active" then
+		timeLeft = math.max(0, roundDeadline - now)
+	elseif phase == "Podium" then
+		timeLeft = math.max(0, podiumEndsAt - now)
+	end
+
+	for _, player in Players:GetPlayers() do
+		local fighter = fighterByPlayer[player]
+		Remotes.RoundState:FireClient(player, {
+			state = phase,
+			round = roundNumber,
+			alive = alive,
+			total = #fighters,
+			timeLeft = timeLeft,
+			youAreFighter = fighter ~= nil,
+			youAlive = fighter ~= nil and fighter.alive,
+			ability = fighter and fighter.ability or nil,
+			shoveCooldownLeft = if fighter then ShoveService.getCooldownLeft(fighter) else 0,
+			abilityCooldownLeft = if fighter then Abilities.getCooldownLeft(fighter) else 0,
+			winnerName = winner and winner.name or nil,
+			winnerUserId = winner and winner.userId or nil,
+			suddenDeath = suddenDeath,
+		})
+	end
+end
+
+local function unfreezeFighter(fighter)
+	local humanoid, root = fighter.humanoid, fighter.root
+	if root and root.Parent then
+		root.Anchored = false
+	end
+	if humanoid and humanoid.Parent then
+		humanoid.PlatformStand = false
+		humanoid.WalkSpeed = fighter.walkSpeed
+		humanoid.JumpPower = 50
+		humanoid.JumpHeight = 7.2
+	end
+end
+
+-- ============================================================================
+-- Spawning
+-- ============================================================================
+
+-- Put a player into the spectator spot: a frozen character high above the
+-- arena. The HUD camera follows the fight, so they can watch until next round.
+local function putInSpectator(player, fighter)
+	if fighter then
+		fighter.spectating = true
+	end
+	if not player or not player.Parent then
+		return
+	end
+
+	local ok = pcall(function()
+		player:LoadCharacter()
+	end)
+	if not ok then
+		return
+	end
+
+	local character = player.Character
+	if not character then
+		return
+	end
+	local humanoid = character:WaitForChild("Humanoid", 5)
+	local root = character:WaitForChild("HumanoidRootPart", 5)
+	if not humanoid or not root then
+		return
+	end
+
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+	humanoid.WalkSpeed = 0
+	humanoid.JumpPower = 0
+	humanoid.JumpHeight = 0
+	character:PivotTo(CFrame.new(Config.Round.SpectatePosition))
+	root.Anchored = true
+end
+
+-- Spawn a real player as a fighter on a start pad. Returns the fighter record.
+local function spawnPlayerFighter(player, padCFrame)
+	if not player.Parent then
+		return nil
+	end
+
+	local ok, err = pcall(function()
+		player:LoadCharacter()
+	end)
+	if not ok then
+		warn("[KnockoutBR] Could not load character for " .. player.Name .. ": " .. tostring(err))
+		return nil
+	end
+
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local humanoid = character:WaitForChild("Humanoid", 5)
+	local root = character:WaitForChild("HumanoidRootPart", 5)
+	if not humanoid or not root then
+		return nil
+	end
+
+	character:PivotTo(padCFrame)
+	root.Anchored = false
+
+	-- Jumping is switched off: the right thumb is free for the big SHOVE button,
+	-- and nobody can jump-spam away from knockback.
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+	humanoid.WalkSpeed = 0 -- frozen until the round goes active
+	humanoid.JumpPower = 0
+	humanoid.JumpHeight = 0
+	humanoid.BreakJointsOnDeath = false
+
+	return {
+		id = "P" .. tostring(player.UserId),
+		userId = player.UserId,
+		name = player.DisplayName,
+		isBot = false,
+		player = player,
+		character = character,
+		humanoid = humanoid,
+		root = root,
+		alive = true,
+		eliminations = 0,
+		walkSpeed = Config.Player.WalkSpeed,
+		cooldown = Config.Shove.Cooldown,
+		lastHitBy = nil,
+		lastHitTime = 0,
+		spectating = false,
+	}
+end
+
+-- ============================================================================
+-- Shove (shared by real players and bots)
+-- ============================================================================
+
+performShove = function(fighter)
+	if phase ~= "Active" then
+		return false, {}
+	end
+
+	local ok, hits = ShoveService.tryShove(fighter, fighters)
+	if not ok then
+		return false, {}
+	end
+
+	-- Tell the HUDs who shoved and who got hit (for sounds, screen shake, toasts).
+	local hitUserIds = {}
+	for _, victim in hits do
+		if victim.userId then
+			table.insert(hitUserIds, victim.userId)
+		end
+	end
+
+	sendFx({
+		kind = "Shove",
+		userId = fighter.userId,
+		attackerName = fighter.name,
+		hitUserIds = hitUserIds,
+		hitCount = #hits,
+		origin = fighter.root and fighter.root.Position or Config.Arena.Center,
+	})
+
+	return true, hits
+end
+
+-- The HUD asks for the held Power Orb ability (the round button above SHOVE).
+performAbility = function(fighter)
+	if phase ~= "Active" then
+		return false
+	end
+
+	local ok, abilityId = Abilities.use(fighter, fighters)
+	if not ok or not abilityId then
+		return false
+	end
+
+	sendFx({
+		kind = "Ability",
+		userId = fighter.userId,
+		attackerName = fighter.name,
+		ability = abilityId,
+	})
+
+	return true
+end
+
+-- A fighter (player or bot) touched a Power Orb. OrbService already gave them
+-- the random ability; here we tell the HUD so it can show it right away.
+onOrbPickup = function(fighter, abilityId, orb)
+	sendFx({
+		kind = "OrbPickup",
+		userId = fighter.userId,
+		ability = abilityId,
+		ring = orb and orb.ring or nil,
+	})
+end
+
+-- ============================================================================
+-- Eliminations and round end
+-- ============================================================================
+
+eliminate = function(fighter, now)
+	if not fighter.alive then
+		return
+	end
+	fighter.alive = false
+
+	-- Ring-out credit: the last fighter who hit this one within the credit window.
+	local credit = nil
+	if fighter.lastHitBy and (now - fighter.lastHitTime) <= Config.Round.KillCreditWindow then
+		credit = fighter.lastHitBy
+	end
+	if credit then
+		credit.eliminations += 1
+	end
+
+	sendFx({
+		kind = "Eliminated",
+		userId = fighter.userId,
+		name = fighter.name,
+		byUserId = credit and credit.userId or nil,
+		byName = credit and credit.name or nil,
+		isBot = fighter.isBot,
+	})
+
+	-- Cancel any launch that is still pushing this fighter.
+	ShoveService.cancel(fighter)
+
+	if fighter.isBot then
+		-- Bots keep falling, then disappear.
+		Debris:AddItem(fighter.character, 6)
+	else
+		-- Real players watch their fall for a moment, then go to the spectator spot.
+		local player = fighter.player
+		local token = roundToken
+		task.delay(Config.Round.SpectateDelay, function()
+			if roundToken == token and not fighter.spectating and player and player.Parent then
+				putInSpectator(player, fighter)
+			end
+		end)
+	end
+end
+
+finishRound = function()
+	if phase ~= "Active" then
+		return
+	end
+	phase = "Podium"
+	podiumEndsAt = os.clock() + Config.Round.PodiumTime
+
+	Arena.stopCrumble()
+	BotService.stopAI()
+	OrbService.stop()
+
+	-- Last one standing wins. Nobody left = draw.
+	winner = nil
+	for _, fighter in fighters do
+		if fighter.alive then
+			winner = fighter
+			break
+		end
+	end
+
+	-- Put the winner on the podium.
+	local podiumCFrame = Arena.showPodium()
+	if winner then
+		-- Stop any launch still running on the winner and give control back first.
+		ShoveService.cancel(winner)
+		local root, humanoid = winner.root, winner.humanoid
+		if root and root.Parent then
+			if humanoid and humanoid.Parent then
+				humanoid.PlatformStand = false
+				humanoid.WalkSpeed = 0
+				humanoid.JumpPower = 0
+				humanoid.JumpHeight = 0
+			end
+			root.Anchored = true
+			root.CFrame = podiumCFrame
+		end
+	end
+
+	-- Anyone still falling goes to the spectator spot right away.
+	for _, fighter in fighters do
+		if not fighter.isBot and not fighter.alive and not fighter.spectating and fighter.player and fighter.player.Parent then
+			putInSpectator(fighter.player, fighter)
+		end
+	end
+
+	sendFx({
+		kind = "Victory",
+		hasWinner = winner ~= nil,
+		userId = winner and winner.userId or nil,
+		isBot = winner ~= nil and winner.isBot or false,
+	})
+
+	broadcastState()
+end
+
+-- ============================================================================
+-- Phase changes
+-- ============================================================================
+
+-- No real players in the game: keep a clean, empty arena ready for the next join.
+local function enterWaiting()
+	phase = "Waiting"
+	roundToken += 1
+	roundDeadline = 0
+	podiumEndsAt = 0
+	suddenDeath = false
+	winner = nil
+
+	BotService.clear()
+	OrbService.clear()
+	table.clear(fighters)
+	table.clear(fighterByPlayer)
+	ShoveService.reset()
+	Abilities.reset()
+	Arena.reset()
+	Arena.hidePodium()
+
+	broadcastState()
+end
+
+-- Reset the arena, place every real player, fill the rest with bots, freeze them.
+local function enterIntermission()
+	roundNumber += 1
+	roundToken += 1
+	phase = "Intermission"
+	intermissionEndsAt = os.clock() + Config.Round.IntermissionTime
+	roundDeadline = 0
+	podiumEndsAt = 0
+	suddenDeath = false
+	winner = nil
+
+	BotService.clear()
+	table.clear(fighters)
+	table.clear(fighterByPlayer)
+	ShoveService.reset()
+	Abilities.reset()
+	Arena.reset()
+	OrbService.reset() -- fresh Power Orbs on the new tiles
+	Arena.hidePodium()
+
+	local realPlayers = Players:GetPlayers()
+	local totalSlots = math.max(#realPlayers, Config.Round.Fighters)
+	local pads = Arena.getSpawnPads(totalSlots)
+
+	-- Shuffle the pads so players and bots do not always start in the same spot.
+	for i = #pads, 2, -1 do
+		local j = math.random(i)
+		pads[i], pads[j] = pads[j], pads[i]
+	end
+
+	local padIndex = 0
+	local function nextPad()
+		padIndex = (padIndex % totalSlots) + 1
+		return pads[padIndex]
+	end
+
+	-- Real players first.
+	local realCount = 0
+	for _, player in realPlayers do
+		local fighter = spawnPlayerFighter(player, nextPad())
+		if fighter then
+			table.insert(fighters, fighter)
+			fighterByPlayer[player] = fighter
+			realCount += 1
+		end
+	end
+
+	-- Fill every empty slot with a bot.
+	-- Next round, realCount is counted again, so each new real player takes a bot's slot.
+	for _ = realCount + 1, totalSlots do
+		local bot = BotService.spawnBot(nextPad())
+		if bot then
+			table.insert(fighters, bot)
+		end
+	end
+
+	broadcastState()
+end
+
+-- The countdown is over: let them fight.
+local function enterActive()
+	phase = "Active"
+	suddenDeath = false
+	roundDeadline = os.clock() + Config.Round.MaxDuration
+
+	for _, fighter in fighters do
+		fighter.lastHitBy = nil
+		fighter.lastHitTime = 0
+		if fighter.alive then
+			unfreezeFighter(fighter)
+		end
+	end
+
+	Arena.startCrumble()
+	OrbService.start(fighters, onOrbPickup)
+	BotService.startAI(fighters, performShove, Arena.getSafeRadius, performAbility, OrbService.getSeekPoint)
+	broadcastState()
+end
+
+-- ============================================================================
+-- Public functions
+-- ============================================================================
+
+-- Call once from Main. "remotes" holds the RemoteEvents (RequestShove, RoundState, GameFx).
+function RoundManager.init(remotes)
+	Remotes = remotes
+
+	-- Hook the ability module up to the round state and to the HUD messages.
+	Abilities.configure({
+		isActive = function()
+			return phase == "Active"
+		end,
+		onHit = function(attacker, victim, abilityId)
+			sendFx({
+				kind = "AbilityHit",
+				ability = abilityId,
+				victimUserId = victim.userId,
+				byUserId = attacker.userId,
+				attackerName = attacker.name,
+			})
+		end,
+		onImpact = function(fighter, abilityId)
+			sendFx({
+				kind = "AbilityImpact",
+				ability = abilityId,
+				userId = fighter.userId,
+			})
+		end,
+	})
+
+	-- Crumble events -> HUD sounds and shake.
+	Arena.onWarning = function(ringIndex, warningTime)
+		if phase == "Active" then
+			sendFx({
+				kind = "RingWarning",
+				ring = ringIndex,
+				duration = warningTime,
+				ticks = Config.Crumble.WarningTicks,
+			})
+		end
+	end
+	Arena.onDrop = function(ringIndex)
+		OrbService.onRingDrop(ringIndex) -- pedestals on that ring fall too
+		-- During sudden death every ring drops at once; the HUD already got one
+		-- "RingDrop" message, so do not send a thud for each ring.
+		if phase == "Active" and not suddenDeath then
+			sendFx({ kind = "RingDrop", ring = ringIndex })
+		end
+	end
+
+	-- A player tapped the SHOVE button. The server decides if it counts.
+	Remotes.RequestShove.OnServerEvent:Connect(function(player)
+		if phase ~= "Active" then
+			return
+		end
+		local fighter = fighterByPlayer[player]
+		if not fighter or not fighter.alive then
+			return
+		end
+		performShove(fighter)
+	end)
+
+	-- A player tapped the Power Orb ability button. The server decides if it counts.
+	Remotes.RequestAbility.OnServerEvent:Connect(function(player)
+		if phase ~= "Active" then
+			return
+		end
+		local fighter = fighterByPlayer[player]
+		if not fighter or not fighter.alive then
+			return
+		end
+		performAbility(fighter)
+	end)
+end
+
+-- Run a phase-change function safely. If something unexpected errors, log it and
+-- keep the round loop alive instead of freezing the whole game.
+local function safeCall(fn, label)
+	local ok, err = xpcall(fn, debug.traceback)
+	if not ok then
+		warn("[KnockoutBR] " .. label .. " failed: " .. tostring(err))
+	end
+	return ok
+end
+
+-- Call once from Main, after RoundManager.init.
+function RoundManager.start()
+	-- A player who joins while a round is already being set up or played is too
+	-- late for this round, so they watch from the spectator spot. Next round the
+	-- fighter list is built again and they take a bot's slot.
+	-- (During "Waiting" the round loop below starts a round for them right away.)
+	Players.PlayerAdded:Connect(function(player)
+		if phase == "Waiting" then
+			return
+		end
+		putInSpectator(player, nil)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		local fighter = fighterByPlayer[player]
+		if fighter then
+			fighter.player = nil
+			fighterByPlayer[player] = nil
+			if fighter.alive then
+				-- The last hitter still gets credit if they hit within the credit window.
+				eliminate(fighter, os.clock())
+			end
+		end
+	end)
+
+	-- Round monitor: ring-outs and the "one fighter left" check.
+	RunService.Heartbeat:Connect(function()
+		if phase ~= "Active" then
+			return
+		end
+		local now = os.clock()
+
+		-- Nobody real is left: stop the round and wait for the next player.
+		if #Players:GetPlayers() == 0 then
+			safeCall(enterWaiting, "enterWaiting")
+			return
+		end
+
+		-- Safety net: when the round clock runs out, drop everything that is left.
+		if not suddenDeath and now >= roundDeadline then
+			suddenDeath = true
+			Arena.dropAll()
+			sendFx({ kind = "RingDrop", ring = 0 })
+		end
+
+		-- Ring-out detection: fell below the arena, or died for any reason.
+		for _, fighter in fighters do
+			if fighter.alive then
+				local root, humanoid = fighter.root, fighter.humanoid
+				local isGone = not root or not root.Parent
+				local fellOff = isGone or root.Position.Y < Config.Round.FallKillY
+				local died = not humanoid or not humanoid.Parent or humanoid.Health <= 0
+				if fellOff or died then
+					eliminate(fighter, now)
+				end
+			end
+		end
+
+		if countAlive() <= 1 then
+			safeCall(finishRound, "finishRound")
+		end
+	end)
+
+	-- Send the HUD state 5 times a second.
+	task.spawn(function()
+		while true do
+			broadcastState()
+			task.wait(0.2)
+		end
+	end)
+
+	-- The main round loop.
+	task.spawn(function()
+		safeCall(enterWaiting, "enterWaiting")
+
+		while true do
+			-- WAITING: do nothing until at least one real player is online.
+			while #Players:GetPlayers() == 0 do
+				task.wait(0.2)
+			end
+
+			if not safeCall(enterIntermission, "enterIntermission") then
+				-- Something went wrong while building the round: clean up and retry.
+				safeCall(enterWaiting, "enterWaiting")
+				task.wait(1)
+				continue
+			end
+
+			-- INTERMISSION: 3 second countdown.
+			while phase == "Intermission" and os.clock() < intermissionEndsAt do
+				if #Players:GetPlayers() == 0 then
+					break
+				end
+				task.wait(0.05)
+			end
+			if phase == "Intermission" and #Players:GetPlayers() == 0 then
+				safeCall(enterWaiting, "enterWaiting")
+				continue
+			end
+			if phase ~= "Intermission" then
+				continue
+			end
+
+			-- ACTIVE: the monitor above calls finishRound() when the round ends.
+			if not safeCall(enterActive, "enterActive") then
+				safeCall(enterWaiting, "enterWaiting")
+				task.wait(1)
+				continue
+			end
+			while phase == "Active" do
+				task.wait(0.05)
+			end
+
+			-- PODIUM: 3 second celebration.
+			while phase == "Podium" and os.clock() < podiumEndsAt do
+				if #Players:GetPlayers() == 0 then
+					break
+				end
+				task.wait(0.05)
+			end
+
+			-- Back to the top: the next intermission resets the arena.
+			if phase ~= "Waiting" and #Players:GetPlayers() == 0 then
+				safeCall(enterWaiting, "enterWaiting")
+			end
+		end
+	end)
+end
+
+return RoundManager
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">ShoveService</string>
+          <string name="Source"><![CDATA[--[[
+	Knockout BR - ShoveService (ModuleScript)
+	Location: ServerScriptService.KnockoutBR.ShoveService
+
+	The basic SHOVE attack, plus the shared "knockback toolbox" that the
+	Power Orb abilities use too, so every push in the game feels the same way.
+
+	* The server decides what gets hit, so a modified phone or PC cannot cheat.
+	* A launch applies a LinearVelocity constraint (pushed for a short
+	  "holdTime", then released so the victim flies and slides).
+	* While the victim is launched, Humanoid.PlatformStand is true, so they
+	  cannot steer for a moment. That is what makes a hit feel heavy.
+	* Cool-downs are stored per fighter on the server.
+
+	Other scripts use:
+		ShoveService.tryShove(attacker, fighters) -> ok, hitFighters
+		ShoveService.launch(target, velocity, holdTime, stunTime)
+		ShoveService.push(target, direction, power, upward, stunTime)
+		ShoveService.findTargets(fighters, origin, forward, params, exclude)
+		ShoveService.credit(attacker, target, now)
+		ShoveService.cancel(fighter)
+		ShoveService.isTargetable(fighter) / isStunned(fighter) / flatDirection(v, fallback)
+		ShoveService.createRing / createBlast / createBeam / createForwardRing
+		ShoveService.reset() / getCooldownLeft(fighter)
+
+	All numbers come from Config.Shove and Config.Abilities.
+]]
+
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Shove = Config.Shove
+
+local ShoveService = {}
+
+local readyAt = {} -- [fighter.id] = os.clock() time when this fighter can shove again
+
+-- ============================================================================
+-- Cooldown bookkeeping
+-- ============================================================================
+
+-- Forget every cool-down (call at the start of each round).
+function ShoveService.reset()
+	table.clear(readyAt)
+end
+
+-- Seconds until this fighter can shove again (0 = ready now).
+function ShoveService.getCooldownLeft(fighter)
+	local left = (readyAt[fighter.id] or 0) - os.clock()
+	if left < 0 then
+		return 0
+	end
+	return left
+end
+
+-- ============================================================================
+-- Small shared helpers
+-- ============================================================================
+
+-- Drop the Y part of a vector and make it length 1. Uses "fallback" if the
+-- vector is too short to have a direction.
+function ShoveService.flatDirection(vector, fallback)
+	local flat = Vector3.new(vector.X, 0, vector.Z)
+	if flat.Magnitude < 0.01 then
+		local flatFallback = Vector3.new(fallback.X, 0, fallback.Z)
+		if flatFallback.Magnitude < 0.01 then
+			return Vector3.new(1, 0, 0)
+		end
+		return flatFallback.Unit
+	end
+	return flat.Unit
+end
+
+-- Can this fighter be hit right now?
+function ShoveService.isTargetable(fighter)
+	if not fighter.alive then
+		return false
+	end
+	local root = fighter.root
+	local humanoid = fighter.humanoid
+	if not root or not root.Parent or not humanoid or not humanoid.Parent then
+		return false
+	end
+	return humanoid.Health > 0
+end
+
+-- Is this fighter in the middle of being launched (stunned / mid-ability)?
+function ShoveService.isStunned(fighter)
+	local humanoid = fighter.humanoid
+	return humanoid ~= nil and humanoid.PlatformStand == true
+end
+
+-- Remember who hit whom, for the ring-out credit window.
+function ShoveService.credit(attacker, target, now)
+	target.lastHitBy = attacker
+	target.lastHitTime = now or os.clock()
+end
+
+-- ============================================================================
+-- Visual effects (server parts, so every player sees them)
+-- ============================================================================
+
+local function makeEffectPart(name, position, size, color, shape)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CastShadow = false
+	part.Massless = true
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Shape = shape
+	part.Size = size
+	part.Position = position
+	part.Transparency = 0.25
+	part.Parent = Workspace
+	return part
+end
+
+-- Flat ring on the floor that grows outward. Used by Ground Slam.
+function ShoveService.createRing(position, color, startRadius, endRadius, lifetime, thickness)
+	local ring = makeEffectPart(
+		"ShockRing",
+		position,
+		Vector3.new(thickness or 0.6, startRadius * 2, startRadius * 2),
+		color,
+		Enum.PartType.Cylinder
+	)
+	-- A Cylinder lies along X. Turn it so the flat faces are up and down.
+	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Transparency = 0.15
+
+	local tweenInfo = TweenInfo.new(lifetime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(ring, tweenInfo, {
+		Size = Vector3.new(0.2, endRadius * 2, endRadius * 2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(ring, lifetime + 0.05)
+end
+
+-- Ball (or other shape) that pops up and grows fast. Used for hit sparks,
+-- Ground Slam dust, Dash hits and so on.
+function ShoveService.createBlast(position, color, startSize, endSize, lifetime, shape)
+	local blast = makeEffectPart("Blast", position, Vector3.new(startSize, startSize, startSize), color, shape or Enum.PartType.Ball)
+	local tweenInfo = TweenInfo.new(lifetime, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	TweenService:Create(blast, tweenInfo, {
+		Size = Vector3.new(endSize, endSize, endSize),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(blast, lifetime + 0.05)
+end
+
+-- Straight neon streak between two points. Used for the Dash trail and the
+-- Magnet Pull beam.
+function ShoveService.createBeam(from, to, color, thickness, lifetime, transparency)
+	local delta = to - from
+	local length = delta.Magnitude
+	if length < 0.05 then
+		return nil
+	end
+	local middle = (from + to) / 2
+	local beam = makeEffectPart("Beam", middle, Vector3.new(thickness, thickness, length), color, Enum.PartType.Block)
+	beam.CFrame = CFrame.lookAt(middle, to) -- the long Z side points at "to"
+	beam.Transparency = transparency or 0.15
+
+	local tweenInfo = TweenInfo.new(lifetime, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	TweenService:Create(beam, tweenInfo, {
+		Size = Vector3.new(0.1, 0.1, length),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(beam, lifetime + 0.05)
+	return beam
+end
+
+-- The flat ring that bursts forward from the attacker on a basic SHOVE.
+function ShoveService.createForwardRing(origin, direction)
+	local startPosition = origin + direction * 2.5
+	local ring = makeEffectPart(
+		"ShoveShockwave",
+		startPosition,
+		Vector3.new(1.5, Shove.ShockwaveSize, Shove.ShockwaveSize),
+		Color3.fromRGB(255, 235, 150),
+		Enum.PartType.Cylinder
+	)
+	-- A Cylinder lies along X. Turn it so the flat face points forward.
+	ring.CFrame = CFrame.lookAt(startPosition, startPosition + direction) * CFrame.Angles(0, math.rad(90), 0)
+
+	local tweenInfo = TweenInfo.new(Shove.ShockwaveLife, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(ring, tweenInfo, {
+		Size = Vector3.new(0.5, Shove.ShockwaveSize * 2.1, Shove.ShockwaveSize * 2.1),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(ring, Shove.ShockwaveLife + 0.05)
+end
+
+-- ============================================================================
+-- Knockback
+-- ============================================================================
+
+-- Hold a fighter at a fixed velocity for "holdTime" seconds, then let physics
+-- take over. Humanoid.PlatformStand stays true for "stunTime" more seconds,
+-- so the fighter cannot steer while flying.
+-- Returns false if the fighter cannot be launched right now.
+function ShoveService.launch(target, velocity, holdTime, stunTime)
+	local root = target.root
+	local humanoid = target.humanoid
+	if not root or not root.Parent or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+		return false
+	end
+
+	-- Bump the token so older delayed tasks from a previous launch do nothing.
+	target.knockToken = (target.knockToken or 0) + 1
+	local token = target.knockToken
+	if target.knockCleanup then
+		target.knockCleanup()
+	end
+
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "LaunchAttachment"
+	attachment.Parent = root
+
+	local linearVelocity = Instance.new("LinearVelocity")
+	linearVelocity.Name = "LaunchVelocity"
+	linearVelocity.Attachment0 = attachment
+	linearVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	linearVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	linearVelocity.VectorVelocity = velocity
+	linearVelocity.MaxForce = Shove.MaxForce
+	linearVelocity.Parent = root
+
+	-- Limp body = no steering while in the air or stunned.
+	humanoid.PlatformStand = true
+
+	local released = false
+	local function releaseVelocity()
+		if released then
+			return
+		end
+		released = true
+		if linearVelocity.Parent then
+			linearVelocity:Destroy()
+		end
+		if attachment.Parent then
+			attachment:Destroy()
+		end
+		if target.knockCleanup == releaseVelocity then
+			target.knockCleanup = nil
+		end
+	end
+	target.knockCleanup = releaseVelocity
+
+	-- Phase 1: hold the launch speed for a split second (punchy start).
+	task.delay(holdTime, function()
+		if target.knockToken ~= token then
+			return
+		end
+		releaseVelocity()
+	end)
+
+	-- Phase 2: give control back after the stun (only if nothing else hit them).
+	task.delay(holdTime + stunTime, function()
+		if target.knockToken ~= token then
+			return
+		end
+		if humanoid.Parent and humanoid.Health > 0 then
+			humanoid.PlatformStand = false
+		end
+	end)
+
+	return true
+end
+
+-- Push a fighter along a flat direction. The upward part never goes negative,
+-- so a push can never drive someone down into the floor.
+function ShoveService.push(target, direction, power, upward, stunTime)
+	local flat = ShoveService.flatDirection(direction, Vector3.new(1, 0, 0))
+	local velocity = flat * power + Vector3.new(0, math.max(upward or 0, 0), 0)
+	return ShoveService.launch(target, velocity, Shove.HoldTime, stunTime or Shove.StunTime)
+end
+
+-- Stop any launch that is running on this fighter and give control back.
+-- Used on ring-out and when the round ends (nobody stays frozen or stunned).
+function ShoveService.cancel(fighter)
+	fighter.knockToken = (fighter.knockToken or 0) + 1
+	if fighter.knockCleanup then
+		fighter.knockCleanup()
+	end
+	local humanoid = fighter.humanoid
+	if humanoid and humanoid.Parent and humanoid.Health > 0 then
+		humanoid.PlatformStand = false
+	end
+end
+
+-- ============================================================================
+-- Hit detection
+-- ============================================================================
+
+-- Find fighters inside a forward cone.
+--   origin  : Vector3 the cone starts from (the attacker's root position)
+--   forward : flat unit vector the cone points along
+--   params  : { range, coneDegrees, verticalRange, targetRadius, maxTargets }
+-- Returns a list of { fighter, distance, flat } sorted nearest first.
+function ShoveService.findTargets(fighters, origin, forward, params, exclude)
+	params = params or {}
+	local cosHalfCone = math.cos(math.rad((params.coneDegrees or Shove.ConeDegrees) / 2))
+	local reach = (params.range or Shove.Range) + (params.targetRadius or 0)
+	local verticalRange = params.verticalRange or Shove.VerticalRange
+	local maxTargets = params.maxTargets or Shove.MaxTargets
+
+	local hits = {}
+	for _, target in fighters do
+		if target ~= exclude and ShoveService.isTargetable(target) then
+			local offset = target.root.Position - origin
+			local flat = Vector3.new(offset.X, 0, offset.Z)
+			local distance = flat.Magnitude
+			if distance <= reach and math.abs(offset.Y) <= verticalRange then
+				local facing = true
+				if distance > 0.01 then
+					facing = forward:Dot(flat.Unit) >= cosHalfCone
+				end
+				if facing then
+					table.insert(hits, { fighter = target, distance = distance, flat = flat })
+				end
+			end
+		end
+	end
+
+	-- Nearest targets first, up to maxTargets.
+	table.sort(hits, function(a, b)
+		return a.distance < b.distance
+	end)
+	while #hits > maxTargets do
+		table.remove(hits)
+	end
+	return hits
+end
+
+-- ============================================================================
+-- Basic SHOVE
+-- ============================================================================
+
+-- Try to shove with "attacker".
+-- "fighters" is the list of every fighter in the round (players and bots).
+-- Returns: success (boolean), hits (list of fighters that got launched)
+function ShoveService.tryShove(attacker, fighters)
+	local now = os.clock()
+
+	if not ShoveService.isTargetable(attacker) then
+		return false, {}
+	end
+	if ShoveService.isStunned(attacker) then
+		return false, {} -- in the air / stunned: no actions yet
+	end
+	if (readyAt[attacker.id] or 0) > now then
+		return false, {} -- still on cool-down
+	end
+
+	-- Start the cool-down. (Players use Config.Shove.Cooldown, bots use their own.)
+	readyAt[attacker.id] = now + (attacker.cooldown or Shove.Cooldown)
+
+	local origin = attacker.root.Position
+	local forward = ShoveService.flatDirection(attacker.root.CFrame.LookVector, Vector3.new(1, 0, 0))
+	local hits = ShoveService.findTargets(fighters, origin, forward, {}, attacker)
+
+	-- Apply knockback and remember who hit whom (for the 5 second credit window).
+	local hitFighters = {}
+	for _, hit in hits do
+		local target = hit.fighter
+		local direction = ShoveService.flatDirection(hit.flat, forward)
+		ShoveService.credit(attacker, target, now)
+		ShoveService.push(target, direction, Shove.Knockback, Shove.Upward, Shove.StunTime)
+		if target.root and target.root.Parent then
+			ShoveService.createBlast(target.root.Position + Vector3.new(0, 1, 0), Color3.fromRGB(255, 255, 255), 1, 6, 0.18)
+		end
+		table.insert(hitFighters, target)
+	end
+
+	-- The blast itself is always visible, even when it misses.
+	ShoveService.createForwardRing(origin, forward)
+
+	return true, hitFighters
+end
+
+return ShoveService
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="SoundService" referent="13">
+    <Properties>
+      <string name="Name">SoundService</string>
+      <bool name="RespectFilteringEnabled">true</bool>
+    </Properties>
+  </Item>
+  <Item class="StarterPlayer" referent="14">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="15">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="16">
+        <Properties>
+          <string name="Name">KnockoutBR</string>
+        </Properties>
+        <Item class="ModuleScript" referent="17">
+          <Properties>
+            <string name="Name">ClientFx</string>
+            <string name="Source"><![CDATA[--[[
+	Knockout BR - ClientFx (ModuleScript, runs on each player's device)
+	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.ClientFx
+
+	Two jobs:
+	  1. Screen shake.  Camera shake is done on the device, after the normal
+	     camera has moved for the frame, so it never fights Roblox's camera.
+	  2. Loud 2D sounds.  Every cue from Config.Sounds is played locally with
+	     SoundService:PlayLocalSound, so it is clear even on a phone speaker.
+
+	Usage:
+		ClientFx.start()
+		ClientFx.shake(1.0, 0.3)          -- strength in studs, seconds
+		ClientFx.play("Hit", 1.0, 1.05)   -- cue name, volume scale, pitch scale
+]]
+
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local ClientFx = {}
+
+local SHAKE_BINDING = "KnockoutBR_Shake"
+local started = false
+local shakeEndsAt = 0
+local shakeDuration = 0.001
+local shakeStrength = 0
+
+-- Start the camera shake loop. Safe to call more than once.
+function ClientFx.start()
+	if started then
+		return
+	end
+	started = true
+
+	RunService:BindToRenderStep(SHAKE_BINDING, Enum.RenderPriority.Camera.Value + 2, function()
+		local now = os.clock()
+		if now >= shakeEndsAt then
+			return
+		end
+		local camera = Workspace.CurrentCamera
+		if not camera then
+			return
+		end
+
+		-- Fade the shake out quickly so it feels like a punch, not a wobble.
+		local fade = (shakeEndsAt - now) / shakeDuration
+		local strength = shakeStrength * fade * fade
+
+		local offset = Vector3.new(
+			(math.random() - 0.5) * 2 * strength,
+			(math.random() - 0.5) * 2 * strength,
+			0
+		)
+		local roll = (math.random() - 0.5) * math.rad(3.5) * strength
+		camera.CFrame = camera.CFrame * CFrame.new(offset) * CFrame.Angles(0, 0, roll)
+	end)
+end
+
+-- Shake the screen. "strength" is the max offset in studs, "duration" in seconds.
+function ClientFx.shake(strength, duration)
+	shakeStrength = strength
+	shakeDuration = math.max(duration, 0.01)
+	shakeEndsAt = os.clock() + shakeDuration
+end
+
+-- Play one of the sounds in Config.Sounds, only on this player's device.
+function ClientFx.play(cueName, volumeScale, pitchScale)
+	local cue = Config.Sounds[cueName]
+	if not cue then
+		return
+	end
+
+	local sound = Instance.new("Sound")
+	sound.SoundId = cue.id
+	sound.Volume = cue.volume * (volumeScale or 1)
+	sound.PlaybackSpeed = cue.pitch * (pitchScale or 1)
+	sound.Parent = SoundService
+
+	SoundService:PlayLocalSound(sound)
+	Debris:AddItem(sound, 5)
+end
+
+return ClientFx
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="18">
+          <Properties>
+            <string name="Name">HUD</string>
+            <string name="Source"><![CDATA[--[[
+	Knockout BR - HUD (LocalScript, runs on each player's device)
+	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.HUD
+
+	Builds the whole phone HUD in code (no UI objects to add in Studio):
+	  * Top bar:  ALIVE count, ROUND number, round timer.
+	  * Big round SHOVE button in the bottom-right corner, with a cooldown
+	    fill and countdown number. (Desktop test key: E.)
+	  * A second round button right above it for the Power Orb ability you
+	    hold (DASH / SLAM / TORNADO / MAGNET), in the ability's colour, with
+	    its own cooldown fill. It is hidden until you pick up an orb.
+	    (Desktop test key: Q.)
+	  * Big centre banner for the 3-2-1 countdown, "SHOVE!", and the winner.
+	  * "FLOOR CRUMBLING!" warning when a ring turns red.
+	  * Small toasts for hits, knockouts and ability pickups.
+	  * Spectator camera: when you are out, the camera follows the fight
+	    until the next round starts.
+
+	The server is the boss for cool-downs: every RoundState message carries
+	the real cool-down left for SHOVE and for the held ability. The buttons
+	start counting down on the tap for instant feedback, then snap to the
+	server value (so a rejected tap, like using Magnet Pull with nobody in
+	range, does not leave the button stuck on cool-down).
+
+	It also turns server messages into sounds and screen shake (see ClientFx).
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local ClientFx = require(script.Parent:WaitForChild("ClientFx"))
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local requestShove = remotes:WaitForChild("RequestShove")
+local requestAbility = remotes:WaitForChild("RequestAbility")
+local roundStateEvent = remotes:WaitForChild("RoundState")
+local gameFxEvent = remotes:WaitForChild("GameFx")
+
+ClientFx.start()
+
+-- ============================================================================
+-- Colours and helpers
+-- ============================================================================
+
+local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+local COLOR_GOLD = Color3.fromRGB(255, 214, 80)
+local COLOR_RED = Color3.fromRGB(255, 90, 100)
+local COLOR_SOFT = Color3.fromRGB(210, 212, 240)
+local COLOR_STROKE = Color3.fromRGB(18, 12, 40)
+local COLOR_PANEL = Color3.fromRGB(16, 16, 36)
+
+local COLOR_BUTTON_READY = Color3.fromRGB(255, 110, 70)
+local COLOR_BUTTON_COOLING = Color3.fromRGB(105, 80, 110)
+local COLOR_BUTTON_OFF = Color3.fromRGB(95, 95, 120)
+local COLOR_COOL_DARK = Color3.fromRGB(30, 30, 52)
+
+local FONT = Enum.Font.FredokaOne
+
+local function newLabel(parent, name, text, textSize, color, position, size, anchorPoint, alignment)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Text = text
+	label.Font = FONT
+	label.TextSize = textSize
+	label.TextColor3 = color
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.Position = position
+	label.Size = size
+	label.AnchorPoint = anchorPoint or Vector2.new(0, 0)
+	label.TextXAlignment = alignment or Enum.TextXAlignment.Center
+	label.Parent = parent
+	return label
+end
+
+local function addCorner(guiObject, radiusScale)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(radiusScale, 0)
+	corner.Parent = guiObject
+	return corner
+end
+
+-- Makes a round, thumb-friendly button with a dark cool-down fill and a label.
+-- Returns the button, the fill frame, the label and the UIStroke.
+local function newRoundButton(parent, name, fillDarkness)
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Text = ""
+	button.AutoButtonColor = true
+	button.BackgroundColor3 = COLOR_BUTTON_READY
+	button.BorderSizePixel = 0
+	button.AnchorPoint = Vector2.new(1, 1)
+	button.ClipsDescendants = true
+	button.Parent = parent
+	addCorner(button, 1) -- fully round
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 4
+	stroke.Color = COLOR_WHITE
+	stroke.Transparency = 0.35
+	stroke.Parent = button
+
+	-- Dark fill that rises from the bottom while the button is on cool-down.
+	local fill = Instance.new("Frame")
+	fill.Name = "CooldownFill"
+	fill.BackgroundColor3 = Color3.fromRGB(10, 10, 25)
+	fill.BackgroundTransparency = fillDarkness
+	fill.BorderSizePixel = 0
+	fill.AnchorPoint = Vector2.new(0.5, 1)
+	fill.Position = UDim2.new(0.5, 0, 1, 0)
+	fill.Size = UDim2.new(1, 0, 0, 0)
+	fill.Parent = button
+
+	local label = newLabel(
+		button,
+		"ButtonLabel",
+		"",
+		30,
+		COLOR_WHITE,
+		UDim2.fromScale(0.5, 0.5),
+		UDim2.fromScale(1, 1),
+		Vector2.new(0.5, 0.5)
+	)
+	label.ZIndex = 3
+	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	label.TextStrokeTransparency = 0.55
+
+	return button, fill, label, stroke
+end
+
+-- ============================================================================
+-- Screen GUI
+-- ============================================================================
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "KnockoutHUD"
+screenGui.ResetOnSpawn = false -- this script builds it once; keep it across respawns
+screenGui.DisplayOrder = 5
+screenGui.Parent = playerGui
+
+-- Top bar: ALIVE count | ROUND number | timer
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.AnchorPoint = Vector2.new(0.5, 0)
+topBar.Position = UDim2.new(0.5, 0, 0, 8)
+topBar.Size = UDim2.fromOffset(430, 50)
+topBar.BackgroundColor3 = COLOR_PANEL
+topBar.BackgroundTransparency = 0.15
+topBar.BorderSizePixel = 0
+topBar.Parent = screenGui
+addCorner(topBar, 0.5)
+local topBarStroke = Instance.new("UIStroke")
+topBarStroke.Color = COLOR_WHITE
+topBarStroke.Transparency = 0.8
+topBarStroke.Thickness = 2
+topBarStroke.Parent = topBar
+
+local aliveLabel = newLabel(
+	topBar,
+	"AliveLabel",
+	"ALIVE 12/12",
+	23,
+	COLOR_GOLD,
+	UDim2.new(0, 22, 0.5, 0),
+	UDim2.fromOffset(160, 40),
+	Vector2.new(0, 0.5),
+	Enum.TextXAlignment.Left
+)
+
+local roundLabel = newLabel(
+	topBar,
+	"RoundLabel",
+	"ROUND 1",
+	14,
+	COLOR_SOFT,
+	UDim2.new(0.5, 0, 0.5, 0),
+	UDim2.fromOffset(130, 30),
+	Vector2.new(0.5, 0.5)
+)
+
+local timerLabel = newLabel(
+	topBar,
+	"TimerLabel",
+	"--:--",
+	23,
+	COLOR_WHITE,
+	UDim2.new(1, -22, 0.5, 0),
+	UDim2.fromOffset(110, 40),
+	Vector2.new(1, 0.5),
+	Enum.TextXAlignment.Right
+)
+
+-- "FLOOR CRUMBLING!" label, shown under the top bar during a ring warning.
+local warningLabel = newLabel(
+	screenGui,
+	"WarningLabel",
+	"FLOOR CRUMBLING!",
+	26,
+	COLOR_RED,
+	UDim2.new(0.5, 0, 0, 66),
+	UDim2.fromOffset(440, 34),
+	Vector2.new(0.5, 0)
+)
+warningLabel.TextStrokeColor3 = COLOR_STROKE
+warningLabel.TextStrokeTransparency = 0
+warningLabel.Visible = false
+
+-- Big centre banner (countdown, SHOVE!, winner)
+local banner = newLabel(
+	screenGui,
+	"Banner",
+	"KNOCKOUT BR",
+	84,
+	COLOR_WHITE,
+	UDim2.new(0.5, 0, 0.34, 0),
+	UDim2.new(0.92, 0, 0.3, 0),
+	Vector2.new(0.5, 0.5)
+)
+banner.TextScaled = true
+banner.TextStrokeColor3 = COLOR_STROKE
+banner.TextStrokeTransparency = 0
+local bannerSizeLimit = Instance.new("UITextSizeConstraint")
+bannerSizeLimit.MaxTextSize = 110
+bannerSizeLimit.MinTextSize = 26
+bannerSizeLimit.Parent = banner
+
+local subtitle = newLabel(
+	screenGui,
+	"Subtitle",
+	"",
+	24,
+	COLOR_SOFT,
+	UDim2.new(0.5, 0, 0.54, 0),
+	UDim2.new(0.9, 0, 0, 36),
+	Vector2.new(0.5, 0.5)
+)
+subtitle.TextStrokeColor3 = COLOR_STROKE
+subtitle.TextStrokeTransparency = 0
+
+-- Small toast for hits, knockouts and orb pickups
+local toast = newLabel(
+	screenGui,
+	"Toast",
+	"",
+	28,
+	COLOR_GOLD,
+	UDim2.new(0.5, 0, 0.66, 0),
+	UDim2.new(0.9, 0, 0, 40),
+	Vector2.new(0.5, 0.5)
+)
+toast.TextStrokeColor3 = COLOR_STROKE
+toast.TextStrokeTransparency = 0
+toast.Visible = false
+
+-- "SPECTATING" pill along the bottom edge
+local spectateLabel = newLabel(
+	screenGui,
+	"SpectateLabel",
+	"SPECTATING  -  YOU JOIN NEXT ROUND",
+	20,
+	COLOR_SOFT,
+	UDim2.new(0.5, 0, 1, -16),
+	UDim2.fromOffset(450, 34),
+	Vector2.new(0.5, 1)
+)
+spectateLabel.BackgroundTransparency = 0.2
+spectateLabel.BackgroundColor3 = COLOR_PANEL
+spectateLabel.Visible = false
+addCorner(spectateLabel, 0.5)
+
+-- ============================================================================
+-- Buttons: SHOVE (bottom-right corner) and the Power Orb ability above it
+-- ============================================================================
+
+local shoveButton, cooldownFill, shoveLabel, shoveStroke = newRoundButton(screenGui, "ShoveButton", 0.35)
+
+local abilityButton, abilityCooldownFill, abilityLabel, abilityStroke = newRoundButton(screenGui, "AbilityButton", 0.3)
+abilityButton.Visible = false -- shown only while you hold an ability
+abilityLabel.Text = ""
+abilityLabel.TextScaled = true
+local abilityLabelLimit = Instance.new("UITextSizeConstraint")
+abilityLabelLimit.MaxTextSize = 26
+abilityLabelLimit.MinTextSize = 10
+abilityLabelLimit.Parent = abilityLabel
+
+-- Size the buttons from the screen height so they fit small and big phones.
+local function layoutHud()
+	local camera = Workspace.CurrentCamera
+	local viewport = Vector2.new(1280, 720)
+	if camera then
+		viewport = camera.ViewportSize
+	end
+	local shoveSize = math.clamp(math.floor(viewport.Y * 0.27), 86, 132)
+	local abilitySize = math.floor(shoveSize * 0.8)
+	local margin = 22
+
+	shoveButton.Size = UDim2.fromOffset(shoveSize, shoveSize)
+	shoveButton.Position = UDim2.new(1, -24, 1, -margin)
+	shoveLabel.TextSize = math.floor(shoveSize * 0.24)
+
+	-- The ability button sits right above SHOVE, where the thumb can reach it.
+	abilityButton.Size = UDim2.fromOffset(abilitySize, abilitySize)
+	abilityButton.Position = UDim2.new(1, -24, 1, -(margin + shoveSize + 14))
+	abilityLabelLimit.MaxTextSize = math.max(12, math.floor(abilitySize * 0.24))
+end
+
+local viewportConnection = nil
+
+local function watchViewport()
+	if viewportConnection then
+		viewportConnection:Disconnect()
+		viewportConnection = nil
+	end
+	local camera = Workspace.CurrentCamera
+	if camera then
+		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(layoutHud)
+	end
+end
+
+watchViewport()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	watchViewport()
+	layoutHud()
+end)
+layoutHud()
+
+-- ============================================================================
+-- Local state
+-- ============================================================================
+
+local roundInfo = {
+	state = "Waiting",
+	round = 0,
+	alive = 0,
+	total = 0,
+	timeLeft = 0,
+	youAreFighter = false,
+	youAlive = false,
+	ability = nil,
+	shoveCooldownLeft = 0,
+	abilityCooldownLeft = 0,
+	winnerName = nil,
+	winnerUserId = nil,
+	suddenDeath = false,
+}
+
+-- Local cool-down clocks for the two buttons. They start on the tap (instant
+-- feedback) and are snapped to the server value on every RoundState message.
+local shoveCooldownEndsAt = 0
+local abilityCooldownEndsAt = 0
+local lastShoveRequestAt = 0
+local lastAbilityRequestAt = 0
+local heldAbility = nil -- ability id from the server, e.g. "DashStrike"
+
+local goFlashUntil = 0 -- "SHOVE!" flash after the countdown
+local toastUntil = 0
+local warningUntil = 0
+local lastCountdownNumber = nil
+
+local function showToast(text, color, duration)
+	toast.Text = text
+	toast.TextColor3 = color
+	toast.Visible = true
+	toastUntil = os.clock() + (duration or 1.7)
+end
+
+local function showFloorWarning(duration)
+	warningLabel.Visible = true
+	warningUntil = os.clock() + duration
+end
+
+local function abilityConfigFor(abilityId)
+	if not abilityId or abilityId == "Order" then
+		return nil
+	end
+	local abilityConfig = Config.Abilities[abilityId]
+	if type(abilityConfig) ~= "table" then
+		return nil
+	end
+	return abilityConfig
+end
+
+-- ============================================================================
+-- Tapping the buttons
+-- ============================================================================
+
+local function tryShove()
+	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		return
+	end
+	local now = os.clock()
+	if now < shoveCooldownEndsAt then
+		return
+	end
+
+	-- Start the cool-down right away, so the button reacts on the same frame.
+	lastShoveRequestAt = now
+	shoveCooldownEndsAt = now + Config.Shove.Cooldown
+	requestShove:FireServer()
+	ClientFx.play("Shove", 0.6, 0.95 + math.random() * 0.1)
+end
+
+local function tryAbility()
+	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		return
+	end
+	local abilityConfig = abilityConfigFor(heldAbility)
+	if not abilityConfig then
+		return
+	end
+	local now = os.clock()
+	if now < abilityCooldownEndsAt then
+		return
+	end
+
+	-- Start the cool-down right away. The server confirms it (or cancels it,
+	-- for example when Magnet Pull finds nobody in range).
+	lastAbilityRequestAt = now
+	abilityCooldownEndsAt = now + abilityConfig.Cooldown
+	requestAbility:FireServer()
+end
+
+shoveButton.Activated:Connect(tryShove)
+abilityButton.Activated:Connect(tryAbility)
+
+-- Desktop test shortcuts: E = SHOVE, Q = held ability (gamepad: X / Y).
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
+		tryShove()
+	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonY then
+		tryAbility()
+	end
+end)
+
+-- ============================================================================
+-- Spectator camera: follow the fight while you are out
+-- ============================================================================
+
+local spectating = false
+local spectateTarget = nil -- HumanoidRootPart of the fighter we watch
+local spectateCFrame = nil -- smoothed camera CFrame
+local nextTargetScan = 0
+
+local function findSpectateTarget()
+	local center = Config.Arena.Center
+	local bestRoot = nil
+	local bestDistance = math.huge
+
+	local function consider(character)
+		if not character or character == player.Character then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local root = character:FindFirstChild("HumanoidRootPart")
+		-- The height window skips other spectators (they float at SpectatePosition)
+		-- and players who already fell into the void. It keeps real fighters and
+		-- the winner standing on the podium.
+		local maxHeight = Config.Round.SpectatePosition.Y - 20
+		if humanoid and root and humanoid.Health > 0 and root.Position.Y > Config.Round.FallKillY and root.Position.Y < maxHeight then
+			local distance = (root.Position - center).Magnitude
+			if distance < bestDistance then
+				bestRoot = root
+				bestDistance = distance
+			end
+		end
+	end
+
+	for _, other in Players:GetPlayers() do
+		consider(other.Character)
+	end
+
+	local gameFolder = Workspace:FindFirstChild("KnockoutBR")
+	local botsFolder = gameFolder and gameFolder:FindFirstChild("Bots")
+	if botsFolder then
+		for _, model in botsFolder:GetChildren() do
+			if model:IsA("Model") then
+				consider(model)
+			end
+		end
+	end
+
+	return bestRoot
+end
+
+local function setSpectating(value)
+	if spectating == value then
+		return
+	end
+	spectating = value
+	local camera = Workspace.CurrentCamera
+
+	if value then
+		spectateTarget = nil
+		spectateCFrame = nil
+		nextTargetScan = 0
+		if camera then
+			camera.CameraType = Enum.CameraType.Scriptable
+		end
+	else
+		if camera then
+			camera.CameraType = Enum.CameraType.Custom
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				camera.CameraSubject = humanoid
+			end
+		end
+	end
+end
+
+RunService:BindToRenderStep("KnockoutBR_Spectate", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if not spectating then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+
+	local now = os.clock()
+	if now >= nextTargetScan or (spectateTarget and not spectateTarget.Parent) then
+		local newTarget = findSpectateTarget()
+		if newTarget ~= spectateTarget then
+			spectateTarget = newTarget
+			spectateCFrame = nil -- snap to the new fighter
+		end
+		nextTargetScan = now + 1
+	end
+
+	local focus = Config.Arena.Center + Vector3.new(0, 4, 0)
+	if spectateTarget and spectateTarget.Parent then
+		focus = spectateTarget.Position
+	end
+
+	local desired = CFrame.lookAt(focus + Vector3.new(0, 26, 34), focus + Vector3.new(0, 0, -2))
+	if spectateCFrame then
+		spectateCFrame = spectateCFrame:Lerp(desired, math.clamp(dt * 5, 0, 1))
+	else
+		spectateCFrame = desired
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = spectateCFrame
+end)
+
+-- When we get a fresh character, make sure the normal camera follows it again.
+player.CharacterAdded:Connect(function(character)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid and not spectating then
+		local camera = Workspace.CurrentCamera
+		if camera then
+			camera.CameraType = Enum.CameraType.Custom
+			camera.CameraSubject = humanoid
+		end
+	end
+end)
+
+-- ============================================================================
+-- Round state from the server (5 messages a second)
+-- ============================================================================
+
+roundStateEvent.OnClientEvent:Connect(function(info)
+	local now = os.clock()
+	local previousState = roundInfo.state
+	roundInfo = info
+
+	-- Top bar
+	aliveLabel.Text = string.format("ALIVE %d/%d", info.alive, info.total)
+	roundLabel.Text = "ROUND " .. tostring(info.round)
+
+	if info.state == "Active" then
+		local seconds = math.max(0, math.ceil(info.timeLeft))
+		timerLabel.Text = string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+		timerLabel.TextColor3 = info.suddenDeath and COLOR_RED or COLOR_WHITE
+	else
+		timerLabel.Text = "--:--"
+		timerLabel.TextColor3 = COLOR_WHITE
+	end
+
+	-- Held Power Orb ability and cool-downs come straight from the server.
+	heldAbility = info.ability
+	if info.state == "Active" then
+		-- Only snap when the server says "on cool-down", or when our own tap is
+		-- older than 0.45 s (so a tap that arrived after this message is not lost).
+		local shoveLeft = info.shoveCooldownLeft or 0
+		if shoveLeft > 0 or now - lastShoveRequestAt > 0.45 then
+			shoveCooldownEndsAt = now + shoveLeft
+		end
+		local abilityLeft = info.abilityCooldownLeft or 0
+		if abilityLeft > 0 or now - lastAbilityRequestAt > 0.45 then
+			abilityCooldownEndsAt = now + abilityLeft
+		end
+	else
+		shoveCooldownEndsAt = 0
+		abilityCooldownEndsAt = 0
+		lastShoveRequestAt = 0
+		lastAbilityRequestAt = 0
+	end
+
+	-- Centre banner
+	if info.state == "Intermission" then
+		-- 3 ... 2 ... 1 countdown, with a rising tick for each number.
+		local number = math.max(1, math.ceil(info.timeLeft))
+		if number ~= lastCountdownNumber then
+			lastCountdownNumber = number
+			ClientFx.play("Tick", 0.55, 1.15 - (math.min(number, 3) - 1) * 0.15)
+		end
+		banner.Visible = true
+		banner.Text = tostring(number)
+		banner.TextColor3 = COLOR_GOLD
+		subtitle.Visible = true
+		subtitle.Text = "ROUND " .. tostring(info.round) .. "  -  GET READY"
+	elseif info.state == "Active" then
+		lastCountdownNumber = nil
+		if previousState ~= "Active" then
+			goFlashUntil = os.clock() + 0.75
+			ClientFx.play("Tick", 0.9, 1.45)
+		end
+		if os.clock() < goFlashUntil then
+			banner.Visible = true
+			banner.Text = "SHOVE!"
+			banner.TextColor3 = COLOR_GOLD
+		else
+			banner.Visible = false
+		end
+		subtitle.Visible = false
+	elseif info.state == "Podium" then
+		lastCountdownNumber = nil
+		banner.Visible = true
+		subtitle.Visible = true
+		if info.winnerName == nil then
+			banner.Text = "DRAW!"
+			banner.TextColor3 = COLOR_SOFT
+			subtitle.Text = "NOBODY SURVIVED"
+		elseif info.winnerUserId == player.UserId then
+			banner.Text = "YOU WIN!"
+			banner.TextColor3 = COLOR_GOLD
+			subtitle.Text = "LAST ONE STANDING"
+		else
+			banner.Text = info.winnerName .. " WINS!"
+			banner.TextColor3 = COLOR_GOLD
+			subtitle.Text = "NEXT ROUND STARTING SOON"
+		end
+	else
+		-- Waiting for players
+		lastCountdownNumber = nil
+		banner.Visible = true
+		banner.Text = "KNOCKOUT BR"
+		banner.TextColor3 = COLOR_WHITE
+		subtitle.Visible = false
+	end
+
+	-- Spectating (out of the round, or joined while a round is running)
+	local isSpectating = not info.youAlive
+	setSpectating(isSpectating)
+	spectateLabel.Visible = isSpectating and info.state == "Active"
+end)
+
+-- ============================================================================
+-- Effects from the server (hits, abilities, orbs, knockouts, crumbling rings)
+-- ============================================================================
+
+gameFxEvent.OnClientEvent:Connect(function(message)
+	local kind = message.kind
+
+	if kind == "Shove" then
+		local iWasHit = false
+		for _, userId in message.hitUserIds or {} do
+			if userId == player.UserId then
+				iWasHit = true
+			end
+		end
+
+		if iWasHit then
+			-- You got launched: loud hit, big shake.
+			ClientFx.play("Hurt", 1.0, 0.92 + math.random() * 0.12)
+			ClientFx.shake(1.3, 0.45)
+			showToast("HIT BY " .. tostring(message.attackerName or "?") .. "!", COLOR_RED)
+		elseif message.userId == player.UserId and (message.hitCount or 0) > 0 then
+			-- Your shove landed: punchy hit sound and a quick shake.
+			ClientFx.play("Hit", 1.0, 0.95 + math.random() * 0.15)
+			ClientFx.shake(0.55, 0.22)
+			if message.hitCount >= 2 then
+				showToast("MULTI HIT x" .. tostring(message.hitCount) .. "!", COLOR_GOLD)
+			else
+				showToast("SMASH!", COLOR_WHITE, 1.0)
+			end
+		end
+	elseif kind == "OrbPickup" then
+		if message.userId == player.UserId then
+			-- You grabbed a Power Orb: show and announce the new ability at once.
+			local abilityConfig = abilityConfigFor(message.ability)
+			heldAbility = message.ability
+			abilityCooldownEndsAt = 0 -- a fresh orb is ready to use right away
+			lastAbilityRequestAt = 0
+			ClientFx.play("Orb", 1.0, 1.0)
+			ClientFx.shake(0.25, 0.18)
+			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", abilityConfig and abilityConfig.Color or COLOR_GOLD, 2.0)
+		end
+	elseif kind == "Ability" then
+		if message.userId == player.UserId then
+			-- Your ability started: play its own sound cue.
+			local abilityConfig = abilityConfigFor(message.ability)
+			if abilityConfig then
+				ClientFx.play(abilityConfig.Sound or "Shove", 1.0, 1.0)
+				if message.ability == "GroundSlam" then
+					ClientFx.shake(0.3, 0.22)
+				end
+			end
+		end
+	elseif kind == "AbilityImpact" then
+		if message.userId == player.UserId and message.ability == "GroundSlam" then
+			-- Your Ground Slam hit the floor: heavy thud and a big shake.
+			ClientFx.play("Drop", 0.95, 0.85)
+			ClientFx.shake(0.95, 0.38)
+		end
+	elseif kind == "AbilityHit" then
+		if message.victimUserId == player.UserId then
+			-- An ability launched you.
+			ClientFx.play("Hurt", 1.0, 0.92 + math.random() * 0.12)
+			ClientFx.shake(1.3, 0.45)
+			showToast("HIT BY " .. tostring(message.attackerName or "?") .. "!", COLOR_RED)
+		elseif message.byUserId == player.UserId then
+			-- Your ability landed on someone.
+			ClientFx.play("Hit", 0.9, 0.95 + math.random() * 0.15)
+			ClientFx.shake(0.5, 0.22)
+			showToast("SMASH!", COLOR_WHITE, 0.9)
+		end
+	elseif kind == "Eliminated" then
+		if message.userId == player.UserId then
+			-- You fell: the fall whoosh and a shake.
+			ClientFx.play("Fall", 1.0, 0.8)
+			ClientFx.shake(0.8, 0.6)
+			if message.byName then
+				showToast("KNOCKED OUT BY " .. message.byName .. "!", COLOR_RED, 2.2)
+			else
+				showToast("KNOCKED OUT!", COLOR_RED, 2.2)
+			end
+		elseif message.byUserId == player.UserId then
+			showToast("KNOCKED OUT " .. tostring(message.name) .. "!", COLOR_GOLD, 2.0)
+		end
+	elseif kind == "RingWarning" then
+		local duration = message.duration or Config.Crumble.WarningTime
+		showFloorWarning(duration)
+		local ticks = message.ticks or Config.Crumble.WarningTicks
+		for i = 0, ticks - 1 do
+			task.delay(i, function()
+				ClientFx.play("Tick", 0.6, 0.9 + i * 0.15)
+			end)
+		end
+	elseif kind == "RingDrop" then
+		ClientFx.play("Drop", 0.75, 0.75)
+		ClientFx.shake(0.3, 0.25)
+	elseif kind == "Victory" then
+		if message.hasWinner ~= false then
+			ClientFx.play("Victory", 0.8, 1.0)
+		end
+	end
+end)
+
+-- ============================================================================
+-- Per-frame HUD updates (button cool-downs, pulses, timed labels)
+-- ============================================================================
+
+RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	local canAct = roundInfo.state == "Active" and roundInfo.youAlive
+
+	-- SHOVE button
+	local shoveRemaining = shoveCooldownEndsAt - now
+	if shoveRemaining > 0 then
+		local progress = math.clamp(shoveRemaining / Config.Shove.Cooldown, 0, 1)
+		cooldownFill.Size = UDim2.new(1, 0, progress, 0)
+		shoveLabel.Text = string.format("%.1f", shoveRemaining)
+	else
+		cooldownFill.Size = UDim2.new(1, 0, 0, 0)
+		shoveLabel.Text = "SHOVE"
+	end
+
+	if not canAct then
+		shoveButton.BackgroundColor3 = COLOR_BUTTON_OFF
+		shoveButton.BackgroundTransparency = 0.35
+		shoveStroke.Transparency = 0.6
+	elseif shoveRemaining > 0 then
+		shoveButton.BackgroundColor3 = COLOR_BUTTON_COOLING
+		shoveButton.BackgroundTransparency = 0
+		shoveStroke.Transparency = 0.6
+	else
+		shoveButton.BackgroundColor3 = COLOR_BUTTON_READY
+		shoveButton.BackgroundTransparency = 0
+		shoveStroke.Transparency = 0.3 + 0.25 * math.sin(now * 6) -- ready pulse
+	end
+
+	-- Power Orb ability button (hidden when no ability is held)
+	local abilityConfig = abilityConfigFor(heldAbility)
+	if abilityConfig then
+		abilityButton.Visible = true
+		local abilityRemaining = abilityCooldownEndsAt - now
+		if abilityRemaining > 0 then
+			local progress = math.clamp(abilityRemaining / abilityConfig.Cooldown, 0, 1)
+			abilityCooldownFill.Size = UDim2.new(1, 0, progress, 0)
+			abilityLabel.Text = string.format("%.1f", abilityRemaining)
+		else
+			abilityCooldownFill.Size = UDim2.new(1, 0, 0, 0)
+			abilityLabel.Text = abilityConfig.ShortName
+		end
+
+		if not canAct then
+			abilityButton.BackgroundColor3 = COLOR_BUTTON_OFF
+			abilityButton.BackgroundTransparency = 0.35
+			abilityStroke.Transparency = 0.6
+		elseif abilityRemaining > 0 then
+			-- Dimmed in the ability's own colour while cooling down.
+			abilityButton.BackgroundColor3 = abilityConfig.Color:Lerp(COLOR_COOL_DARK, 0.6)
+			abilityButton.BackgroundTransparency = 0
+			abilityStroke.Transparency = 0.6
+		else
+			abilityButton.BackgroundColor3 = abilityConfig.Color
+			abilityButton.BackgroundTransparency = 0
+			abilityStroke.Transparency = 0.3 + 0.25 * math.sin(now * 6 + 1.5) -- ready pulse
+		end
+	else
+		abilityButton.Visible = false
+	end
+
+	-- Timed labels
+	if toast.Visible and now >= toastUntil then
+		toast.Visible = false
+	end
+	if warningLabel.Visible and now >= warningUntil then
+		warningLabel.Visible = false
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="19">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="FilteringEnabled">true</bool>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+  </Item>
+</roblox>
