@@ -8,11 +8,15 @@
 	  * Earned from eliminations (ring-out credited to you), winning a round,
 	    and grabbing Power Orbs. Amounts live in Config.Coins.
 	  * The in-memory total is the truth. It is saved per player with
-	    DataStoreService when the round ends (throttled) and when the player
-	    leaves. Every DataStore call is wrapped in pcall. If saving is not
-	    available (Studio with API access off), the game works normally and
-	    coins last for the session only. A failed save never touches the
-	    in-memory total.
+	    DataStoreService when the round ends (throttled), when the player
+	    leaves, and when the server shuts down (game:BindToClose, with a short
+	    wait so the writes can finish). Every DataStore call is wrapped in
+	    pcall. If saving is not available (Studio with API access off), the
+	    game works normally on DEFAULT_SAVE and coins last for the session
+	    only. A failed save never touches the in-memory total.
+	  * Saved shape: one table per player, { coins = <total> }. A missing
+	    entry, a bad entry, or a failed load all fall back to DEFAULT_SAVE.
+	    A plain number from an older build is still read as the coin total.
 
 	Quests:
 	  * Config.Quests.ActiveCount quests per player, picked from
@@ -46,10 +50,36 @@ local store = nil -- DataStore, or nil if it could not be opened
 local storeTried = false
 local gameFx = nil -- RemoteEvent, set by init
 local playerData = {} -- [Player] = data (see newData)
+local runningSaves = {} -- threads of leaver saves that are still running
+
+-- The default save record. It is used when the DataStore has no entry for a
+-- player (new player), when a load fails, and when API access is off in
+-- Studio. The game runs normally on this default: coins start at 0.
+local DEFAULT_SAVE = {
+	coins = 0,
+}
 
 -- ============================================================================
 -- Data helpers
 -- ============================================================================
+
+-- Turn whatever the DataStore returned (nil, a table, or a plain number from an
+-- older build) into a clean save record. Anything missing or bad uses
+-- DEFAULT_SAVE. Never changes the argument.
+local function toSaveRecord(value)
+	local coins = nil
+	if type(value) == "table" then
+		coins = value.coins
+	elseif type(value) == "number" then
+		coins = value
+	end
+
+	if type(coins) ~= "number" or coins ~= coins or coins < 0 or coins >= 1e12 then
+		coins = DEFAULT_SAVE.coins
+	end
+
+	return { coins = math.floor(coins) }
+end
 
 local function getStore()
 	if storeTried then
@@ -154,14 +184,15 @@ local function loadCoins(player, data)
 		return
 	end
 
+	-- GetAsync is inside pcall.
 	local ok, value = pcall(function()
 		return dataStore:GetAsync(keyFor(player))
 	end)
 
 	-- Add the saved coins to whatever was already earned in this session.
-	-- A failed or empty load simply starts from zero.
-	if ok and type(value) == "number" and value == value and value > 0 and value < 1e12 then
-		data.coinsTotal += math.floor(value)
+	-- No entry, a failed load, or API access off: use DEFAULT_SAVE (0 coins).
+	if ok then
+		data.coinsTotal += toSaveRecord(value).coins
 	end
 	data.loaded = true
 end
@@ -188,8 +219,10 @@ local function saveNow(player, data, force)
 	end
 
 	data.lastSavedAt = now
+	local record = { coins = value }
+	-- SetAsync is inside pcall.
 	local ok = pcall(function()
-		dataStore:SetAsync(keyFor(player), value)
+		dataStore:SetAsync(keyFor(player), record)
 	end)
 	if ok then
 		data.lastSavedValue = value
@@ -222,13 +255,48 @@ local function onPlayerRemoving(player)
 
 	-- Final save, never throttled. If the load is still running, wait a short
 	-- time for it first, so this save cannot overwrite saved coins with zero.
-	task.spawn(function()
+	local thread = task.spawn(function()
 		local deadline = os.clock() + 5
 		while not data.loaded and os.clock() < deadline do
 			task.wait(0.05)
 		end
 		saveNow(player, data, true)
 	end)
+	table.insert(runningSaves, thread)
+end
+
+-- Server shutdown (game:BindToClose). Save every player who is still online,
+-- then wait a short time so the writes can finish before the server stops.
+local function onGameClose()
+	local deadline = os.clock() + 12 -- total wait, well inside Roblox's 30 s limit
+
+	for player, data in playerData do
+		if os.clock() >= deadline then
+			break
+		end
+		-- Not throttled: a shutdown save always writes the latest total.
+		pcall(function()
+			local loadDeadline = os.clock() + 5
+			while not data.loaded and os.clock() < loadDeadline do
+				task.wait(0.05)
+			end
+			saveNow(player, data, true)
+		end)
+	end
+
+	-- Also wait for leaver saves that were still running when the server closed.
+	for i = #runningSaves, 1, -1 do
+		local thread = runningSaves[i]
+		if coroutine.status(thread) == "dead" then
+			table.remove(runningSaves, i)
+		end
+	end
+	for _, thread in runningSaves do
+		while coroutine.status(thread) ~= "dead" and os.clock() < deadline do
+			task.wait(0.05)
+		end
+	end
+	table.clear(runningSaves)
 end
 
 -- ============================================================================
@@ -243,6 +311,15 @@ function Economy.init(remotes)
 	end
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
+
+	-- Save every online player's coins when the server shuts down. Wrapped in
+	-- pcall like the rest, so a failure can never block the shutdown.
+	game:BindToClose(function()
+		local ok, err = pcall(onGameClose)
+		if not ok then
+			warn("[KnockoutBR] Shutdown coin save skipped: " .. tostring(err))
+		end
+	end)
 end
 
 local function addCoinsTo(player, data, amount, reason)
