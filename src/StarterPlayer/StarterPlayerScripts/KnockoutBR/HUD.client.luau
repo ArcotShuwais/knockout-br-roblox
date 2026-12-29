@@ -1,0 +1,842 @@
+--[[
+	Knockout BR - HUD (LocalScript, runs on each player's device)
+	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.HUD
+
+	Builds the whole phone HUD in code (no UI objects to add in Studio):
+	  * Top bar:  ALIVE count, ROUND number, round timer.
+	  * Big round SHOVE button in the bottom-right corner, with a cooldown
+	    fill and countdown number. (Desktop test key: E.)
+	  * A second round button right above it for the Power Orb ability you
+	    hold (DASH / SLAM / TORNADO / MAGNET), in the ability's colour, with
+	    its own cooldown fill. It is hidden until you pick up an orb.
+	    (Desktop test key: Q.)
+	  * Big centre banner for the 3-2-1 countdown, "SHOVE!", and the winner.
+	  * "FLOOR CRUMBLING!" warning when a ring turns red.
+	  * Small toasts for hits, knockouts and ability pickups.
+	  * Spectator camera: when you are out, the camera follows the fight
+	    until the next round starts.
+
+	The server is the boss for cool-downs: every RoundState message carries
+	the real cool-down left for SHOVE and for the held ability. The buttons
+	start counting down on the tap for instant feedback, then snap to the
+	server value (so a rejected tap, like using Magnet Pull with nobody in
+	range, does not leave the button stuck on cool-down).
+
+	It also turns server messages into sounds and screen shake (see ClientFx).
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local ClientFx = require(script.Parent:WaitForChild("ClientFx"))
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local requestShove = remotes:WaitForChild("RequestShove")
+local requestAbility = remotes:WaitForChild("RequestAbility")
+local roundStateEvent = remotes:WaitForChild("RoundState")
+local gameFxEvent = remotes:WaitForChild("GameFx")
+
+ClientFx.start()
+
+-- ============================================================================
+-- Colours and helpers
+-- ============================================================================
+
+local COLOR_WHITE = Color3.fromRGB(255, 255, 255)
+local COLOR_GOLD = Color3.fromRGB(255, 214, 80)
+local COLOR_RED = Color3.fromRGB(255, 90, 100)
+local COLOR_SOFT = Color3.fromRGB(210, 212, 240)
+local COLOR_STROKE = Color3.fromRGB(18, 12, 40)
+local COLOR_PANEL = Color3.fromRGB(16, 16, 36)
+
+local COLOR_BUTTON_READY = Color3.fromRGB(255, 110, 70)
+local COLOR_BUTTON_COOLING = Color3.fromRGB(105, 80, 110)
+local COLOR_BUTTON_OFF = Color3.fromRGB(95, 95, 120)
+local COLOR_COOL_DARK = Color3.fromRGB(30, 30, 52)
+
+local FONT = Enum.Font.FredokaOne
+
+local function newLabel(parent, name, text, textSize, color, position, size, anchorPoint, alignment)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Text = text
+	label.Font = FONT
+	label.TextSize = textSize
+	label.TextColor3 = color
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.Position = position
+	label.Size = size
+	label.AnchorPoint = anchorPoint or Vector2.new(0, 0)
+	label.TextXAlignment = alignment or Enum.TextXAlignment.Center
+	label.Parent = parent
+	return label
+end
+
+local function addCorner(guiObject, radiusScale)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(radiusScale, 0)
+	corner.Parent = guiObject
+	return corner
+end
+
+-- Makes a round, thumb-friendly button with a dark cool-down fill and a label.
+-- Returns the button, the fill frame, the label and the UIStroke.
+local function newRoundButton(parent, name, fillDarkness)
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Text = ""
+	button.AutoButtonColor = true
+	button.BackgroundColor3 = COLOR_BUTTON_READY
+	button.BorderSizePixel = 0
+	button.AnchorPoint = Vector2.new(1, 1)
+	button.ClipsDescendants = true
+	button.Parent = parent
+	addCorner(button, 1) -- fully round
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 4
+	stroke.Color = COLOR_WHITE
+	stroke.Transparency = 0.35
+	stroke.Parent = button
+
+	-- Dark fill that rises from the bottom while the button is on cool-down.
+	local fill = Instance.new("Frame")
+	fill.Name = "CooldownFill"
+	fill.BackgroundColor3 = Color3.fromRGB(10, 10, 25)
+	fill.BackgroundTransparency = fillDarkness
+	fill.BorderSizePixel = 0
+	fill.AnchorPoint = Vector2.new(0.5, 1)
+	fill.Position = UDim2.new(0.5, 0, 1, 0)
+	fill.Size = UDim2.new(1, 0, 0, 0)
+	fill.Parent = button
+
+	local label = newLabel(
+		button,
+		"ButtonLabel",
+		"",
+		30,
+		COLOR_WHITE,
+		UDim2.fromScale(0.5, 0.5),
+		UDim2.fromScale(1, 1),
+		Vector2.new(0.5, 0.5)
+	)
+	label.ZIndex = 3
+	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	label.TextStrokeTransparency = 0.55
+
+	return button, fill, label, stroke
+end
+
+-- ============================================================================
+-- Screen GUI
+-- ============================================================================
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "KnockoutHUD"
+screenGui.ResetOnSpawn = false -- this script builds it once; keep it across respawns
+screenGui.DisplayOrder = 5
+screenGui.Parent = playerGui
+
+-- Top bar: ALIVE count | ROUND number | timer
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.AnchorPoint = Vector2.new(0.5, 0)
+topBar.Position = UDim2.new(0.5, 0, 0, 8)
+topBar.Size = UDim2.fromOffset(430, 50)
+topBar.BackgroundColor3 = COLOR_PANEL
+topBar.BackgroundTransparency = 0.15
+topBar.BorderSizePixel = 0
+topBar.Parent = screenGui
+addCorner(topBar, 0.5)
+local topBarStroke = Instance.new("UIStroke")
+topBarStroke.Color = COLOR_WHITE
+topBarStroke.Transparency = 0.8
+topBarStroke.Thickness = 2
+topBarStroke.Parent = topBar
+
+local aliveLabel = newLabel(
+	topBar,
+	"AliveLabel",
+	"ALIVE 12/12",
+	23,
+	COLOR_GOLD,
+	UDim2.new(0, 22, 0.5, 0),
+	UDim2.fromOffset(160, 40),
+	Vector2.new(0, 0.5),
+	Enum.TextXAlignment.Left
+)
+
+local roundLabel = newLabel(
+	topBar,
+	"RoundLabel",
+	"ROUND 1",
+	14,
+	COLOR_SOFT,
+	UDim2.new(0.5, 0, 0.5, 0),
+	UDim2.fromOffset(130, 30),
+	Vector2.new(0.5, 0.5)
+)
+
+local timerLabel = newLabel(
+	topBar,
+	"TimerLabel",
+	"--:--",
+	23,
+	COLOR_WHITE,
+	UDim2.new(1, -22, 0.5, 0),
+	UDim2.fromOffset(110, 40),
+	Vector2.new(1, 0.5),
+	Enum.TextXAlignment.Right
+)
+
+-- "FLOOR CRUMBLING!" label, shown under the top bar during a ring warning.
+local warningLabel = newLabel(
+	screenGui,
+	"WarningLabel",
+	"FLOOR CRUMBLING!",
+	26,
+	COLOR_RED,
+	UDim2.new(0.5, 0, 0, 66),
+	UDim2.fromOffset(440, 34),
+	Vector2.new(0.5, 0)
+)
+warningLabel.TextStrokeColor3 = COLOR_STROKE
+warningLabel.TextStrokeTransparency = 0
+warningLabel.Visible = false
+
+-- Big centre banner (countdown, SHOVE!, winner)
+local banner = newLabel(
+	screenGui,
+	"Banner",
+	"KNOCKOUT BR",
+	84,
+	COLOR_WHITE,
+	UDim2.new(0.5, 0, 0.34, 0),
+	UDim2.new(0.92, 0, 0.3, 0),
+	Vector2.new(0.5, 0.5)
+)
+banner.TextScaled = true
+banner.TextStrokeColor3 = COLOR_STROKE
+banner.TextStrokeTransparency = 0
+local bannerSizeLimit = Instance.new("UITextSizeConstraint")
+bannerSizeLimit.MaxTextSize = 110
+bannerSizeLimit.MinTextSize = 26
+bannerSizeLimit.Parent = banner
+
+local subtitle = newLabel(
+	screenGui,
+	"Subtitle",
+	"",
+	24,
+	COLOR_SOFT,
+	UDim2.new(0.5, 0, 0.54, 0),
+	UDim2.new(0.9, 0, 0, 36),
+	Vector2.new(0.5, 0.5)
+)
+subtitle.TextStrokeColor3 = COLOR_STROKE
+subtitle.TextStrokeTransparency = 0
+
+-- Small toast for hits, knockouts and orb pickups
+local toast = newLabel(
+	screenGui,
+	"Toast",
+	"",
+	28,
+	COLOR_GOLD,
+	UDim2.new(0.5, 0, 0.66, 0),
+	UDim2.new(0.9, 0, 0, 40),
+	Vector2.new(0.5, 0.5)
+)
+toast.TextStrokeColor3 = COLOR_STROKE
+toast.TextStrokeTransparency = 0
+toast.Visible = false
+
+-- "SPECTATING" pill along the bottom edge
+local spectateLabel = newLabel(
+	screenGui,
+	"SpectateLabel",
+	"SPECTATING  -  YOU JOIN NEXT ROUND",
+	20,
+	COLOR_SOFT,
+	UDim2.new(0.5, 0, 1, -16),
+	UDim2.fromOffset(450, 34),
+	Vector2.new(0.5, 1)
+)
+spectateLabel.BackgroundTransparency = 0.2
+spectateLabel.BackgroundColor3 = COLOR_PANEL
+spectateLabel.Visible = false
+addCorner(spectateLabel, 0.5)
+
+-- ============================================================================
+-- Buttons: SHOVE (bottom-right corner) and the Power Orb ability above it
+-- ============================================================================
+
+local shoveButton, cooldownFill, shoveLabel, shoveStroke = newRoundButton(screenGui, "ShoveButton", 0.35)
+
+local abilityButton, abilityCooldownFill, abilityLabel, abilityStroke = newRoundButton(screenGui, "AbilityButton", 0.3)
+abilityButton.Visible = false -- shown only while you hold an ability
+abilityLabel.Text = ""
+abilityLabel.TextScaled = true
+local abilityLabelLimit = Instance.new("UITextSizeConstraint")
+abilityLabelLimit.MaxTextSize = 26
+abilityLabelLimit.MinTextSize = 10
+abilityLabelLimit.Parent = abilityLabel
+
+-- Size the buttons from the screen height so they fit small and big phones.
+local function layoutHud()
+	local camera = Workspace.CurrentCamera
+	local viewport = Vector2.new(1280, 720)
+	if camera then
+		viewport = camera.ViewportSize
+	end
+	local shoveSize = math.clamp(math.floor(viewport.Y * 0.27), 86, 132)
+	local abilitySize = math.floor(shoveSize * 0.8)
+	local margin = 22
+
+	shoveButton.Size = UDim2.fromOffset(shoveSize, shoveSize)
+	shoveButton.Position = UDim2.new(1, -24, 1, -margin)
+	shoveLabel.TextSize = math.floor(shoveSize * 0.24)
+
+	-- The ability button sits right above SHOVE, where the thumb can reach it.
+	abilityButton.Size = UDim2.fromOffset(abilitySize, abilitySize)
+	abilityButton.Position = UDim2.new(1, -24, 1, -(margin + shoveSize + 14))
+	abilityLabelLimit.MaxTextSize = math.max(12, math.floor(abilitySize * 0.24))
+end
+
+local viewportConnection = nil
+
+local function watchViewport()
+	if viewportConnection then
+		viewportConnection:Disconnect()
+		viewportConnection = nil
+	end
+	local camera = Workspace.CurrentCamera
+	if camera then
+		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(layoutHud)
+	end
+end
+
+watchViewport()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	watchViewport()
+	layoutHud()
+end)
+layoutHud()
+
+-- ============================================================================
+-- Local state
+-- ============================================================================
+
+local roundInfo = {
+	state = "Waiting",
+	round = 0,
+	alive = 0,
+	total = 0,
+	timeLeft = 0,
+	youAreFighter = false,
+	youAlive = false,
+	ability = nil,
+	shoveCooldownLeft = 0,
+	abilityCooldownLeft = 0,
+	winnerName = nil,
+	winnerUserId = nil,
+	suddenDeath = false,
+}
+
+-- Local cool-down clocks for the two buttons. They start on the tap (instant
+-- feedback) and are snapped to the server value on every RoundState message.
+local shoveCooldownEndsAt = 0
+local abilityCooldownEndsAt = 0
+local lastShoveRequestAt = 0
+local lastAbilityRequestAt = 0
+local heldAbility = nil -- ability id from the server, e.g. "DashStrike"
+
+local goFlashUntil = 0 -- "SHOVE!" flash after the countdown
+local toastUntil = 0
+local warningUntil = 0
+local lastCountdownNumber = nil
+
+local function showToast(text, color, duration)
+	toast.Text = text
+	toast.TextColor3 = color
+	toast.Visible = true
+	toastUntil = os.clock() + (duration or 1.7)
+end
+
+local function showFloorWarning(duration)
+	warningLabel.Visible = true
+	warningUntil = os.clock() + duration
+end
+
+local function abilityConfigFor(abilityId)
+	if not abilityId or abilityId == "Order" then
+		return nil
+	end
+	local abilityConfig = Config.Abilities[abilityId]
+	if type(abilityConfig) ~= "table" then
+		return nil
+	end
+	return abilityConfig
+end
+
+-- ============================================================================
+-- Tapping the buttons
+-- ============================================================================
+
+local function tryShove()
+	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		return
+	end
+	local now = os.clock()
+	if now < shoveCooldownEndsAt then
+		return
+	end
+
+	-- Start the cool-down right away, so the button reacts on the same frame.
+	lastShoveRequestAt = now
+	shoveCooldownEndsAt = now + Config.Shove.Cooldown
+	requestShove:FireServer()
+	ClientFx.play("Shove", 0.6, 0.95 + math.random() * 0.1)
+end
+
+local function tryAbility()
+	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		return
+	end
+	local abilityConfig = abilityConfigFor(heldAbility)
+	if not abilityConfig then
+		return
+	end
+	local now = os.clock()
+	if now < abilityCooldownEndsAt then
+		return
+	end
+
+	-- Start the cool-down right away. The server confirms it (or cancels it,
+	-- for example when Magnet Pull finds nobody in range).
+	lastAbilityRequestAt = now
+	abilityCooldownEndsAt = now + abilityConfig.Cooldown
+	requestAbility:FireServer()
+end
+
+shoveButton.Activated:Connect(tryShove)
+abilityButton.Activated:Connect(tryAbility)
+
+-- Desktop test shortcuts: E = SHOVE, Q = held ability (gamepad: X / Y).
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
+		tryShove()
+	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonY then
+		tryAbility()
+	end
+end)
+
+-- ============================================================================
+-- Spectator camera: follow the fight while you are out
+-- ============================================================================
+
+local spectating = false
+local spectateTarget = nil -- HumanoidRootPart of the fighter we watch
+local spectateCFrame = nil -- smoothed camera CFrame
+local nextTargetScan = 0
+
+local function findSpectateTarget()
+	local center = Config.Arena.Center
+	local bestRoot = nil
+	local bestDistance = math.huge
+
+	local function consider(character)
+		if not character or character == player.Character then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local root = character:FindFirstChild("HumanoidRootPart")
+		-- The height window skips other spectators (they float at SpectatePosition)
+		-- and players who already fell into the void. It keeps real fighters and
+		-- the winner standing on the podium.
+		local maxHeight = Config.Round.SpectatePosition.Y - 20
+		if humanoid and root and humanoid.Health > 0 and root.Position.Y > Config.Round.FallKillY and root.Position.Y < maxHeight then
+			local distance = (root.Position - center).Magnitude
+			if distance < bestDistance then
+				bestRoot = root
+				bestDistance = distance
+			end
+		end
+	end
+
+	for _, other in Players:GetPlayers() do
+		consider(other.Character)
+	end
+
+	local gameFolder = Workspace:FindFirstChild("KnockoutBR")
+	local botsFolder = gameFolder and gameFolder:FindFirstChild("Bots")
+	if botsFolder then
+		for _, model in botsFolder:GetChildren() do
+			if model:IsA("Model") then
+				consider(model)
+			end
+		end
+	end
+
+	return bestRoot
+end
+
+local function setSpectating(value)
+	if spectating == value then
+		return
+	end
+	spectating = value
+	local camera = Workspace.CurrentCamera
+
+	if value then
+		spectateTarget = nil
+		spectateCFrame = nil
+		nextTargetScan = 0
+		if camera then
+			camera.CameraType = Enum.CameraType.Scriptable
+		end
+	else
+		if camera then
+			camera.CameraType = Enum.CameraType.Custom
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				camera.CameraSubject = humanoid
+			end
+		end
+	end
+end
+
+RunService:BindToRenderStep("KnockoutBR_Spectate", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if not spectating then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+
+	local now = os.clock()
+	if now >= nextTargetScan or (spectateTarget and not spectateTarget.Parent) then
+		local newTarget = findSpectateTarget()
+		if newTarget ~= spectateTarget then
+			spectateTarget = newTarget
+			spectateCFrame = nil -- snap to the new fighter
+		end
+		nextTargetScan = now + 1
+	end
+
+	local focus = Config.Arena.Center + Vector3.new(0, 4, 0)
+	if spectateTarget and spectateTarget.Parent then
+		focus = spectateTarget.Position
+	end
+
+	local desired = CFrame.lookAt(focus + Vector3.new(0, 26, 34), focus + Vector3.new(0, 0, -2))
+	if spectateCFrame then
+		spectateCFrame = spectateCFrame:Lerp(desired, math.clamp(dt * 5, 0, 1))
+	else
+		spectateCFrame = desired
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = spectateCFrame
+end)
+
+-- When we get a fresh character, make sure the normal camera follows it again.
+player.CharacterAdded:Connect(function(character)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid and not spectating then
+		local camera = Workspace.CurrentCamera
+		if camera then
+			camera.CameraType = Enum.CameraType.Custom
+			camera.CameraSubject = humanoid
+		end
+	end
+end)
+
+-- ============================================================================
+-- Round state from the server (5 messages a second)
+-- ============================================================================
+
+roundStateEvent.OnClientEvent:Connect(function(info)
+	local now = os.clock()
+	local previousState = roundInfo.state
+	roundInfo = info
+
+	-- Top bar
+	aliveLabel.Text = string.format("ALIVE %d/%d", info.alive, info.total)
+	roundLabel.Text = "ROUND " .. tostring(info.round)
+
+	if info.state == "Active" then
+		local seconds = math.max(0, math.ceil(info.timeLeft))
+		timerLabel.Text = string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+		timerLabel.TextColor3 = info.suddenDeath and COLOR_RED or COLOR_WHITE
+	else
+		timerLabel.Text = "--:--"
+		timerLabel.TextColor3 = COLOR_WHITE
+	end
+
+	-- Held Power Orb ability and cool-downs come straight from the server.
+	heldAbility = info.ability
+	if info.state == "Active" then
+		-- Only snap when the server says "on cool-down", or when our own tap is
+		-- older than 0.45 s (so a tap that arrived after this message is not lost).
+		local shoveLeft = info.shoveCooldownLeft or 0
+		if shoveLeft > 0 or now - lastShoveRequestAt > 0.45 then
+			shoveCooldownEndsAt = now + shoveLeft
+		end
+		local abilityLeft = info.abilityCooldownLeft or 0
+		if abilityLeft > 0 or now - lastAbilityRequestAt > 0.45 then
+			abilityCooldownEndsAt = now + abilityLeft
+		end
+	else
+		shoveCooldownEndsAt = 0
+		abilityCooldownEndsAt = 0
+		lastShoveRequestAt = 0
+		lastAbilityRequestAt = 0
+	end
+
+	-- Centre banner
+	if info.state == "Intermission" then
+		-- 3 ... 2 ... 1 countdown, with a rising tick for each number.
+		local number = math.max(1, math.ceil(info.timeLeft))
+		if number ~= lastCountdownNumber then
+			lastCountdownNumber = number
+			ClientFx.play("Tick", 0.55, 1.15 - (math.min(number, 3) - 1) * 0.15)
+		end
+		banner.Visible = true
+		banner.Text = tostring(number)
+		banner.TextColor3 = COLOR_GOLD
+		subtitle.Visible = true
+		subtitle.Text = "ROUND " .. tostring(info.round) .. "  -  GET READY"
+	elseif info.state == "Active" then
+		lastCountdownNumber = nil
+		if previousState ~= "Active" then
+			goFlashUntil = os.clock() + 0.75
+			ClientFx.play("Tick", 0.9, 1.45)
+		end
+		if os.clock() < goFlashUntil then
+			banner.Visible = true
+			banner.Text = "SHOVE!"
+			banner.TextColor3 = COLOR_GOLD
+		else
+			banner.Visible = false
+		end
+		subtitle.Visible = false
+	elseif info.state == "Podium" then
+		lastCountdownNumber = nil
+		banner.Visible = true
+		subtitle.Visible = true
+		if info.winnerName == nil then
+			banner.Text = "DRAW!"
+			banner.TextColor3 = COLOR_SOFT
+			subtitle.Text = "NOBODY SURVIVED"
+		elseif info.winnerUserId == player.UserId then
+			banner.Text = "YOU WIN!"
+			banner.TextColor3 = COLOR_GOLD
+			subtitle.Text = "LAST ONE STANDING"
+		else
+			banner.Text = info.winnerName .. " WINS!"
+			banner.TextColor3 = COLOR_GOLD
+			subtitle.Text = "NEXT ROUND STARTING SOON"
+		end
+	else
+		-- Waiting for players
+		lastCountdownNumber = nil
+		banner.Visible = true
+		banner.Text = "KNOCKOUT BR"
+		banner.TextColor3 = COLOR_WHITE
+		subtitle.Visible = false
+	end
+
+	-- Spectating (out of the round, or joined while a round is running)
+	local isSpectating = not info.youAlive
+	setSpectating(isSpectating)
+	spectateLabel.Visible = isSpectating and info.state == "Active"
+end)
+
+-- ============================================================================
+-- Effects from the server (hits, abilities, orbs, knockouts, crumbling rings)
+-- ============================================================================
+
+gameFxEvent.OnClientEvent:Connect(function(message)
+	local kind = message.kind
+
+	if kind == "Shove" then
+		local iWasHit = false
+		for _, userId in message.hitUserIds or {} do
+			if userId == player.UserId then
+				iWasHit = true
+			end
+		end
+
+		if iWasHit then
+			-- You got launched: loud hit, big shake.
+			ClientFx.play("Hurt", 1.0, 0.92 + math.random() * 0.12)
+			ClientFx.shake(1.3, 0.45)
+			showToast("HIT BY " .. tostring(message.attackerName or "?") .. "!", COLOR_RED)
+		elseif message.userId == player.UserId and (message.hitCount or 0) > 0 then
+			-- Your shove landed: punchy hit sound and a quick shake.
+			ClientFx.play("Hit", 1.0, 0.95 + math.random() * 0.15)
+			ClientFx.shake(0.55, 0.22)
+			if message.hitCount >= 2 then
+				showToast("MULTI HIT x" .. tostring(message.hitCount) .. "!", COLOR_GOLD)
+			else
+				showToast("SMASH!", COLOR_WHITE, 1.0)
+			end
+		end
+	elseif kind == "OrbPickup" then
+		if message.userId == player.UserId then
+			-- You grabbed a Power Orb: show and announce the new ability at once.
+			local abilityConfig = abilityConfigFor(message.ability)
+			heldAbility = message.ability
+			abilityCooldownEndsAt = 0 -- a fresh orb is ready to use right away
+			lastAbilityRequestAt = 0
+			ClientFx.play("Orb", 1.0, 1.0)
+			ClientFx.shake(0.25, 0.18)
+			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", abilityConfig and abilityConfig.Color or COLOR_GOLD, 2.0)
+		end
+	elseif kind == "Ability" then
+		if message.userId == player.UserId then
+			-- Your ability started: play its own sound cue.
+			local abilityConfig = abilityConfigFor(message.ability)
+			if abilityConfig then
+				ClientFx.play(abilityConfig.Sound or "Shove", 1.0, 1.0)
+				if message.ability == "GroundSlam" then
+					ClientFx.shake(0.3, 0.22)
+				end
+			end
+		end
+	elseif kind == "AbilityImpact" then
+		if message.userId == player.UserId and message.ability == "GroundSlam" then
+			-- Your Ground Slam hit the floor: heavy thud and a big shake.
+			ClientFx.play("Drop", 0.95, 0.85)
+			ClientFx.shake(0.95, 0.38)
+		end
+	elseif kind == "AbilityHit" then
+		if message.victimUserId == player.UserId then
+			-- An ability launched you.
+			ClientFx.play("Hurt", 1.0, 0.92 + math.random() * 0.12)
+			ClientFx.shake(1.3, 0.45)
+			showToast("HIT BY " .. tostring(message.attackerName or "?") .. "!", COLOR_RED)
+		elseif message.byUserId == player.UserId then
+			-- Your ability landed on someone.
+			ClientFx.play("Hit", 0.9, 0.95 + math.random() * 0.15)
+			ClientFx.shake(0.5, 0.22)
+			showToast("SMASH!", COLOR_WHITE, 0.9)
+		end
+	elseif kind == "Eliminated" then
+		if message.userId == player.UserId then
+			-- You fell: the fall whoosh and a shake.
+			ClientFx.play("Fall", 1.0, 0.8)
+			ClientFx.shake(0.8, 0.6)
+			if message.byName then
+				showToast("KNOCKED OUT BY " .. message.byName .. "!", COLOR_RED, 2.2)
+			else
+				showToast("KNOCKED OUT!", COLOR_RED, 2.2)
+			end
+		elseif message.byUserId == player.UserId then
+			showToast("KNOCKED OUT " .. tostring(message.name) .. "!", COLOR_GOLD, 2.0)
+		end
+	elseif kind == "RingWarning" then
+		local duration = message.duration or Config.Crumble.WarningTime
+		showFloorWarning(duration)
+		local ticks = message.ticks or Config.Crumble.WarningTicks
+		for i = 0, ticks - 1 do
+			task.delay(i, function()
+				ClientFx.play("Tick", 0.6, 0.9 + i * 0.15)
+			end)
+		end
+	elseif kind == "RingDrop" then
+		ClientFx.play("Drop", 0.75, 0.75)
+		ClientFx.shake(0.3, 0.25)
+	elseif kind == "Victory" then
+		if message.hasWinner ~= false then
+			ClientFx.play("Victory", 0.8, 1.0)
+		end
+	end
+end)
+
+-- ============================================================================
+-- Per-frame HUD updates (button cool-downs, pulses, timed labels)
+-- ============================================================================
+
+RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	local canAct = roundInfo.state == "Active" and roundInfo.youAlive
+
+	-- SHOVE button
+	local shoveRemaining = shoveCooldownEndsAt - now
+	if shoveRemaining > 0 then
+		local progress = math.clamp(shoveRemaining / Config.Shove.Cooldown, 0, 1)
+		cooldownFill.Size = UDim2.new(1, 0, progress, 0)
+		shoveLabel.Text = string.format("%.1f", shoveRemaining)
+	else
+		cooldownFill.Size = UDim2.new(1, 0, 0, 0)
+		shoveLabel.Text = "SHOVE"
+	end
+
+	if not canAct then
+		shoveButton.BackgroundColor3 = COLOR_BUTTON_OFF
+		shoveButton.BackgroundTransparency = 0.35
+		shoveStroke.Transparency = 0.6
+	elseif shoveRemaining > 0 then
+		shoveButton.BackgroundColor3 = COLOR_BUTTON_COOLING
+		shoveButton.BackgroundTransparency = 0
+		shoveStroke.Transparency = 0.6
+	else
+		shoveButton.BackgroundColor3 = COLOR_BUTTON_READY
+		shoveButton.BackgroundTransparency = 0
+		shoveStroke.Transparency = 0.3 + 0.25 * math.sin(now * 6) -- ready pulse
+	end
+
+	-- Power Orb ability button (hidden when no ability is held)
+	local abilityConfig = abilityConfigFor(heldAbility)
+	if abilityConfig then
+		abilityButton.Visible = true
+		local abilityRemaining = abilityCooldownEndsAt - now
+		if abilityRemaining > 0 then
+			local progress = math.clamp(abilityRemaining / abilityConfig.Cooldown, 0, 1)
+			abilityCooldownFill.Size = UDim2.new(1, 0, progress, 0)
+			abilityLabel.Text = string.format("%.1f", abilityRemaining)
+		else
+			abilityCooldownFill.Size = UDim2.new(1, 0, 0, 0)
+			abilityLabel.Text = abilityConfig.ShortName
+		end
+
+		if not canAct then
+			abilityButton.BackgroundColor3 = COLOR_BUTTON_OFF
+			abilityButton.BackgroundTransparency = 0.35
+			abilityStroke.Transparency = 0.6
+		elseif abilityRemaining > 0 then
+			-- Dimmed in the ability's own colour while cooling down.
+			abilityButton.BackgroundColor3 = abilityConfig.Color:Lerp(COLOR_COOL_DARK, 0.6)
+			abilityButton.BackgroundTransparency = 0
+			abilityStroke.Transparency = 0.6
+		else
+			abilityButton.BackgroundColor3 = abilityConfig.Color
+			abilityButton.BackgroundTransparency = 0
+			abilityStroke.Transparency = 0.3 + 0.25 * math.sin(now * 6 + 1.5) -- ready pulse
+		end
+	else
+		abilityButton.Visible = false
+	end
+
+	-- Timed labels
+	if toast.Visible and now >= toastUntil then
+		toast.Visible = false
+	end
+	if warningLabel.Visible and now >= warningUntil then
+		warningLabel.Visible = false
+	end
+end)
