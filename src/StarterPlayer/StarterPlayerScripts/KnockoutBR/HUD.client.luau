@@ -900,8 +900,44 @@ local passXpLabel = makeHeaderPill(passPanel, "PassXp", 126, PASS_THEME)
 
 -- Solid coloured tile with a white glyph for each cosmetic, drawn in code (no
 -- uploaded assets). One colour per Type; a few named rewards get their own.
+-- One distinct icon for every named item: its own tile colour and its own white
+-- glyph (shape), both drawn in code. Never one generic glyph for several items.
+-- Format: [itemId] = { colour, glyph, text }
 UI.TileColors = {
-	Coins = Color3.fromRGB(255, 176, 32),
+	-- Coin grants: coin ring + the amount, a different colour for each grant.
+	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
+	coins_30 = { Color3.fromRGB(255, 140, 60), "coin", "30" },
+	coins_40 = { Color3.fromRGB(250, 205, 80), "coin", "40" },
+	coins_50 = { Color3.fromRGB(255, 110, 90), "coin", "50" },
+	coins_60 = { Color3.fromRGB(180, 215, 60), "coin", "60" },
+	coins_75 = { Color3.fromRGB(90, 200, 190), "coin", "75" },
+	coins_100 = { Color3.fromRGB(160, 110, 245), "coin", "100" },
+	coins_150 = { Color3.fromRGB(235, 120, 180), "coin", "150" },
+	coins_200 = { Color3.fromRGB(240, 70, 110), "coin", "200" },
+	-- Titles
+	title_rookie = { Color3.fromRGB(56, 140, 255), "crown" },
+	title_brawler = { Color3.fromRGB(30, 170, 150), "fist" },
+	title_ring_king = { Color3.fromRGB(150, 90, 240), "crown_ring" },
+	title_unstoppable = { Color3.fromRGB(255, 96, 56), "crown_flame" },
+	-- Shove trails
+	trail_shove_neon_cyan = { Color3.fromRGB(0, 190, 230), "comet" },
+	trail_shove_crimson = { Color3.fromRGB(215, 45, 70), "slash" },
+	trail_shove_gold = { Color3.fromRGB(240, 180, 30), "goldstar" },
+	-- Dash trails
+	trail_dash_electric_spark = { Color3.fromRGB(255, 230, 90), "chevron2" },
+	trail_dash_emerald = { Color3.fromRGB(40, 190, 120), "chevron3" },
+	-- Ring-out effects
+	ko_confetti_pop = { Color3.fromRGB(255, 95, 170), "confetti" },
+	ko_ice_shatter = { Color3.fromRGB(120, 210, 255), "shards" },
+	ko_lightning_strike = { Color3.fromRGB(250, 165, 0), "bolt" },
+	ko_starburst = { Color3.fromRGB(255, 120, 80), "starburst" },
+	ko_black_hole = { Color3.fromRGB(105, 65, 215), "hole" },
+	-- Poses
+	pose_idle_hero = { Color3.fromRGB(70, 175, 220), "pose_idle" },
+	pose_victory_flex = { Color3.fromRGB(230, 95, 45), "pose_flex" },
+	pose_victory_cheer = { Color3.fromRGB(255, 145, 200), "pose_cheer" },
+	pose_victory_bow = { Color3.fromRGB(130, 115, 235), "pose_bow" },
+	-- Older / unused types keep a simple type default
 	Title = Color3.fromRGB(56, 140, 255),
 	ShoveTrail = Color3.fromRGB(0, 180, 216),
 	DashTrail = Color3.fromRGB(122, 96, 255),
@@ -911,10 +947,21 @@ UI.TileColors = {
 	Aura = Color3.fromRGB(172, 84, 255),
 	VictoryEmote = Color3.fromRGB(38, 192, 112),
 	VictoryPose = Color3.fromRGB(240, 128, 44),
-	title_unstoppable = Color3.fromRGB(255, 96, 56),
-	skin_slam_lava_ring = Color3.fromRGB(255, 98, 40),
-	ko_lightning_strike = Color3.fromRGB(240, 170, 0),
-	ko_black_hole = Color3.fromRGB(104, 66, 214),
+	Pose = Color3.fromRGB(230, 120, 60),
+}
+
+local DEFAULT_GLYPH_BY_TYPE = {
+	Coins = "coin",
+	Title = "crown",
+	ShoveTrail = "comet",
+	DashTrail = "chevron2",
+	RingOutEffect = "starburst",
+	AbilitySkin = "diamond",
+	ShoveSkin = "fist",
+	Aura = "aura",
+	VictoryEmote = "pose_cheer",
+	VictoryPose = "pose_flex",
+	Pose = "pose_idle",
 }
 
 local function makeIconShape(parent, w, h, x, y, rot, color, cornerPx)
@@ -933,11 +980,180 @@ local function makeIconShape(parent, w, h, x, y, rot, color, cornerPx)
 	return f
 end
 
+-- Draws the white glyph for one item on its tile. Every glyph below is a
+-- different shape, so two items never share the same icon.
+local function drawGlyph(badge, glyph, tint, dark, white, text)
+	local function s(w, h, x, y, rot, color, corner)
+		return makeIconShape(badge, w, h, x, y, rot or 0, color, corner)
+	end
+
+	if glyph == "coin" then
+		s(27, 27, 0.5, 0.5, 0, white, 14)
+		s(21, 21, 0.5, 0.5, 0, tint, 11)
+		s(13, 2, 0.5, 0.76, 0, white, 1)
+		local amount = Instance.new("TextLabel")
+		amount.Name = "Amount"
+		amount.BackgroundTransparency = 1
+		amount.AnchorPoint = Vector2.new(0.5, 0.5)
+		amount.Position = UDim2.fromScale(0.5, 0.42)
+		amount.Size = UDim2.fromScale(0.68, 0.42)
+		amount.Font = UI.FontBold
+		amount.Text = tostring(text or "")
+		amount.TextScaled = true
+		amount.TextColor3 = white
+		amount.ZIndex = 25
+		amount.Parent = badge
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MaxTextSize = if #tostring(text or "") >= 3 then 11 else 14
+		limit.MinTextSize = 6
+		limit.Parent = amount
+	elseif glyph == "crown" then
+		for _, x in { 0.26, 0.5, 0.74 } do
+			s(9, 9, x, 0.48, 45, white, 1)
+			s(5, 5, x, 0.25, 0, white, 3)
+		end
+		s(26, 9, 0.5, 0.63, 0, white, 2)
+		s(26, 3, 0.5, 0.81, 0, white, 1)
+	elseif glyph == "crown_flame" then
+		-- Flame diamond above a wider crown
+		s(12, 12, 0.5, 0.2, 45, white, 2)
+		s(6, 6, 0.5, 0.24, 45, tint, 1)
+		s(9, 9, 0.22, 0.5, 45, white, 1)
+		s(9, 9, 0.78, 0.5, 45, white, 1)
+		s(28, 9, 0.5, 0.65, 0, white, 2)
+		s(28, 3, 0.5, 0.82, 0, white, 1)
+	elseif glyph == "crown_ring" then
+		-- Crown sitting inside a ring
+		s(30, 30, 0.5, 0.5, 0, white, 15)
+		s(23, 23, 0.5, 0.5, 0, tint, 12)
+		for _, x in { 0.36, 0.5, 0.64 } do
+			s(6, 6, x, 0.43, 45, white, 1)
+		end
+		s(18, 6, 0.5, 0.58, 0, white, 2)
+		s(18, 2, 0.5, 0.7, 0, white, 1)
+	elseif glyph == "fist" then
+		-- Boxing glove: big padded fist with a thumb
+		s(22, 18, 0.46, 0.44, 0, white, 7)
+		s(11, 10, 0.76, 0.5, 0, white, 5)
+		s(18, 3, 0.46, 0.26, 0, dark, 1)
+		s(15, 6, 0.46, 0.74, 0, white, 3)
+		s(3, 12, 0.34, 0.5, 0, dark, 1)
+	elseif glyph == "comet" then
+		s(14, 4, 0.36, 0.3, 0, white, 2)
+		s(20, 4, 0.32, 0.5, 0, white, 2)
+		s(14, 4, 0.36, 0.7, 0, white, 2)
+		s(18, 18, 0.66, 0.5, 0, white, 9)
+		s(8, 8, 0.69, 0.5, 0, tint, 4)
+	elseif glyph == "slash" then
+		-- Three diagonal claw slashes
+		for i, y in { 0.3, 0.5, 0.7 } do
+			s(26 - i * 2, 4, 0.5, y, -32, white, 2)
+		end
+	elseif glyph == "goldstar" then
+		-- Five-point star with speed streaks behind it
+		s(16, 16, 0.62, 0.46, 45, white, 2)
+		s(8, 8, 0.62, 0.46, 45, tint, 1)
+		s(14, 3, 0.28, 0.32, 0, white, 2)
+		s(18, 3, 0.3, 0.52, 0, white, 2)
+		s(12, 3, 0.28, 0.72, 0, white, 2)
+	elseif glyph == "chevron2" then
+		-- Double forward arrow + spark dots
+		for _, x in { 0.36, 0.6 } do
+			s(15, 5, x, 0.39, 45, white, 2)
+			s(15, 5, x, 0.61, -45, white, 2)
+		end
+		s(5, 5, 0.84, 0.32, 0, white, 3)
+		s(4, 4, 0.86, 0.68, 0, white, 2)
+	elseif glyph == "chevron3" then
+		-- Triple forward arrow (leaf-like waves)
+		for _, x in { 0.28, 0.48, 0.68 } do
+			s(14, 4, x, 0.4, 45, white, 2)
+			s(14, 4, x, 0.6, -45, white, 2)
+		end
+	elseif glyph == "confetti" then
+		s(7, 7, 0.28, 0.3, 20, Color3.fromRGB(255, 232, 110), 1)
+		s(7, 7, 0.7, 0.27, -18, white, 1)
+		s(9, 9, 0.5, 0.52, 45, white, 1)
+		s(6, 6, 0.27, 0.72, 10, white, 1)
+		s(7, 7, 0.73, 0.7, -30, Color3.fromRGB(150, 240, 255), 1)
+	elseif glyph == "shards" then
+		-- Three ice shards (tall diamonds)
+		s(12, 24, 0.32, 0.5, 18, white, 2)
+		s(14, 28, 0.56, 0.48, -8, white, 2)
+		s(10, 20, 0.78, 0.56, -22, white, 2)
+	elseif glyph == "bolt" then
+		s(6, 17, 0.55, 0.34, 28, white, 1)
+		s(17, 5, 0.5, 0.5, 0, white, 1)
+		s(6, 17, 0.45, 0.66, 28, white, 1)
+	elseif glyph == "starburst" then
+		-- Eight-point star burst
+		for _, angle in { 0, 45, 90, 135 } do
+			s(30, 4, 0.5, 0.5, angle, white, 2)
+		end
+		s(12, 12, 0.5, 0.5, 0, white, 6)
+		s(5, 5, 0.5, 0.5, 0, tint, 3)
+	elseif glyph == "hole" then
+		s(28, 28, 0.5, 0.5, 0, white, 14)
+		s(19, 19, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 10)
+		s(7, 7, 0.82, 0.26, 45, white, 1)
+	elseif glyph == "diamond" then
+		s(20, 20, 0.5, 0.5, 45, white, 3)
+		s(10, 10, 0.5, 0.5, 45, tint, 2)
+	elseif glyph == "aura" then
+		s(28, 28, 0.5, 0.5, 0, white, 14)
+		s(21, 21, 0.5, 0.5, 0, tint, 11)
+		s(10, 10, 0.5, 0.5, 0, white, 5)
+	elseif glyph == "pose_flex" then
+		-- Figure with both arms bent up in a flex
+		s(10, 10, 0.46, 0.24, 0, white, 5)
+		s(12, 16, 0.46, 0.6, 0, white, 4)
+		s(4, 12, 0.24, 0.44, 20, white, 2)
+		s(11, 4, 0.24, 0.3, 0, white, 2)
+		s(4, 12, 0.68, 0.44, -20, white, 2)
+		s(11, 4, 0.68, 0.3, 0, white, 2)
+	elseif glyph == "pose_cheer" then
+		-- Figure with both arms straight up in a V
+		s(10, 10, 0.46, 0.34, 0, white, 5)
+		s(12, 14, 0.46, 0.68, 0, white, 4)
+		s(4, 18, 0.24, 0.4, 24, white, 2)
+		s(4, 18, 0.68, 0.4, -24, white, 2)
+	elseif glyph == "pose_bow" then
+		-- Figure bowing: head low, body bent flat
+		s(9, 9, 0.26, 0.62, 0, white, 5)
+		s(22, 9, 0.54, 0.46, 24, white, 4)
+		s(4, 12, 0.84, 0.72, 0, white, 2)
+		s(10, 4, 0.3, 0.8, 0, white, 2)
+	elseif glyph == "pose_idle" then
+		-- Figure standing with hands on hips
+		s(10, 10, 0.5, 0.24, 0, white, 5)
+		s(12, 15, 0.5, 0.56, 0, white, 4)
+		s(4, 11, 0.3, 0.52, 32, white, 2)
+		s(4, 11, 0.7, 0.52, -32, white, 2)
+		s(4, 12, 0.4, 0.82, 12, white, 2)
+		s(4, 12, 0.6, 0.82, -12, white, 2)
+	end
+end
+
 -- Returns the 40x40 tile and a shade frame that mutes it while locked.
 local function buildRewardIcon(parent, reward, pos, scale)
 	local id = tostring(reward.Id or "")
 	local t = reward.Type
-	local tint = UI.TileColors[id] or UI.TileColors[t] or UI.Line
+	local entry = UI.TileColors[id]
+	local tint = UI.Line
+	local glyph = DEFAULT_GLYPH_BY_TYPE[t] or "diamond"
+	local text = nil
+	if type(entry) == "table" then
+		tint = entry[1]
+		glyph = entry[2] or glyph
+		text = entry[3]
+	elseif typeof(entry) == "Color3" then
+		tint = entry
+	elseif t == "Coins" then
+		tint = Color3.fromRGB(255, 176, 32)
+		text = tostring(reward.Amount or "")
+	elseif typeof(reward.Color) == "Color3" then
+		tint = reward.Color
+	end
 	local dark = tint:Lerp(Color3.new(0, 0, 0), 0.5)
 	local white = COLOR_WHITE
 
@@ -958,74 +1174,7 @@ local function buildRewardIcon(parent, reward, pos, scale)
 		uiScale.Parent = badge
 	end
 
-	if t == "Coins" then
-		makeIconShape(badge, 26, 26, 0.5, 0.5, 0, white, 13)
-		makeIconShape(badge, 20, 20, 0.5, 0.5, 0, tint, 10)
-		makeIconShape(badge, 5, 12, 0.5, 0.5, 0, white, 2)
-	elseif t == "Title" then
-		-- Crown: three points on a band
-		for _, x in { 0.26, 0.5, 0.74 } do
-			makeIconShape(badge, 9, 9, x, 0.48, 45, white, 1)
-			makeIconShape(badge, 5, 5, x, 0.25, 0, white, 3)
-		end
-		makeIconShape(badge, 26, 9, 0.5, 0.63, 0, white, 2)
-		makeIconShape(badge, 26, 3, 0.5, 0.81, 0, white, 1)
-	elseif t == "ShoveTrail" then
-		-- Comet: a blast with streaks behind it
-		makeIconShape(badge, 14, 4, 0.36, 0.3, 0, white, 2)
-		makeIconShape(badge, 20, 4, 0.32, 0.5, 0, white, 2)
-		makeIconShape(badge, 14, 4, 0.36, 0.7, 0, white, 2)
-		makeIconShape(badge, 18, 18, 0.66, 0.5, 0, white, 9)
-		makeIconShape(badge, 8, 8, 0.69, 0.5, 0, tint, 4)
-	elseif t == "DashTrail" then
-		-- Double chevron
-		for _, x in { 0.36, 0.62 } do
-			makeIconShape(badge, 15, 5, x, 0.39, 45, white, 2)
-			makeIconShape(badge, 15, 5, x, 0.61, -45, white, 2)
-		end
-	elseif t == "AbilitySkin" then
-		makeIconShape(badge, 20, 20, 0.5, 0.5, 45, white, 3)
-		makeIconShape(badge, 10, 10, 0.5, 0.5, 45, tint, 2)
-	elseif t == "ShoveSkin" then
-		makeIconShape(badge, 20, 18, 0.47, 0.42, 0, white, 7)
-		makeIconShape(badge, 9, 9, 0.75, 0.48, 0, white, 4)
-		makeIconShape(badge, 20, 3, 0.47, 0.42, 0, dark, 1)
-		makeIconShape(badge, 15, 6, 0.47, 0.75, 0, white, 2)
-	elseif t == "RingOutEffect" then
-		if id == "ko_confetti_pop" then
-			makeIconShape(badge, 7, 7, 0.28, 0.3, 20, Color3.fromRGB(255, 232, 110), 1)
-			makeIconShape(badge, 7, 7, 0.7, 0.27, -18, white, 1)
-			makeIconShape(badge, 9, 9, 0.5, 0.52, 45, white, 1)
-			makeIconShape(badge, 6, 6, 0.27, 0.72, 10, white, 1)
-			makeIconShape(badge, 7, 7, 0.73, 0.7, -30, Color3.fromRGB(150, 240, 255), 1)
-		elseif id == "ko_lightning_strike" then
-			makeIconShape(badge, 6, 17, 0.55, 0.34, 28, white, 1)
-			makeIconShape(badge, 17, 5, 0.5, 0.5, 0, white, 1)
-			makeIconShape(badge, 6, 17, 0.45, 0.66, 28, white, 1)
-		elseif id == "ko_black_hole" then
-			makeIconShape(badge, 27, 27, 0.5, 0.5, 0, white, 14)
-			makeIconShape(badge, 18, 18, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 9)
-		else
-			-- Burst
-			for _, angle in { 0, 45, 90, 135 } do
-				makeIconShape(badge, 28, 4, 0.5, 0.5, angle, white, 2)
-			end
-			makeIconShape(badge, 12, 12, 0.5, 0.5, 0, white, 6)
-		end
-	elseif t == "Aura" then
-		makeIconShape(badge, 28, 28, 0.5, 0.5, 0, white, 14)
-		makeIconShape(badge, 21, 21, 0.5, 0.5, 0, tint, 11)
-		makeIconShape(badge, 10, 10, 0.5, 0.5, 0, white, 5)
-	elseif t == "VictoryEmote" then
-		-- Waving figure
-		makeIconShape(badge, 10, 10, 0.44, 0.28, 0, white, 5)
-		makeIconShape(badge, 13, 15, 0.44, 0.63, 0, white, 4)
-		makeIconShape(badge, 4, 15, 0.71, 0.42, 28, white, 2)
-	elseif t == "VictoryPose" then
-		-- Microphone
-		makeIconShape(badge, 13, 13, 0.4, 0.36, 0, white, 7)
-		makeIconShape(badge, 6, 18, 0.6, 0.62, -38, white, 2)
-	end
+	drawGlyph(badge, glyph, tint, dark, white, text)
 
 	-- Shop trails and effects show their own colour as a dot on the tile.
 	if typeof(reward.Color) == "Color3" then
@@ -1413,7 +1562,7 @@ local shopAction = remotes:WaitForChild("ShopAction")
 local shopStateEvent = remotes:WaitForChild("ShopState")
 local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
 
-local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {} }
+local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {} }
 
 shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
@@ -1431,14 +1580,17 @@ addCorner(shopButton, 0.5)
 layoutHud()
 
 shopPanel = makeRbxPanel("ShopPanel", "Cosmetics", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabShop", "Shop", 128, 76)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 210, 76)
+local shopTabShop = makeRbxTab(shopPanel, "TabCoins", "Coins", 128, 70)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 204, 68)
+local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 278, 80)
+local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 364, 92)
 local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
 local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
 shopCoinsLabel.TextColor3 = UI.Gold
+local ROBUX = Config.Robux or { Bundles = {}, CoinPacks = {} }
 
--- Shop tab content
+-- Coins tab content (the existing cosmetic shop)
 local shopScroll = Instance.new("ScrollingFrame")
 shopScroll.Name = "ShopItems"
 shopScroll.Position = UDim2.fromOffset(12, 58)
@@ -1465,20 +1617,184 @@ equipScroll.Visible = false
 equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
 
-local function setShopTab(tabName)
-	local isShop = tabName == "Shop"
-	shopScroll.Visible = isShop
-	equipScroll.Visible = not isShop
-	setTabActive(shopTabShop, isShop, SHOP_THEME)
-	setTabActive(shopTabEquip, not isShop, SHOP_THEME)
+-- Bundles tab content (one-time GamePass bundles, built from Config.Robux)
+local bundlesScroll = Instance.new("ScrollingFrame")
+bundlesScroll.Name = "BundleItems"
+bundlesScroll.Position = UDim2.fromOffset(12, 58)
+bundlesScroll.Size = UDim2.new(1, -24, 1, -68)
+bundlesScroll.BackgroundTransparency = 1
+bundlesScroll.BorderSizePixel = 0
+bundlesScroll.ScrollBarThickness = 5
+bundlesScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+bundlesScroll.CanvasSize = UDim2.new()
+bundlesScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+bundlesScroll.Visible = false
+bundlesScroll.ZIndex = 21
+bundlesScroll.Parent = shopPanel
+
+-- Buy Coins tab content (repeatable Developer Product coin packs)
+local packsScroll = Instance.new("ScrollingFrame")
+packsScroll.Name = "CoinPackItems"
+packsScroll.Position = UDim2.fromOffset(12, 58)
+packsScroll.Size = UDim2.new(1, -24, 1, -68)
+packsScroll.BackgroundTransparency = 1
+packsScroll.BorderSizePixel = 0
+packsScroll.ScrollBarThickness = 5
+packsScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+packsScroll.CanvasSize = UDim2.new()
+packsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+packsScroll.Visible = false
+packsScroll.ZIndex = 21
+packsScroll.Parent = shopPanel
+
+local bundleRows = {}
+for index, bundle in ROBUX.Bundles or {} do
+	local card = Instance.new("Frame")
+	card.Name = "Bundle_" .. tostring(bundle.Id)
+	card.Position = UDim2.fromOffset(0, (index - 1) * 106)
+	card.Size = UDim2.new(1, -8, 0, 98)
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = bundlesScroll
+	addPixelCorner(card, 10)
+	local stroke = addLightStroke(card, 0.35, 1, UI.Gold)
+
+	local items = bundle.Items or {}
+	for i, item in items do
+		buildRewardIcon(card, item, UDim2.fromOffset(32 + (i - 1) * 44, 36), 0.9)
+	end
+	local nameX = 32 + math.max(1, #items) * 44 + 6
+	local nameLbl = newLabel(card, "BundleName", tostring(bundle.Name), 16, UI.Gold, UDim2.fromOffset(nameX, 12), UDim2.new(1, -(nameX + 190), 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.FontBold
+	nameLbl.ZIndex = 23
+	local names = {}
+	for _, item in items do
+		table.insert(names, tostring(item.Name or item.Id))
+	end
+	local itemsLbl = newLabel(card, "BundleItems", table.concat(names, "  •  "), 12, UI.TextSoft, UDim2.fromOffset(nameX, 38), UDim2.new(1, -(nameX + 190), 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	itemsLbl.Font = UI.Font
+	itemsLbl.TextWrapped = true
+	itemsLbl.TextYAlignment = Enum.TextYAlignment.Top
+	itemsLbl.ZIndex = 23
+
+	local btn = makeActionButton(card, "BundleButton", 14)
+	btn.AnchorPoint = Vector2.new(1, 0.5)
+	btn.Position = UDim2.new(1, -12, 0.5, 0)
+	btn.Size = UDim2.fromOffset(172, 38)
+	btn.Activated:Connect(function()
+		if btn:GetAttribute("State") == "premium" then
+			shopAction:FireServer("buyBundle", bundle.Id)
+		end
+	end)
+
+	bundleRows[index] = { bundle = bundle, button = btn, stroke = stroke }
 end
-setShopTab("Shop")
+if #bundleRows == 0 then
+	local empty = newLabel(bundlesScroll, "EmptyBundles", "No bundles yet.", 14, UI.TextSoft, UDim2.fromOffset(12, 24), UDim2.new(1, -24, 0, 40), Vector2.new(0, 0))
+	empty.Font = UI.Font
+	empty.ZIndex = 23
+end
+
+local packRows = {}
+for index, pack in ROBUX.CoinPacks or {} do
+	local card = Instance.new("Frame")
+	card.Name = "Pack_" .. tostring(pack.Id)
+	card.Position = UDim2.fromOffset(0, (index - 1) * 98)
+	card.Size = UDim2.new(1, -8, 0, 90)
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = packsScroll
+	addPixelCorner(card, 10)
+	local stroke = addLightStroke(card, 0.5, 1, UI.Teal)
+
+	buildRewardIcon(card, { Id = tostring(pack.Id), Type = "Coins", Amount = pack.Coins }, UDim2.fromOffset(36, 45), 1.15)
+
+	local nameLbl = newLabel(card, "PackName", tostring(pack.Name), 17, UI.Text, UDim2.fromOffset(72, 16), UDim2.new(1, -270, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.FontBold
+	nameLbl.ZIndex = 23
+	local subLbl = newLabel(card, "PackSub", "Adds " .. tostring(pack.Coins) .. " coins for good. Repeatable.", 12, UI.TextSoft, UDim2.fromOffset(72, 42), UDim2.new(1, -270, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	subLbl.Font = UI.Font
+	subLbl.ZIndex = 23
+
+	local btn = makeActionButton(card, "PackButton", 14)
+	btn.AnchorPoint = Vector2.new(1, 0.5)
+	btn.Position = UDim2.new(1, -12, 0.5, 0)
+	btn.Size = UDim2.fromOffset(172, 38)
+	btn.Activated:Connect(function()
+		if btn:GetAttribute("State") == "premium" then
+			shopAction:FireServer("buyCoins", pack.Id)
+		end
+	end)
+
+	packRows[index] = { pack = pack, button = btn, stroke = stroke }
+end
+
+local function refreshRobuxPages()
+	local ownedBundles = shopInfo.bundlesOwned or {}
+	for _, row in bundleRows do
+		local bundle = row.bundle
+		if ownedBundles[bundle.Id] then
+			setTrackButton(row.button, "Owned", "claimed")
+			row.stroke.Color = UI.Green
+			row.stroke.Transparency = 0.2
+		elseif not bundle.GamePassId or bundle.GamePassId == 0 then
+			setTrackButton(row.button, "Coming soon", "locked")
+			row.stroke.Color = UI.Gold
+			row.stroke.Transparency = 0.55
+		else
+			setTrackButton(row.button, "Buy for " .. tostring(bundle.RobuxPrice or 0) .. " Robux", "premium")
+			row.stroke.Color = UI.Gold
+			row.stroke.Transparency = 0.25
+		end
+	end
+	for _, row in packRows do
+		local pack = row.pack
+		if not pack.ProductId or pack.ProductId == 0 then
+			setTrackButton(row.button, "Coming soon", "locked")
+			row.stroke.Color = UI.Teal
+			row.stroke.Transparency = 0.6
+		else
+			setTrackButton(row.button, "Buy for " .. tostring(pack.RobuxPrice or 0) .. " Robux", "premium")
+			row.stroke.Color = UI.Teal
+			row.stroke.Transparency = 0.25
+		end
+	end
+end
+
+local shopPages = {
+	Coins = shopScroll,
+	Equip = equipScroll,
+	Bundles = bundlesScroll,
+	["Buy Coins"] = packsScroll,
+}
+
+local function setShopTab(tabName)
+	for pageName, page in shopPages do
+		page.Visible = pageName == tabName
+	end
+	setTabActive(shopTabShop, tabName == "Coins", SHOP_THEME)
+	setTabActive(shopTabEquip, tabName == "Equip", SHOP_THEME)
+	setTabActive(shopTabBundles, tabName == "Bundles", SHOP_THEME)
+	setTabActive(shopTabBuyCoins, tabName == "Buy Coins", SHOP_THEME)
+	if tabName == "Bundles" or tabName == "Buy Coins" then
+		refreshRobuxPages()
+	end
+end
+setShopTab("Coins")
 
 shopTabShop.Activated:Connect(function()
-	setShopTab("Shop")
+	setShopTab("Coins")
 end)
 shopTabEquip.Activated:Connect(function()
 	setShopTab("Equip")
+end)
+shopTabBundles.Activated:Connect(function()
+	setShopTab("Bundles")
+end)
+shopTabBuyCoins.Activated:Connect(function()
+	setShopTab("Buy Coins")
 end)
 
 local cosmeticTypeOrder = {
@@ -1489,6 +1805,7 @@ local cosmeticTypeOrder = {
 	"ShoveSkin",
 	"RingOutEffect",
 	"Aura",
+	"Pose",
 	"VictoryEmote",
 	"VictoryPose",
 }
@@ -1501,6 +1818,7 @@ local cosmeticGroupTitles = {
 	ShoveSkin = "Shove skins",
 	RingOutEffect = "Ring-out effects",
 	Aura = "Auras",
+	Pose = "Victory poses & stances",
 	VictoryEmote = "Victory emotes",
 	VictoryPose = "Victory poses",
 }
@@ -1513,6 +1831,7 @@ local shopTypeLabels = {
 	ShoveSkin = "Shove skin",
 	RingOutEffect = "Ring-out effect",
 	Aura = "Aura",
+	Pose = "Pose",
 	VictoryEmote = "Victory emote",
 	VictoryPose = "Victory pose",
 }
@@ -1580,6 +1899,42 @@ for index, item in SHOP_ITEMS do
 	}
 end
 
+-- Every cosmetic the game knows, so anything in shopOwned (bought, bundle or
+-- pass) can be listed and equipped even when it is not a coin shop item.
+local cosmeticById = {}
+do
+	local function register(item, source)
+		if type(item) == "table" and type(item.Id) == "string" and type(item.Type) == "string" then
+			if not cosmeticById[item.Id] then
+				cosmeticById[item.Id] = {
+					Id = item.Id,
+					Type = item.Type,
+					Name = item.Name,
+					Color = item.Color,
+					Source = source,
+				}
+			end
+		end
+	end
+	for _, item in SHOP_ITEMS do
+		register(item, "Shop")
+	end
+	for _, tier in BP.Tiers do
+		for _, track in { "Free", "Premium" } do
+			for _, reward in tier[track] or {} do
+				if reward.Type ~= "Coins" then
+					register(reward, "Pass")
+				end
+			end
+		end
+	end
+	for _, bundle in ROBUX.Bundles or {} do
+		for _, item in bundle.Items or {} do
+			register(item, "Bundle")
+		end
+	end
+end
+
 local function collectOwnedByType()
 	local byType = {}
 	local seen = {}
@@ -1606,16 +1961,17 @@ local function collectOwnedByType()
 		for _, track in { "Free", "Premium" } do
 			for idx, reward in tier[track] or {} do
 				if reward.Type ~= "Coins" and claimed[rewardKey(tier.Tier, track, idx, reward)] == true then
-					addItem(reward.Type, reward.Id, reward.Name, nil, "Pass")
+					addItem(reward.Type, reward.Id, reward.Name, reward.Color, "Pass")
 				end
 			end
 		end
 	end
 
-	-- Shop bought cosmetics
-	for _, item in SHOP_ITEMS do
-		if owned[item.Id] == true then
-			addItem(item.Type, item.Id, item.Name, item.Color, "Shop")
+	-- Anything in shopOwned: coin shop purchases and Robux bundle unlocks
+	for itemId in owned do
+		local meta = cosmeticById[itemId]
+		if meta and owned[itemId] == true then
+			addItem(meta.Type, meta.Id, meta.Name, meta.Color, meta.Source)
 		end
 	end
 
@@ -1678,7 +2034,9 @@ local function rebuildEquipTab()
 				nameLbl.Font = UI.FontBold
 				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLbl.ZIndex = 23
-				local sourceLbl = newLabel(row, "SourceLabel", if item.Source == "Pass" then "Battle Pass" else "Shop", 11, if item.Source == "Pass" then UI.Gold else UI.Teal, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+							local sourceText = if item.Source == "Pass" then "Battle Pass" elseif item.Source == "Bundle" then "Bundle" else "Shop"
+				local sourceColor = if item.Source == "Pass" then UI.Gold elseif item.Source == "Bundle" then Color3.fromRGB(255, 130, 80) else UI.Teal
+				local sourceLbl = newLabel(row, "SourceLabel", sourceText, 11, sourceColor, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 				sourceLbl.Font = UI.Font
 				sourceLbl.ZIndex = 23
 
@@ -1745,6 +2103,7 @@ refreshShopUi = function()
 		row.stroke.Thickness = if isEquipped then 2 else 1
 	end
 
+refreshRobuxPages()
 	rebuildEquipTab()
 end
 
@@ -1831,6 +2190,7 @@ shopStateEvent.OnClientEvent:Connect(function(state)
 	end
 	shopInfo.coins = tonumber(state.coins) or 0
 	shopInfo.owned = state.owned or {}
+	shopInfo.bundlesOwned = state.bundlesOwned or {}
 	if type(state.passClaimed) == "table" then
 		shopInfo.passClaimed = state.passClaimed
 	end

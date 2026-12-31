@@ -1,0 +1,195 @@
+--[[
+	SHOVE OFF! - RobuxService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.RobuxService
+
+	The Robux shop: one-time GamePass bundles and repeatable Developer Product
+	coin packs. Every ID lives in Config.Robux (0 = not for sale yet).
+
+	Bundles (GamePasses):
+	  * Ownership is checked on join with UserOwnsGamePassAsync, the same way
+	    BattlePass checks the Premium pass.
+	  * An owned bundle puts its cosmetic Ids into shopOwned, so they can be
+	    equipped from the Equip tab like any other cosmetic.
+	  * PromptGamePassPurchaseFinished unlocks the bundle straight after a
+	    purchase.
+
+	Coin packs (Developer Products):
+	  * PromptProductPurchase opens the Roblox prompt.
+	  * ProcessReceipt pays the coins through Economy.grantPurchase, which saves
+	    the coins and the receipt id in one DataStore record before this module
+	    returns PurchaseGranted. A receipt can never pay twice or get lost.
+
+	ShopService calls:
+		RobuxService.promptBundle(player, bundleId)
+		RobuxService.promptCoinPack(player, packId)
+		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
+]]
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
+
+local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
+
+local RobuxService = {}
+
+RobuxService.onChange = nil -- optional callback(player), set by ShopService
+
+local ownedBundles = {} -- [Player] = { [bundleId] = true }
+local bundleById = {}
+local packById = {}
+local packByProductId = {}
+
+for _, bundle in Robux.Bundles or {} do
+	bundleById[bundle.Id] = bundle
+end
+for _, pack in Robux.CoinPacks or {} do
+	packById[pack.Id] = pack
+	if pack.ProductId and pack.ProductId ~= 0 then
+		packByProductId[pack.ProductId] = pack
+	end
+end
+
+local function notify(player)
+	if RobuxService.onChange then
+		pcall(RobuxService.onChange, player)
+	end
+end
+
+local function grantBundleCosmetics(player, bundle)
+	local owned = Economy.getShopOwned(player)
+	if not owned then
+		return false
+	end
+	local changed = false
+	for _, item in bundle.Items or {} do
+		if type(item.Id) == "string" and not owned[item.Id] then
+			owned[item.Id] = true
+			changed = true
+		end
+	end
+	return changed
+end
+
+-- Remember that the player owns this bundle, grant its cosmetics and save.
+local function unlockBundle(player, bundle)
+	ownedBundles[player] = ownedBundles[player] or {}
+	if ownedBundles[player][bundle.Id] then
+		return
+	end
+	ownedBundles[player][bundle.Id] = true
+	if grantBundleCosmetics(player, bundle) then
+		local ok, err = pcall(Economy.savePlayer, player, true)
+		if not ok then
+			warn("[SHOVE OFF!] Bundle save skipped for " .. player.Name .. ": " .. tostring(err))
+		end
+	end
+end
+
+-- Wait for the player record, then ask Roblox which bundles this player owns.
+local function checkBundles(player)
+	local deadline = os.clock() + 5
+	while not Economy.getPass(player) and player.Parent and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	if not Economy.getPass(player) or not player.Parent then
+		return
+	end
+	ownedBundles[player] = ownedBundles[player] or {}
+	for _, bundle in Robux.Bundles or {} do
+		local gamePassId = bundle.GamePassId
+		if gamePassId and gamePassId ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gamePassId)
+			end)
+			if ok and owns and player.Parent then
+				unlockBundle(player, bundle)
+			end
+		end
+	end
+	notify(player)
+end
+
+function RobuxService.getOwnedBundles(player)
+	return ownedBundles[player] or {}
+end
+
+function RobuxService.promptBundle(player, bundleId)
+	local bundle = bundleById[bundleId]
+	if not bundle or not bundle.GamePassId or bundle.GamePassId == 0 then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptGamePassPurchase(player, bundle.GamePassId)
+	end)
+end
+
+function RobuxService.promptCoinPack(player, packId)
+	local pack = packById[packId]
+	if not pack or not pack.ProductId or pack.ProductId == 0 then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptProductPurchase(player, pack.ProductId)
+	end)
+end
+
+local function handleReceipt(receiptInfo)
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local pack = packByProductId[receiptInfo.ProductId]
+	if not pack then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local ok, granted = pcall(Economy.grantPurchase, player, tostring(receiptInfo.PurchaseId), pack.Coins)
+	if ok and granted then
+		notify(player)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+function RobuxService.start()
+	pcall(function()
+		MarketplaceService.ProcessReceipt = handleReceipt
+	end)
+
+	pcall(function()
+		MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, gamePassId, wasPurchased)
+			if not wasPurchased then
+				return
+			end
+			for _, bundle in Robux.Bundles or {} do
+				if bundle.GamePassId and bundle.GamePassId ~= 0 and bundle.GamePassId == gamePassId then
+					unlockBundle(player, bundle)
+					notify(player)
+					return
+				end
+			end
+		end)
+	end)
+
+	local function setupPlayer(player)
+		task.spawn(function()
+			local ok, err = pcall(checkBundles, player)
+			if not ok then
+				warn("[SHOVE OFF!] Bundle check skipped for " .. player.Name .. ": " .. tostring(err))
+			end
+		end)
+	end
+
+	for _, player in Players:GetPlayers() do
+		setupPlayer(player)
+	end
+	Players.PlayerAdded:Connect(setupPlayer)
+	Players.PlayerRemoving:Connect(function(player)
+		ownedBundles[player] = nil
+	end)
+end
+
+return RobuxService

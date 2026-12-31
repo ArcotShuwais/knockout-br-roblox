@@ -65,6 +65,10 @@ local DEFAULT_SAVE = {
 	passPremium = false,
 	passEquipped = {},
 	shopOwned = {},
+	-- Robux purchase ids (Developer Product receipts) that were already paid
+	-- out. Stored in the SAME record as coins so crediting coins and marking
+	-- the receipt happen in one atomic save.
+	receipts = {},
 }
 
 local function isBadNumber(n, tooBig)
@@ -133,6 +137,7 @@ local function toSaveRecord(value)
 		passPremium = false,
 		passEquipped = {},
 		shopOwned = {},
+		receipts = {},
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -143,6 +148,7 @@ local function toSaveRecord(value)
 		record.passPremium = value.passPremium == true
 		record.passEquipped = cleanMap(value.passEquipped)
 		record.shopOwned = cleanKeys(value.shopOwned)
+		record.receipts = cleanKeys(value.receipts)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -270,6 +276,7 @@ local function newData()
 		},
 		-- Shop owned cosmetic IDs (see ShopService.luau).
 		shopOwned = {}, -- [itemId] = true
+		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
 	}
 	fillQuests(data)
 	return data
@@ -311,24 +318,29 @@ local function loadCoins(player, data)
 		for _, id in record.shopOwned do
 			data.shopOwned[id] = true
 		end
+		for _, id in record.receipts do
+			data.receipts[id] = true
+		end
 	end
 	data.loaded = true
 end
 
 -- Save one player's total. Throttled unless force is true. Yields, so call
 -- inside task.spawn when not already in a yielded thread.
+-- Returns true when the record is safely written (or was already up to date).
+-- Yields, so call inside task.spawn when not already in a yielded thread.
 local function saveNow(player, data, force)
 	if not data or not data.loaded then
-		return
+		return false
 	end
 	local dataStore = getStore()
 	if not dataStore then
-		return
+		return false
 	end
 
 	local now = os.clock()
 	if not force and (now - data.lastSavedAt) < (C.SaveMinInterval or 6) then
-		return
+		return true -- throttled on purpose, nothing failed
 	end
 
 	local value = math.floor(data.coinsTotal)
@@ -338,13 +350,18 @@ local function saveNow(player, data, force)
 		table.insert(owned, id)
 	end
 	table.sort(owned)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ",") }, "|")
+	local receipts = {}
+	for id in data.receipts do
+		table.insert(receipts, id)
+	end
+	table.sort(receipts)
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ",") }, "|")
 	if signature == data.lastSavedSig then
-		return -- nothing new to write
+		return true -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins, pass fields and shop ownership go out together in one record.
+	-- Coins, pass fields, shop ownership and paid receipts go out together in one record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
@@ -352,6 +369,7 @@ local function saveNow(player, data, force)
 		passPremium = data.pass.premium,
 		passEquipped = cleanMap(data.pass.equipped),
 		shopOwned = owned,
+		receipts = receipts,
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -359,8 +377,10 @@ local function saveNow(player, data, force)
 	end)
 	if ok then
 		data.lastSavedSig = signature
+		return true
 	end
 	-- On failure: keep the in-memory values and try again on the next save.
+	return false
 end
 
 local function onPlayerAdded(player)
@@ -605,12 +625,68 @@ end
 
 -- Save one player now (coins + pass together). force = true skips the throttle.
 -- Yields, so call it inside task.spawn. Safe to wrap in pcall.
+-- Returns true when the record is written (or already up to date).
 function Economy.savePlayer(player, force)
 	local data = playerData[player]
 	if not data then
-		return
+		return false
 	end
-	saveNow(player, data, force == true)
+	return saveNow(player, data, force == true)
+end
+
+-- Pay out a Robux Developer Product receipt exactly once. The purchase id and
+-- the coin credit are written in ONE save: if the save fails nothing changes
+-- and the caller returns NotProcessedYet, so Roblox retries the receipt later.
+-- Returns true only when the coins are durably saved (or were saved before).
+-- Yields, so call it inside a pcall from ProcessReceipt.
+function Economy.grantPurchase(player, purchaseId, coins)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded then
+		return false
+	end
+	if data.receipts[purchaseId] then
+		return true -- already paid out and saved
+	end
+	coins = math.floor(tonumber(coins) or 0)
+	if coins <= 0 then
+		return false
+	end
+	if not getStore() then
+		return false -- no DataStore: never grant coins we cannot record
+	end
+
+	data.receipts[purchaseId] = true
+	data.coinsTotal += coins
+	data.coinsRound += coins
+	local ok = saveNow(player, data, true)
+	if ok then
+		if gameFx then
+			gameFx:FireClient(player, {
+				kind = "Coins",
+				amount = coins,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "robux",
+			})
+		end
+		return true
+	end
+
+	-- Save failed: undo, so a later retry pays out once and only once.
+	data.receipts[purchaseId] = nil
+	data.coinsTotal -= coins
+	data.coinsRound -= coins
+	return false
 end
 
 -- The coin and quest part of the RoundState message for one player.

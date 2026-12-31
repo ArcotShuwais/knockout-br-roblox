@@ -452,8 +452,164 @@ Config.Shop = {
 		{ Id = "trail_dash_emerald", Type = "DashTrail", Name = "Emerald Dash Trail", Price = 90, Color = Color3.fromRGB(90, 235, 160) },
 		{ Id = "ko_starburst", Type = "RingOutEffect", Name = "Starburst Ring-Out", Price = 110, Color = Color3.fromRGB(255, 235, 120) },
 		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 130, Color = Color3.fromRGB(130, 225, 255) },
+		{ Id = "pose_idle_hero", Type = "Pose", Name = "Hero Stance", Price = 60 },
+		{ Id = "pose_victory_flex", Type = "Pose", Name = "Victory Flex", Price = 80 },
+		{ Id = "pose_victory_cheer", Type = "Pose", Name = "Champion Cheer", Price = 100 },
+		{ Id = "pose_victory_bow", Type = "Pose", Name = "Winner's Bow", Price = 120 },
 	},
 }
+
+-- ============================================================================
+-- POSES (code-built character poses, no animation assets)
+-- One entry per pose Id sold in Config.Shop. Each pose has up to two tables of
+-- joint angles in degrees, keyed by Motor6D joint name (works on R6 and R15):
+--   idle   - the stance played on the ground between rounds
+--   podium - the pose played on the podium after winning a round
+-- Angle order is { X, Y, Z }. Small, mirrored angles keep the pose readable.
+-- ============================================================================
+Config.Poses = {
+	pose_idle_hero = {
+		idle = {
+			["Right Shoulder"] = { 0, 0, -22 },
+			["Left Shoulder"] = { 0, 0, 22 },
+			["Right Hip"] = { 0, 0, 8 },
+			["Left Hip"] = { 0, 0, -8 },
+			["Neck"] = { 0, -10, 0 },
+		},
+		podium = {
+			["Right Shoulder"] = { 0, 0, -155 },
+			["Left Shoulder"] = { 0, 0, 155 },
+			["Right Hip"] = { 0, 0, 8 },
+			["Left Hip"] = { 0, 0, -8 },
+		},
+	},
+	pose_victory_flex = {
+		idle = {
+			["Right Shoulder"] = { 0, 0, -12 },
+			["Left Shoulder"] = { 0, 0, 12 },
+		},
+		podium = {
+			["Right Shoulder"] = { 0, 0, -130 },
+			["Right Elbow"] = { 0, 0, -70 },
+			["Left Shoulder"] = { 0, 0, 130 },
+			["Left Elbow"] = { 0, 0, 70 },
+			["Waist"] = { 0, 18, 0 },
+		},
+	},
+	pose_victory_cheer = {
+		idle = {
+			["Right Shoulder"] = { 0, 0, -8 },
+			["Left Shoulder"] = { 0, 0, 8 },
+		},
+		podium = {
+			["Right Shoulder"] = { 0, 0, -172 },
+			["Left Shoulder"] = { 0, 0, 172 },
+			["Right Hip"] = { 0, 0, 14 },
+			["Left Hip"] = { 0, 0, -14 },
+			["Neck"] = { -14, 0, 0 },
+		},
+	},
+	pose_victory_bow = {
+		idle = {
+			["Right Shoulder"] = { 0, 0, -10 },
+			["Left Shoulder"] = { 0, 0, 10 },
+		},
+		podium = {
+			["Waist"] = { 42, 0, 0 }, -- R15 torso bend
+			["RootJoint"] = { 30, 0, 0 }, -- R6 torso bend
+			["Neck"] = { 18, 0, 0 },
+			["Right Shoulder"] = { 26, 0, -16 },
+			["Left Shoulder"] = { 26, 0, 16 },
+		},
+	},
+}
+
+-- ============================================================================
+-- ROBUX SHOP (Bundles = one-time GamePasses, Buy Coins = Developer Products)
+--
+-- EVERY ID BELOW IS A PLACEHOLDER (0 = not for sale yet). Kitler must create
+-- the passes and products in the Roblox Creator Hub and paste their real IDs
+-- here. With an ID of 0 the matching button says "Coming soon" and does
+-- nothing. Nothing is time-limited: every bundle unlocks permanent cosmetics,
+-- and every coin pack adds its coins for good.
+--
+-- Create these in the Creator Hub (see README section 13):
+--   GamePasses (one-time purchase, unlock a fixed set of cosmetics):
+--     BundleStarterGamePassId = 0   - "Starter Bundle"   (199 Robux)
+--     BundleDeluxeGamePassId  = 0   - "Deluxe Bundle"    (399 Robux)
+--     BundleUltimateGamePassId = 0  - "Ultimate Bundle"  (799 Robux)
+--   Developer Products (repeatable, add coins):
+--     CoinPack500ProductId  = 0     - "500 Coins"        (49 Robux)
+--     CoinPack1200ProductId = 0     - "1,200 Coins"      (99 Robux)
+--     CoinPack3000ProductId = 0     - "3,000 Coins"      (199 Robux)
+-- ============================================================================
+Config.Robux = {
+	BundleStarterGamePassId = 0,
+	BundleDeluxeGamePassId = 0,
+	BundleUltimateGamePassId = 0,
+	CoinPack500ProductId = 0,
+	CoinPack1200ProductId = 0,
+	CoinPack3000ProductId = 0,
+
+	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
+	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
+	-- equipped from the Equip tab like any other cosmetic. RobuxPrice is only a
+	-- label for the button: keep it equal to the price set in the Creator Hub.
+	Bundles = {
+		{
+			Id = "bundle_starter",
+			Name = "Starter Bundle",
+			RobuxPrice = 199,
+			Items = {
+				{ Type = "Pose", Id = "pose_idle_hero", Name = "Hero Stance" },
+				{ Type = "ShoveTrail", Id = "trail_shove_neon_cyan", Name = "Neon Cyan Shove Blast Trail" },
+				{ Type = "RingOutEffect", Id = "ko_confetti_pop", Name = "Confetti Pop" },
+			},
+		},
+		{
+			Id = "bundle_deluxe",
+			Name = "Deluxe Bundle",
+			RobuxPrice = 399,
+			Items = {
+				{ Type = "Pose", Id = "pose_victory_flex", Name = "Victory Flex" },
+				{ Type = "ShoveTrail", Id = "trail_shove_gold", Name = "Gold Burst Trail" },
+				{ Type = "RingOutEffect", Id = "ko_ice_shatter", Name = "Ice Shatter Ring-Out" },
+			},
+		},
+		{
+			Id = "bundle_ultimate",
+			Name = "Ultimate Bundle",
+			RobuxPrice = 799,
+			Items = {
+				{ Type = "Pose", Id = "pose_victory_cheer", Name = "Champion Cheer" },
+				{ Type = "ShoveTrail", Id = "trail_shove_crimson", Name = "Crimson Blast Trail" },
+				{ Type = "RingOutEffect", Id = "ko_lightning_strike", Name = "Lightning Strike" },
+				{ Type = "Title", Id = "title_unstoppable", Name = "Unstoppable" },
+			},
+		},
+	},
+
+	-- Repeatable Developer Products that add coins. Coins are saved with the
+	-- player record before the receipt is granted, and each PurchaseId is
+	-- recorded in the same save so a receipt can never pay twice.
+	CoinPacks = {
+		{ Id = "coins_500", Name = "500 Coins", Coins = 500, RobuxPrice = 49 },
+		{ Id = "coins_1200", Name = "1,200 Coins", Coins = 1200, RobuxPrice = 99 },
+		{ Id = "coins_3000", Name = "3,000 Coins", Coins = 3000, RobuxPrice = 199 },
+	},
+}
+
+-- Link each bundle and coin pack to its placeholder ID above, so Kitler only
+-- ever edits the six ID lines at the top of Config.Robux.
+do
+	local R = Config.Robux
+	R.Bundles[1].GamePassId = R.BundleStarterGamePassId
+	R.Bundles[2].GamePassId = R.BundleDeluxeGamePassId
+	R.Bundles[3].GamePassId = R.BundleUltimateGamePassId
+	R.CoinPacks[1].ProductId = R.CoinPack500ProductId
+	R.CoinPacks[2].ProductId = R.CoinPack1200ProductId
+	R.CoinPacks[3].ProductId = R.CoinPack3000ProductId
+end
 
 return Config
 ]]></string>
@@ -1767,6 +1923,77 @@ local function applyAura(player)
 end
 
 -- ============================================================================
+-- Poses (code-built arm and body poses on the R6/R15 rig, no assets)
+-- ============================================================================
+
+local groundPose = false -- true between rounds: equipped poses play their idle stance
+
+local function clearPose(character)
+	if not character then
+		return
+	end
+	for _, joint in character:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			local base = joint:GetAttribute("PoseBaseC0")
+			if typeof(base) == "CFrame" then
+				joint.C0 = base
+			end
+		end
+	end
+end
+
+local function applyPoseTable(character, poseTable)
+	clearPose(character)
+	if not poseTable then
+		return
+	end
+	for _, joint in character:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			local angles = poseTable[joint.Name]
+			if type(angles) == "table" then
+				local base = joint:GetAttribute("PoseBaseC0")
+				if typeof(base) ~= "CFrame" then
+					base = joint.C0
+					joint:SetAttribute("PoseBaseC0", base)
+				end
+				joint.C0 = base * CFrame.Angles(math.rad(angles[1] or 0), math.rad(angles[2] or 0), math.rad(angles[3] or 0))
+			end
+		end
+	end
+end
+
+-- mode = "idle" (on the ground between rounds) or "podium" (after a win).
+local function setCharacterPose(player, mode)
+	local character = player and player.Character
+	if not character then
+		return
+	end
+	local pass = Economy.getPass(player)
+	local poseId = pass and pass.equipped and pass.equipped.Pose
+	local poses = Config.Poses
+	local poseDef = poseId and type(poses) == "table" and poses[poseId] or nil
+	local poseTable = poseDef and poseDef[mode] or nil
+	applyPoseTable(character, poseTable)
+end
+
+local function applyIdlePose(player)
+	if groundPose then
+		setCharacterPose(player, "idle")
+	else
+		clearPose(player and player.Character)
+	end
+end
+
+-- Called by RoundManager when the phase changes to or from the ground
+-- (Intermission = fighters waiting on the pads, Podium/Active = not on the ground).
+function BattlePass.setGroundPose(enabled)
+	groundPose = enabled == true
+	for _, player in Players:GetPlayers() do
+		pcall(applyIdlePose, player)
+	end
+end
+
+-- ============================================================================
 -- State to the client
 -- ============================================================================
 
@@ -1859,6 +2086,8 @@ local function applyReward(player, pass, reward)
 		applyAura(player)
 	elseif reward.Type == "Title" then
 		applyOverheadTitle(player)
+	elseif reward.Type == "Pose" then
+		pcall(applyIdlePose, player)
 	end
 end
 
@@ -1909,6 +2138,8 @@ function BattlePass.applyEquipped(player, itemType)
 		pcall(applyAura, player)
 	elseif itemType == "Title" then
 		pcall(applyOverheadTitle, player)
+	elseif itemType == "Pose" then
+		pcall(applyIdlePose, player)
 	end
 end
 
@@ -1984,12 +2215,21 @@ function BattlePass.onAbility(fighter, abilityId)
 	end)
 end
 
--- A real player was knocked out: show their equipped ring-out effect.
-function BattlePass.onEliminated(fighter)
-	if not fighter or fighter.isBot or not fighter.player then
+-- A ring-out just happened. The ring-out effect belongs to the KNOCKER (the
+-- real player who got credit), and it fires at the victim's position. When a
+-- bot or nobody gets credit, the victim's own effect still shows if they are a
+-- real player, so an equipped effect is never silent.
+function BattlePass.onEliminated(victim, credit)
+	local owner = nil
+	if credit and not credit.isBot and credit.player then
+		owner = credit.player
+	elseif victim and not victim.isBot and victim.player then
+		owner = victim.player
+	end
+	if not owner then
 		return
 	end
-	local pass = Economy.getPass(fighter.player)
+	local pass = Economy.getPass(owner)
 	if not pass then
 		return
 	end
@@ -1997,7 +2237,7 @@ function BattlePass.onEliminated(fighter)
 	if not kind then
 		return
 	end
-	local root = fighter.root
+	local root = victim and victim.root
 	local position = (root and root.Parent) and root.Position or Vector3.new(0, Config.Round.FallKillY, 0)
 	pcall(function()
 		if kind == "ko_confetti_pop" then
@@ -2016,13 +2256,15 @@ function BattlePass.onEliminated(fighter)
 	end)
 end
 
--- The winner is on the podium: Wave emote and Mic Drop pose effects.
+-- The winner is on the podium: the equipped Pose plays its podium stance,
+-- plus the older Victory Emote / Mic Drop effects if they are equipped.
 function BattlePass.onVictory(fighter)
 	local pass = fighter and fighter.player and Economy.getPass(fighter.player)
 	if not pass then
 		return
 	end
 	local root, humanoid = fighter.root, fighter.humanoid
+	pcall(setCharacterPose, fighter.player, "podium")
 	pcall(function()
 		if pass.equipped.VictoryEmote == "emote_wave" and humanoid and humanoid.Parent then
 			local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -2111,6 +2353,7 @@ function BattlePass.start()
 			task.wait(0.3)
 			pcall(applyAura, player)
 			pcall(applyOverheadTitle, player)
+			pcall(applyIdlePose, player)
 		end)
 		task.spawn(function()
 			BattlePass.checkPremium(player)
@@ -2121,6 +2364,7 @@ function BattlePass.start()
 					sendState(player)
 					pcall(applyAura, player)
 					pcall(applyOverheadTitle, player)
+					pcall(applyIdlePose, player)
 				end
 			end)
 			task.delay(4, function()
@@ -2128,6 +2372,7 @@ function BattlePass.start()
 					sendState(player)
 					pcall(applyAura, player)
 					pcall(applyOverheadTitle, player)
+					pcall(applyIdlePose, player)
 				end
 			end)
 		end)
@@ -2768,6 +3013,10 @@ local DEFAULT_SAVE = {
 	passPremium = false,
 	passEquipped = {},
 	shopOwned = {},
+	-- Robux purchase ids (Developer Product receipts) that were already paid
+	-- out. Stored in the SAME record as coins so crediting coins and marking
+	-- the receipt happen in one atomic save.
+	receipts = {},
 }
 
 local function isBadNumber(n, tooBig)
@@ -2836,6 +3085,7 @@ local function toSaveRecord(value)
 		passPremium = false,
 		passEquipped = {},
 		shopOwned = {},
+		receipts = {},
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -2846,6 +3096,7 @@ local function toSaveRecord(value)
 		record.passPremium = value.passPremium == true
 		record.passEquipped = cleanMap(value.passEquipped)
 		record.shopOwned = cleanKeys(value.shopOwned)
+		record.receipts = cleanKeys(value.receipts)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -2973,6 +3224,7 @@ local function newData()
 		},
 		-- Shop owned cosmetic IDs (see ShopService.luau).
 		shopOwned = {}, -- [itemId] = true
+		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
 	}
 	fillQuests(data)
 	return data
@@ -3014,24 +3266,29 @@ local function loadCoins(player, data)
 		for _, id in record.shopOwned do
 			data.shopOwned[id] = true
 		end
+		for _, id in record.receipts do
+			data.receipts[id] = true
+		end
 	end
 	data.loaded = true
 end
 
 -- Save one player's total. Throttled unless force is true. Yields, so call
 -- inside task.spawn when not already in a yielded thread.
+-- Returns true when the record is safely written (or was already up to date).
+-- Yields, so call inside task.spawn when not already in a yielded thread.
 local function saveNow(player, data, force)
 	if not data or not data.loaded then
-		return
+		return false
 	end
 	local dataStore = getStore()
 	if not dataStore then
-		return
+		return false
 	end
 
 	local now = os.clock()
 	if not force and (now - data.lastSavedAt) < (C.SaveMinInterval or 6) then
-		return
+		return true -- throttled on purpose, nothing failed
 	end
 
 	local value = math.floor(data.coinsTotal)
@@ -3041,13 +3298,18 @@ local function saveNow(player, data, force)
 		table.insert(owned, id)
 	end
 	table.sort(owned)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ",") }, "|")
+	local receipts = {}
+	for id in data.receipts do
+		table.insert(receipts, id)
+	end
+	table.sort(receipts)
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ",") }, "|")
 	if signature == data.lastSavedSig then
-		return -- nothing new to write
+		return true -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins, pass fields and shop ownership go out together in one record.
+	-- Coins, pass fields, shop ownership and paid receipts go out together in one record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
@@ -3055,6 +3317,7 @@ local function saveNow(player, data, force)
 		passPremium = data.pass.premium,
 		passEquipped = cleanMap(data.pass.equipped),
 		shopOwned = owned,
+		receipts = receipts,
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -3062,8 +3325,10 @@ local function saveNow(player, data, force)
 	end)
 	if ok then
 		data.lastSavedSig = signature
+		return true
 	end
 	-- On failure: keep the in-memory values and try again on the next save.
+	return false
 end
 
 local function onPlayerAdded(player)
@@ -3308,12 +3573,68 @@ end
 
 -- Save one player now (coins + pass together). force = true skips the throttle.
 -- Yields, so call it inside task.spawn. Safe to wrap in pcall.
+-- Returns true when the record is written (or already up to date).
 function Economy.savePlayer(player, force)
 	local data = playerData[player]
 	if not data then
-		return
+		return false
 	end
-	saveNow(player, data, force == true)
+	return saveNow(player, data, force == true)
+end
+
+-- Pay out a Robux Developer Product receipt exactly once. The purchase id and
+-- the coin credit are written in ONE save: if the save fails nothing changes
+-- and the caller returns NotProcessedYet, so Roblox retries the receipt later.
+-- Returns true only when the coins are durably saved (or were saved before).
+-- Yields, so call it inside a pcall from ProcessReceipt.
+function Economy.grantPurchase(player, purchaseId, coins)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded then
+		return false
+	end
+	if data.receipts[purchaseId] then
+		return true -- already paid out and saved
+	end
+	coins = math.floor(tonumber(coins) or 0)
+	if coins <= 0 then
+		return false
+	end
+	if not getStore() then
+		return false -- no DataStore: never grant coins we cannot record
+	end
+
+	data.receipts[purchaseId] = true
+	data.coinsTotal += coins
+	data.coinsRound += coins
+	local ok = saveNow(player, data, true)
+	if ok then
+		if gameFx then
+			gameFx:FireClient(player, {
+				kind = "Coins",
+				amount = coins,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "robux",
+			})
+		end
+		return true
+	end
+
+	-- Save failed: undo, so a later retry pays out once and only once.
+	data.receipts[purchaseId] = nil
+	data.coinsTotal -= coins
+	data.coinsRound -= coins
+	return false
 end
 
 -- The coin and quest part of the RoundState message for one player.
@@ -3733,6 +4054,207 @@ return OrbService
       </Item>
       <Item class="ModuleScript" referent="13">
         <Properties>
+          <string name="Name">RobuxService</string>
+          <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - RobuxService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.RobuxService
+
+	The Robux shop: one-time GamePass bundles and repeatable Developer Product
+	coin packs. Every ID lives in Config.Robux (0 = not for sale yet).
+
+	Bundles (GamePasses):
+	  * Ownership is checked on join with UserOwnsGamePassAsync, the same way
+	    BattlePass checks the Premium pass.
+	  * An owned bundle puts its cosmetic Ids into shopOwned, so they can be
+	    equipped from the Equip tab like any other cosmetic.
+	  * PromptGamePassPurchaseFinished unlocks the bundle straight after a
+	    purchase.
+
+	Coin packs (Developer Products):
+	  * PromptProductPurchase opens the Roblox prompt.
+	  * ProcessReceipt pays the coins through Economy.grantPurchase, which saves
+	    the coins and the receipt id in one DataStore record before this module
+	    returns PurchaseGranted. A receipt can never pay twice or get lost.
+
+	ShopService calls:
+		RobuxService.promptBundle(player, bundleId)
+		RobuxService.promptCoinPack(player, packId)
+		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
+]]
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
+
+local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
+
+local RobuxService = {}
+
+RobuxService.onChange = nil -- optional callback(player), set by ShopService
+
+local ownedBundles = {} -- [Player] = { [bundleId] = true }
+local bundleById = {}
+local packById = {}
+local packByProductId = {}
+
+for _, bundle in Robux.Bundles or {} do
+	bundleById[bundle.Id] = bundle
+end
+for _, pack in Robux.CoinPacks or {} do
+	packById[pack.Id] = pack
+	if pack.ProductId and pack.ProductId ~= 0 then
+		packByProductId[pack.ProductId] = pack
+	end
+end
+
+local function notify(player)
+	if RobuxService.onChange then
+		pcall(RobuxService.onChange, player)
+	end
+end
+
+local function grantBundleCosmetics(player, bundle)
+	local owned = Economy.getShopOwned(player)
+	if not owned then
+		return false
+	end
+	local changed = false
+	for _, item in bundle.Items or {} do
+		if type(item.Id) == "string" and not owned[item.Id] then
+			owned[item.Id] = true
+			changed = true
+		end
+	end
+	return changed
+end
+
+-- Remember that the player owns this bundle, grant its cosmetics and save.
+local function unlockBundle(player, bundle)
+	ownedBundles[player] = ownedBundles[player] or {}
+	if ownedBundles[player][bundle.Id] then
+		return
+	end
+	ownedBundles[player][bundle.Id] = true
+	if grantBundleCosmetics(player, bundle) then
+		local ok, err = pcall(Economy.savePlayer, player, true)
+		if not ok then
+			warn("[SHOVE OFF!] Bundle save skipped for " .. player.Name .. ": " .. tostring(err))
+		end
+	end
+end
+
+-- Wait for the player record, then ask Roblox which bundles this player owns.
+local function checkBundles(player)
+	local deadline = os.clock() + 5
+	while not Economy.getPass(player) and player.Parent and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	if not Economy.getPass(player) or not player.Parent then
+		return
+	end
+	ownedBundles[player] = ownedBundles[player] or {}
+	for _, bundle in Robux.Bundles or {} do
+		local gamePassId = bundle.GamePassId
+		if gamePassId and gamePassId ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gamePassId)
+			end)
+			if ok and owns and player.Parent then
+				unlockBundle(player, bundle)
+			end
+		end
+	end
+	notify(player)
+end
+
+function RobuxService.getOwnedBundles(player)
+	return ownedBundles[player] or {}
+end
+
+function RobuxService.promptBundle(player, bundleId)
+	local bundle = bundleById[bundleId]
+	if not bundle or not bundle.GamePassId or bundle.GamePassId == 0 then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptGamePassPurchase(player, bundle.GamePassId)
+	end)
+end
+
+function RobuxService.promptCoinPack(player, packId)
+	local pack = packById[packId]
+	if not pack or not pack.ProductId or pack.ProductId == 0 then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptProductPurchase(player, pack.ProductId)
+	end)
+end
+
+local function handleReceipt(receiptInfo)
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local pack = packByProductId[receiptInfo.ProductId]
+	if not pack then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local ok, granted = pcall(Economy.grantPurchase, player, tostring(receiptInfo.PurchaseId), pack.Coins)
+	if ok and granted then
+		notify(player)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+function RobuxService.start()
+	pcall(function()
+		MarketplaceService.ProcessReceipt = handleReceipt
+	end)
+
+	pcall(function()
+		MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, gamePassId, wasPurchased)
+			if not wasPurchased then
+				return
+			end
+			for _, bundle in Robux.Bundles or {} do
+				if bundle.GamePassId and bundle.GamePassId ~= 0 and bundle.GamePassId == gamePassId then
+					unlockBundle(player, bundle)
+					notify(player)
+					return
+				end
+			end
+		end)
+	end)
+
+	local function setupPlayer(player)
+		task.spawn(function()
+			local ok, err = pcall(checkBundles, player)
+			if not ok then
+				warn("[SHOVE OFF!] Bundle check skipped for " .. player.Name .. ": " .. tostring(err))
+			end
+		end)
+	end
+
+	for _, player in Players:GetPlayers() do
+		setupPlayer(player)
+	end
+	Players.PlayerAdded:Connect(setupPlayer)
+	Players.PlayerRemoving:Connect(function(player)
+		ownedBundles[player] = nil
+	end)
+end
+
+return RobuxService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
           <string name="Name">RoundManager</string>
           <string name="Source"><![CDATA[--[[
 	SHOVE OFF! - RoundManager (ModuleScript)
@@ -3766,6 +4288,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
+local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 local ShopService = require(script.Parent:WaitForChild("ShopService"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
@@ -4068,8 +4591,8 @@ eliminate = function(fighter, now)
 		isBot = fighter.isBot,
 	})
 
-	-- Battle Pass ring-out effect for a real player who was knocked out.
-	pcall(BattlePass.onEliminated, fighter)
+	-- Ring-out effect of the real player who got credit for this knock-out.
+	pcall(BattlePass.onEliminated, fighter, credit)
 
 	-- Cancel any launch that is still pushing this fighter.
 	ShoveService.cancel(fighter)
@@ -4182,6 +4705,7 @@ local function enterWaiting()
 	Abilities.reset()
 	Arena.reset()
 	Arena.hidePodium()
+	pcall(BattlePass.setGroundPose, false)
 
 	broadcastState()
 end
@@ -4243,6 +4767,9 @@ local function enterIntermission()
 		end
 	end
 
+	-- Between rounds, real players on the pads play their equipped idle stance.
+	pcall(BattlePass.setGroundPose, true)
+
 	broadcastState()
 end
 
@@ -4259,6 +4786,9 @@ local function enterActive()
 			unfreezeFighter(fighter)
 		end
 	end
+
+	-- The round is live: clear the idle stance so everyone can move freely.
+	pcall(BattlePass.setGroundPose, false)
 
 	Arena.startCrumble()
 	OrbService.start(fighters, onOrbPickup)
@@ -4363,6 +4893,7 @@ function RoundManager.start()
 	Economy.init(Remotes)
 	BattlePass.start()
 	ShopService.start()
+	RobuxService.start()
 
 	-- A player who joins while a round is already being set up or played is too
 	-- late for that round, so they only watch it. They have no character for
@@ -4497,22 +5028,24 @@ return RoundManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[--[[
 	SHOVE OFF! - ShopService (ModuleScript, server only)
 	Location: ServerScriptService.KnockoutBR.ShopService
 
-	Coin Cosmetic Shop & unified Equip/Unequip service:
+	Coin Cosmetic Shop, unified Equip/Unequip service and Robux prompts:
 	  * ShopAction:FireServer("buy", itemId)       -- buy a Config.Shop item with coins
-	  * ShopAction:FireServer("equip", itemId)     -- equip any owned cosmetic (Shop OR claimed Battle Pass reward)
+	  * ShopAction:FireServer("equip", itemId)     -- equip any owned cosmetic (Shop, Pass, bundle or pose)
 	  * ShopAction:FireServer("unequip", itemType) -- clear the equipped cosmetic for one Type
+	  * ShopAction:FireServer("buyBundle", id)     -- open the GamePass prompt for a bundle
+	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
 	claims live in pass.claimed, and equipped items share pass.equipped so all HUD
-	titles, overhead tags, trails, auras, and ring-out effects stay in sync.
+titles, overhead tags, trails, poses, auras, and ring-out effects stay in sync.
 ]]
 
 local Players = game:GetService("Players")
@@ -4521,6 +5054,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 
 local Shop = Config.Shop
 local BP = Config.BattlePass
@@ -4568,6 +5102,23 @@ local function buildCatalog()
 			end
 		end
 	end
+
+	-- Cosmetics unlocked by Robux bundles (they land in shopOwned like a purchase).
+	for _, bundle in (Config.Robux and Config.Robux.Bundles or {}) do
+		for _, item in bundle.Items or {} do
+			if type(item) == "table" and type(item.Id) == "string" and type(item.Type) == "string" then
+				if not allCosmeticsById[item.Id] then
+					allCosmeticsById[item.Id] = {
+						Id = item.Id,
+						Type = item.Type,
+						Name = item.Name,
+						Source = "Bundle",
+					}
+				end
+				allowedTypes[item.Type] = true
+			end
+		end
+	end
 end
 
 -- True if the player owns this cosmetic from either the Shop or a claimed Battle Pass reward.
@@ -4599,6 +5150,7 @@ local function sendState(player)
 		owned = owned,
 		passClaimed = pass.claimed,
 		equipped = pass.equipped,
+		bundlesOwned = RobuxService.getOwnedBundles(player),
 	})
 end
 
@@ -4699,6 +5251,11 @@ function ShopService.init(remotes)
 	shopAction = remotes and remotes.ShopAction or nil
 	shopState = remotes and remotes.ShopState or nil
 
+	-- RobuxService tells the shop when a bundle turns owned or coins arrive.
+	RobuxService.onChange = function(player)
+		sendState(player)
+	end
+
 	if shopAction then
 		shopAction.OnServerEvent:Connect(function(player, action, arg)
 			if action == "buy" then
@@ -4707,6 +5264,14 @@ function ShopService.init(remotes)
 				pcall(handleEquip, player, arg)
 			elseif action == "unequip" then
 				pcall(handleUnequip, player, arg)
+			elseif action == "buyBundle" then
+				if type(arg) == "string" then
+					pcall(RobuxService.promptBundle, player, arg)
+				end
+			elseif action == "buyCoins" then
+				if type(arg) == "string" then
+					pcall(RobuxService.promptCoinPack, player, arg)
+				end
 			elseif action == "refresh" then
 				sendState(player)
 			end
@@ -4741,7 +5306,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">ShoveService</string>
           <string name="Source"><![CDATA[--[[
@@ -5136,25 +5701,25 @@ return ShoveService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="16">
+  <Item class="SoundService" referent="17">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="17">
+  <Item class="StarterPlayer" referent="18">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="18">
+    <Item class="StarterPlayerScripts" referent="19">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="19">
+      <Item class="Folder" referent="20">
         <Properties>
           <string name="Name">KnockoutBR</string>
         </Properties>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">ClientFx</string>
             <string name="Source"><![CDATA[--[[
@@ -5248,7 +5813,7 @@ return ClientFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="21">
+        <Item class="LocalScript" referent="22">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -6153,8 +6718,44 @@ local passXpLabel = makeHeaderPill(passPanel, "PassXp", 126, PASS_THEME)
 
 -- Solid coloured tile with a white glyph for each cosmetic, drawn in code (no
 -- uploaded assets). One colour per Type; a few named rewards get their own.
+-- One distinct icon for every named item: its own tile colour and its own white
+-- glyph (shape), both drawn in code. Never one generic glyph for several items.
+-- Format: [itemId] = { colour, glyph, text }
 UI.TileColors = {
-	Coins = Color3.fromRGB(255, 176, 32),
+	-- Coin grants: coin ring + the amount, a different colour for each grant.
+	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
+	coins_30 = { Color3.fromRGB(255, 140, 60), "coin", "30" },
+	coins_40 = { Color3.fromRGB(250, 205, 80), "coin", "40" },
+	coins_50 = { Color3.fromRGB(255, 110, 90), "coin", "50" },
+	coins_60 = { Color3.fromRGB(180, 215, 60), "coin", "60" },
+	coins_75 = { Color3.fromRGB(90, 200, 190), "coin", "75" },
+	coins_100 = { Color3.fromRGB(160, 110, 245), "coin", "100" },
+	coins_150 = { Color3.fromRGB(235, 120, 180), "coin", "150" },
+	coins_200 = { Color3.fromRGB(240, 70, 110), "coin", "200" },
+	-- Titles
+	title_rookie = { Color3.fromRGB(56, 140, 255), "crown" },
+	title_brawler = { Color3.fromRGB(30, 170, 150), "fist" },
+	title_ring_king = { Color3.fromRGB(150, 90, 240), "crown_ring" },
+	title_unstoppable = { Color3.fromRGB(255, 96, 56), "crown_flame" },
+	-- Shove trails
+	trail_shove_neon_cyan = { Color3.fromRGB(0, 190, 230), "comet" },
+	trail_shove_crimson = { Color3.fromRGB(215, 45, 70), "slash" },
+	trail_shove_gold = { Color3.fromRGB(240, 180, 30), "goldstar" },
+	-- Dash trails
+	trail_dash_electric_spark = { Color3.fromRGB(255, 230, 90), "chevron2" },
+	trail_dash_emerald = { Color3.fromRGB(40, 190, 120), "chevron3" },
+	-- Ring-out effects
+	ko_confetti_pop = { Color3.fromRGB(255, 95, 170), "confetti" },
+	ko_ice_shatter = { Color3.fromRGB(120, 210, 255), "shards" },
+	ko_lightning_strike = { Color3.fromRGB(250, 165, 0), "bolt" },
+	ko_starburst = { Color3.fromRGB(255, 120, 80), "starburst" },
+	ko_black_hole = { Color3.fromRGB(105, 65, 215), "hole" },
+	-- Poses
+	pose_idle_hero = { Color3.fromRGB(70, 175, 220), "pose_idle" },
+	pose_victory_flex = { Color3.fromRGB(230, 95, 45), "pose_flex" },
+	pose_victory_cheer = { Color3.fromRGB(255, 145, 200), "pose_cheer" },
+	pose_victory_bow = { Color3.fromRGB(130, 115, 235), "pose_bow" },
+	-- Older / unused types keep a simple type default
 	Title = Color3.fromRGB(56, 140, 255),
 	ShoveTrail = Color3.fromRGB(0, 180, 216),
 	DashTrail = Color3.fromRGB(122, 96, 255),
@@ -6164,10 +6765,21 @@ UI.TileColors = {
 	Aura = Color3.fromRGB(172, 84, 255),
 	VictoryEmote = Color3.fromRGB(38, 192, 112),
 	VictoryPose = Color3.fromRGB(240, 128, 44),
-	title_unstoppable = Color3.fromRGB(255, 96, 56),
-	skin_slam_lava_ring = Color3.fromRGB(255, 98, 40),
-	ko_lightning_strike = Color3.fromRGB(240, 170, 0),
-	ko_black_hole = Color3.fromRGB(104, 66, 214),
+	Pose = Color3.fromRGB(230, 120, 60),
+}
+
+local DEFAULT_GLYPH_BY_TYPE = {
+	Coins = "coin",
+	Title = "crown",
+	ShoveTrail = "comet",
+	DashTrail = "chevron2",
+	RingOutEffect = "starburst",
+	AbilitySkin = "diamond",
+	ShoveSkin = "fist",
+	Aura = "aura",
+	VictoryEmote = "pose_cheer",
+	VictoryPose = "pose_flex",
+	Pose = "pose_idle",
 }
 
 local function makeIconShape(parent, w, h, x, y, rot, color, cornerPx)
@@ -6186,11 +6798,180 @@ local function makeIconShape(parent, w, h, x, y, rot, color, cornerPx)
 	return f
 end
 
+-- Draws the white glyph for one item on its tile. Every glyph below is a
+-- different shape, so two items never share the same icon.
+local function drawGlyph(badge, glyph, tint, dark, white, text)
+	local function s(w, h, x, y, rot, color, corner)
+		return makeIconShape(badge, w, h, x, y, rot or 0, color, corner)
+	end
+
+	if glyph == "coin" then
+		s(27, 27, 0.5, 0.5, 0, white, 14)
+		s(21, 21, 0.5, 0.5, 0, tint, 11)
+		s(13, 2, 0.5, 0.76, 0, white, 1)
+		local amount = Instance.new("TextLabel")
+		amount.Name = "Amount"
+		amount.BackgroundTransparency = 1
+		amount.AnchorPoint = Vector2.new(0.5, 0.5)
+		amount.Position = UDim2.fromScale(0.5, 0.42)
+		amount.Size = UDim2.fromScale(0.68, 0.42)
+		amount.Font = UI.FontBold
+		amount.Text = tostring(text or "")
+		amount.TextScaled = true
+		amount.TextColor3 = white
+		amount.ZIndex = 25
+		amount.Parent = badge
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MaxTextSize = if #tostring(text or "") >= 3 then 11 else 14
+		limit.MinTextSize = 6
+		limit.Parent = amount
+	elseif glyph == "crown" then
+		for _, x in { 0.26, 0.5, 0.74 } do
+			s(9, 9, x, 0.48, 45, white, 1)
+			s(5, 5, x, 0.25, 0, white, 3)
+		end
+		s(26, 9, 0.5, 0.63, 0, white, 2)
+		s(26, 3, 0.5, 0.81, 0, white, 1)
+	elseif glyph == "crown_flame" then
+		-- Flame diamond above a wider crown
+		s(12, 12, 0.5, 0.2, 45, white, 2)
+		s(6, 6, 0.5, 0.24, 45, tint, 1)
+		s(9, 9, 0.22, 0.5, 45, white, 1)
+		s(9, 9, 0.78, 0.5, 45, white, 1)
+		s(28, 9, 0.5, 0.65, 0, white, 2)
+		s(28, 3, 0.5, 0.82, 0, white, 1)
+	elseif glyph == "crown_ring" then
+		-- Crown sitting inside a ring
+		s(30, 30, 0.5, 0.5, 0, white, 15)
+		s(23, 23, 0.5, 0.5, 0, tint, 12)
+		for _, x in { 0.36, 0.5, 0.64 } do
+			s(6, 6, x, 0.43, 45, white, 1)
+		end
+		s(18, 6, 0.5, 0.58, 0, white, 2)
+		s(18, 2, 0.5, 0.7, 0, white, 1)
+	elseif glyph == "fist" then
+		-- Boxing glove: big padded fist with a thumb
+		s(22, 18, 0.46, 0.44, 0, white, 7)
+		s(11, 10, 0.76, 0.5, 0, white, 5)
+		s(18, 3, 0.46, 0.26, 0, dark, 1)
+		s(15, 6, 0.46, 0.74, 0, white, 3)
+		s(3, 12, 0.34, 0.5, 0, dark, 1)
+	elseif glyph == "comet" then
+		s(14, 4, 0.36, 0.3, 0, white, 2)
+		s(20, 4, 0.32, 0.5, 0, white, 2)
+		s(14, 4, 0.36, 0.7, 0, white, 2)
+		s(18, 18, 0.66, 0.5, 0, white, 9)
+		s(8, 8, 0.69, 0.5, 0, tint, 4)
+	elseif glyph == "slash" then
+		-- Three diagonal claw slashes
+		for i, y in { 0.3, 0.5, 0.7 } do
+			s(26 - i * 2, 4, 0.5, y, -32, white, 2)
+		end
+	elseif glyph == "goldstar" then
+		-- Five-point star with speed streaks behind it
+		s(16, 16, 0.62, 0.46, 45, white, 2)
+		s(8, 8, 0.62, 0.46, 45, tint, 1)
+		s(14, 3, 0.28, 0.32, 0, white, 2)
+		s(18, 3, 0.3, 0.52, 0, white, 2)
+		s(12, 3, 0.28, 0.72, 0, white, 2)
+	elseif glyph == "chevron2" then
+		-- Double forward arrow + spark dots
+		for _, x in { 0.36, 0.6 } do
+			s(15, 5, x, 0.39, 45, white, 2)
+			s(15, 5, x, 0.61, -45, white, 2)
+		end
+		s(5, 5, 0.84, 0.32, 0, white, 3)
+		s(4, 4, 0.86, 0.68, 0, white, 2)
+	elseif glyph == "chevron3" then
+		-- Triple forward arrow (leaf-like waves)
+		for _, x in { 0.28, 0.48, 0.68 } do
+			s(14, 4, x, 0.4, 45, white, 2)
+			s(14, 4, x, 0.6, -45, white, 2)
+		end
+	elseif glyph == "confetti" then
+		s(7, 7, 0.28, 0.3, 20, Color3.fromRGB(255, 232, 110), 1)
+		s(7, 7, 0.7, 0.27, -18, white, 1)
+		s(9, 9, 0.5, 0.52, 45, white, 1)
+		s(6, 6, 0.27, 0.72, 10, white, 1)
+		s(7, 7, 0.73, 0.7, -30, Color3.fromRGB(150, 240, 255), 1)
+	elseif glyph == "shards" then
+		-- Three ice shards (tall diamonds)
+		s(12, 24, 0.32, 0.5, 18, white, 2)
+		s(14, 28, 0.56, 0.48, -8, white, 2)
+		s(10, 20, 0.78, 0.56, -22, white, 2)
+	elseif glyph == "bolt" then
+		s(6, 17, 0.55, 0.34, 28, white, 1)
+		s(17, 5, 0.5, 0.5, 0, white, 1)
+		s(6, 17, 0.45, 0.66, 28, white, 1)
+	elseif glyph == "starburst" then
+		-- Eight-point star burst
+		for _, angle in { 0, 45, 90, 135 } do
+			s(30, 4, 0.5, 0.5, angle, white, 2)
+		end
+		s(12, 12, 0.5, 0.5, 0, white, 6)
+		s(5, 5, 0.5, 0.5, 0, tint, 3)
+	elseif glyph == "hole" then
+		s(28, 28, 0.5, 0.5, 0, white, 14)
+		s(19, 19, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 10)
+		s(7, 7, 0.82, 0.26, 45, white, 1)
+	elseif glyph == "diamond" then
+		s(20, 20, 0.5, 0.5, 45, white, 3)
+		s(10, 10, 0.5, 0.5, 45, tint, 2)
+	elseif glyph == "aura" then
+		s(28, 28, 0.5, 0.5, 0, white, 14)
+		s(21, 21, 0.5, 0.5, 0, tint, 11)
+		s(10, 10, 0.5, 0.5, 0, white, 5)
+	elseif glyph == "pose_flex" then
+		-- Figure with both arms bent up in a flex
+		s(10, 10, 0.46, 0.24, 0, white, 5)
+		s(12, 16, 0.46, 0.6, 0, white, 4)
+		s(4, 12, 0.24, 0.44, 20, white, 2)
+		s(11, 4, 0.24, 0.3, 0, white, 2)
+		s(4, 12, 0.68, 0.44, -20, white, 2)
+		s(11, 4, 0.68, 0.3, 0, white, 2)
+	elseif glyph == "pose_cheer" then
+		-- Figure with both arms straight up in a V
+		s(10, 10, 0.46, 0.34, 0, white, 5)
+		s(12, 14, 0.46, 0.68, 0, white, 4)
+		s(4, 18, 0.24, 0.4, 24, white, 2)
+		s(4, 18, 0.68, 0.4, -24, white, 2)
+	elseif glyph == "pose_bow" then
+		-- Figure bowing: head low, body bent flat
+		s(9, 9, 0.26, 0.62, 0, white, 5)
+		s(22, 9, 0.54, 0.46, 24, white, 4)
+		s(4, 12, 0.84, 0.72, 0, white, 2)
+		s(10, 4, 0.3, 0.8, 0, white, 2)
+	elseif glyph == "pose_idle" then
+		-- Figure standing with hands on hips
+		s(10, 10, 0.5, 0.24, 0, white, 5)
+		s(12, 15, 0.5, 0.56, 0, white, 4)
+		s(4, 11, 0.3, 0.52, 32, white, 2)
+		s(4, 11, 0.7, 0.52, -32, white, 2)
+		s(4, 12, 0.4, 0.82, 12, white, 2)
+		s(4, 12, 0.6, 0.82, -12, white, 2)
+	end
+end
+
 -- Returns the 40x40 tile and a shade frame that mutes it while locked.
 local function buildRewardIcon(parent, reward, pos, scale)
 	local id = tostring(reward.Id or "")
 	local t = reward.Type
-	local tint = UI.TileColors[id] or UI.TileColors[t] or UI.Line
+	local entry = UI.TileColors[id]
+	local tint = UI.Line
+	local glyph = DEFAULT_GLYPH_BY_TYPE[t] or "diamond"
+	local text = nil
+	if type(entry) == "table" then
+		tint = entry[1]
+		glyph = entry[2] or glyph
+		text = entry[3]
+	elseif typeof(entry) == "Color3" then
+		tint = entry
+	elseif t == "Coins" then
+		tint = Color3.fromRGB(255, 176, 32)
+		text = tostring(reward.Amount or "")
+	elseif typeof(reward.Color) == "Color3" then
+		tint = reward.Color
+	end
 	local dark = tint:Lerp(Color3.new(0, 0, 0), 0.5)
 	local white = COLOR_WHITE
 
@@ -6211,74 +6992,7 @@ local function buildRewardIcon(parent, reward, pos, scale)
 		uiScale.Parent = badge
 	end
 
-	if t == "Coins" then
-		makeIconShape(badge, 26, 26, 0.5, 0.5, 0, white, 13)
-		makeIconShape(badge, 20, 20, 0.5, 0.5, 0, tint, 10)
-		makeIconShape(badge, 5, 12, 0.5, 0.5, 0, white, 2)
-	elseif t == "Title" then
-		-- Crown: three points on a band
-		for _, x in { 0.26, 0.5, 0.74 } do
-			makeIconShape(badge, 9, 9, x, 0.48, 45, white, 1)
-			makeIconShape(badge, 5, 5, x, 0.25, 0, white, 3)
-		end
-		makeIconShape(badge, 26, 9, 0.5, 0.63, 0, white, 2)
-		makeIconShape(badge, 26, 3, 0.5, 0.81, 0, white, 1)
-	elseif t == "ShoveTrail" then
-		-- Comet: a blast with streaks behind it
-		makeIconShape(badge, 14, 4, 0.36, 0.3, 0, white, 2)
-		makeIconShape(badge, 20, 4, 0.32, 0.5, 0, white, 2)
-		makeIconShape(badge, 14, 4, 0.36, 0.7, 0, white, 2)
-		makeIconShape(badge, 18, 18, 0.66, 0.5, 0, white, 9)
-		makeIconShape(badge, 8, 8, 0.69, 0.5, 0, tint, 4)
-	elseif t == "DashTrail" then
-		-- Double chevron
-		for _, x in { 0.36, 0.62 } do
-			makeIconShape(badge, 15, 5, x, 0.39, 45, white, 2)
-			makeIconShape(badge, 15, 5, x, 0.61, -45, white, 2)
-		end
-	elseif t == "AbilitySkin" then
-		makeIconShape(badge, 20, 20, 0.5, 0.5, 45, white, 3)
-		makeIconShape(badge, 10, 10, 0.5, 0.5, 45, tint, 2)
-	elseif t == "ShoveSkin" then
-		makeIconShape(badge, 20, 18, 0.47, 0.42, 0, white, 7)
-		makeIconShape(badge, 9, 9, 0.75, 0.48, 0, white, 4)
-		makeIconShape(badge, 20, 3, 0.47, 0.42, 0, dark, 1)
-		makeIconShape(badge, 15, 6, 0.47, 0.75, 0, white, 2)
-	elseif t == "RingOutEffect" then
-		if id == "ko_confetti_pop" then
-			makeIconShape(badge, 7, 7, 0.28, 0.3, 20, Color3.fromRGB(255, 232, 110), 1)
-			makeIconShape(badge, 7, 7, 0.7, 0.27, -18, white, 1)
-			makeIconShape(badge, 9, 9, 0.5, 0.52, 45, white, 1)
-			makeIconShape(badge, 6, 6, 0.27, 0.72, 10, white, 1)
-			makeIconShape(badge, 7, 7, 0.73, 0.7, -30, Color3.fromRGB(150, 240, 255), 1)
-		elseif id == "ko_lightning_strike" then
-			makeIconShape(badge, 6, 17, 0.55, 0.34, 28, white, 1)
-			makeIconShape(badge, 17, 5, 0.5, 0.5, 0, white, 1)
-			makeIconShape(badge, 6, 17, 0.45, 0.66, 28, white, 1)
-		elseif id == "ko_black_hole" then
-			makeIconShape(badge, 27, 27, 0.5, 0.5, 0, white, 14)
-			makeIconShape(badge, 18, 18, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 9)
-		else
-			-- Burst
-			for _, angle in { 0, 45, 90, 135 } do
-				makeIconShape(badge, 28, 4, 0.5, 0.5, angle, white, 2)
-			end
-			makeIconShape(badge, 12, 12, 0.5, 0.5, 0, white, 6)
-		end
-	elseif t == "Aura" then
-		makeIconShape(badge, 28, 28, 0.5, 0.5, 0, white, 14)
-		makeIconShape(badge, 21, 21, 0.5, 0.5, 0, tint, 11)
-		makeIconShape(badge, 10, 10, 0.5, 0.5, 0, white, 5)
-	elseif t == "VictoryEmote" then
-		-- Waving figure
-		makeIconShape(badge, 10, 10, 0.44, 0.28, 0, white, 5)
-		makeIconShape(badge, 13, 15, 0.44, 0.63, 0, white, 4)
-		makeIconShape(badge, 4, 15, 0.71, 0.42, 28, white, 2)
-	elseif t == "VictoryPose" then
-		-- Microphone
-		makeIconShape(badge, 13, 13, 0.4, 0.36, 0, white, 7)
-		makeIconShape(badge, 6, 18, 0.6, 0.62, -38, white, 2)
-	end
+	drawGlyph(badge, glyph, tint, dark, white, text)
 
 	-- Shop trails and effects show their own colour as a dot on the tile.
 	if typeof(reward.Color) == "Color3" then
@@ -6666,7 +7380,7 @@ local shopAction = remotes:WaitForChild("ShopAction")
 local shopStateEvent = remotes:WaitForChild("ShopState")
 local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
 
-local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {} }
+local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {} }
 
 shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
@@ -6684,14 +7398,17 @@ addCorner(shopButton, 0.5)
 layoutHud()
 
 shopPanel = makeRbxPanel("ShopPanel", "Cosmetics", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabShop", "Shop", 128, 76)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 210, 76)
+local shopTabShop = makeRbxTab(shopPanel, "TabCoins", "Coins", 128, 70)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 204, 68)
+local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 278, 80)
+local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 364, 92)
 local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
 local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
 shopCoinsLabel.TextColor3 = UI.Gold
+local ROBUX = Config.Robux or { Bundles = {}, CoinPacks = {} }
 
--- Shop tab content
+-- Coins tab content (the existing cosmetic shop)
 local shopScroll = Instance.new("ScrollingFrame")
 shopScroll.Name = "ShopItems"
 shopScroll.Position = UDim2.fromOffset(12, 58)
@@ -6718,20 +7435,184 @@ equipScroll.Visible = false
 equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
 
-local function setShopTab(tabName)
-	local isShop = tabName == "Shop"
-	shopScroll.Visible = isShop
-	equipScroll.Visible = not isShop
-	setTabActive(shopTabShop, isShop, SHOP_THEME)
-	setTabActive(shopTabEquip, not isShop, SHOP_THEME)
+-- Bundles tab content (one-time GamePass bundles, built from Config.Robux)
+local bundlesScroll = Instance.new("ScrollingFrame")
+bundlesScroll.Name = "BundleItems"
+bundlesScroll.Position = UDim2.fromOffset(12, 58)
+bundlesScroll.Size = UDim2.new(1, -24, 1, -68)
+bundlesScroll.BackgroundTransparency = 1
+bundlesScroll.BorderSizePixel = 0
+bundlesScroll.ScrollBarThickness = 5
+bundlesScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+bundlesScroll.CanvasSize = UDim2.new()
+bundlesScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+bundlesScroll.Visible = false
+bundlesScroll.ZIndex = 21
+bundlesScroll.Parent = shopPanel
+
+-- Buy Coins tab content (repeatable Developer Product coin packs)
+local packsScroll = Instance.new("ScrollingFrame")
+packsScroll.Name = "CoinPackItems"
+packsScroll.Position = UDim2.fromOffset(12, 58)
+packsScroll.Size = UDim2.new(1, -24, 1, -68)
+packsScroll.BackgroundTransparency = 1
+packsScroll.BorderSizePixel = 0
+packsScroll.ScrollBarThickness = 5
+packsScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+packsScroll.CanvasSize = UDim2.new()
+packsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+packsScroll.Visible = false
+packsScroll.ZIndex = 21
+packsScroll.Parent = shopPanel
+
+local bundleRows = {}
+for index, bundle in ROBUX.Bundles or {} do
+	local card = Instance.new("Frame")
+	card.Name = "Bundle_" .. tostring(bundle.Id)
+	card.Position = UDim2.fromOffset(0, (index - 1) * 106)
+	card.Size = UDim2.new(1, -8, 0, 98)
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = bundlesScroll
+	addPixelCorner(card, 10)
+	local stroke = addLightStroke(card, 0.35, 1, UI.Gold)
+
+	local items = bundle.Items or {}
+	for i, item in items do
+		buildRewardIcon(card, item, UDim2.fromOffset(32 + (i - 1) * 44, 36), 0.9)
+	end
+	local nameX = 32 + math.max(1, #items) * 44 + 6
+	local nameLbl = newLabel(card, "BundleName", tostring(bundle.Name), 16, UI.Gold, UDim2.fromOffset(nameX, 12), UDim2.new(1, -(nameX + 190), 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.FontBold
+	nameLbl.ZIndex = 23
+	local names = {}
+	for _, item in items do
+		table.insert(names, tostring(item.Name or item.Id))
+	end
+	local itemsLbl = newLabel(card, "BundleItems", table.concat(names, "  •  "), 12, UI.TextSoft, UDim2.fromOffset(nameX, 38), UDim2.new(1, -(nameX + 190), 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	itemsLbl.Font = UI.Font
+	itemsLbl.TextWrapped = true
+	itemsLbl.TextYAlignment = Enum.TextYAlignment.Top
+	itemsLbl.ZIndex = 23
+
+	local btn = makeActionButton(card, "BundleButton", 14)
+	btn.AnchorPoint = Vector2.new(1, 0.5)
+	btn.Position = UDim2.new(1, -12, 0.5, 0)
+	btn.Size = UDim2.fromOffset(172, 38)
+	btn.Activated:Connect(function()
+		if btn:GetAttribute("State") == "premium" then
+			shopAction:FireServer("buyBundle", bundle.Id)
+		end
+	end)
+
+	bundleRows[index] = { bundle = bundle, button = btn, stroke = stroke }
 end
-setShopTab("Shop")
+if #bundleRows == 0 then
+	local empty = newLabel(bundlesScroll, "EmptyBundles", "No bundles yet.", 14, UI.TextSoft, UDim2.fromOffset(12, 24), UDim2.new(1, -24, 0, 40), Vector2.new(0, 0))
+	empty.Font = UI.Font
+	empty.ZIndex = 23
+end
+
+local packRows = {}
+for index, pack in ROBUX.CoinPacks or {} do
+	local card = Instance.new("Frame")
+	card.Name = "Pack_" .. tostring(pack.Id)
+	card.Position = UDim2.fromOffset(0, (index - 1) * 98)
+	card.Size = UDim2.new(1, -8, 0, 90)
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = packsScroll
+	addPixelCorner(card, 10)
+	local stroke = addLightStroke(card, 0.5, 1, UI.Teal)
+
+	buildRewardIcon(card, { Id = tostring(pack.Id), Type = "Coins", Amount = pack.Coins }, UDim2.fromOffset(36, 45), 1.15)
+
+	local nameLbl = newLabel(card, "PackName", tostring(pack.Name), 17, UI.Text, UDim2.fromOffset(72, 16), UDim2.new(1, -270, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.FontBold
+	nameLbl.ZIndex = 23
+	local subLbl = newLabel(card, "PackSub", "Adds " .. tostring(pack.Coins) .. " coins for good. Repeatable.", 12, UI.TextSoft, UDim2.fromOffset(72, 42), UDim2.new(1, -270, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	subLbl.Font = UI.Font
+	subLbl.ZIndex = 23
+
+	local btn = makeActionButton(card, "PackButton", 14)
+	btn.AnchorPoint = Vector2.new(1, 0.5)
+	btn.Position = UDim2.new(1, -12, 0.5, 0)
+	btn.Size = UDim2.fromOffset(172, 38)
+	btn.Activated:Connect(function()
+		if btn:GetAttribute("State") == "premium" then
+			shopAction:FireServer("buyCoins", pack.Id)
+		end
+	end)
+
+	packRows[index] = { pack = pack, button = btn, stroke = stroke }
+end
+
+local function refreshRobuxPages()
+	local ownedBundles = shopInfo.bundlesOwned or {}
+	for _, row in bundleRows do
+		local bundle = row.bundle
+		if ownedBundles[bundle.Id] then
+			setTrackButton(row.button, "Owned", "claimed")
+			row.stroke.Color = UI.Green
+			row.stroke.Transparency = 0.2
+		elseif not bundle.GamePassId or bundle.GamePassId == 0 then
+			setTrackButton(row.button, "Coming soon", "locked")
+			row.stroke.Color = UI.Gold
+			row.stroke.Transparency = 0.55
+		else
+			setTrackButton(row.button, "Buy for " .. tostring(bundle.RobuxPrice or 0) .. " Robux", "premium")
+			row.stroke.Color = UI.Gold
+			row.stroke.Transparency = 0.25
+		end
+	end
+	for _, row in packRows do
+		local pack = row.pack
+		if not pack.ProductId or pack.ProductId == 0 then
+			setTrackButton(row.button, "Coming soon", "locked")
+			row.stroke.Color = UI.Teal
+			row.stroke.Transparency = 0.6
+		else
+			setTrackButton(row.button, "Buy for " .. tostring(pack.RobuxPrice or 0) .. " Robux", "premium")
+			row.stroke.Color = UI.Teal
+			row.stroke.Transparency = 0.25
+		end
+	end
+end
+
+local shopPages = {
+	Coins = shopScroll,
+	Equip = equipScroll,
+	Bundles = bundlesScroll,
+	["Buy Coins"] = packsScroll,
+}
+
+local function setShopTab(tabName)
+	for pageName, page in shopPages do
+		page.Visible = pageName == tabName
+	end
+	setTabActive(shopTabShop, tabName == "Coins", SHOP_THEME)
+	setTabActive(shopTabEquip, tabName == "Equip", SHOP_THEME)
+	setTabActive(shopTabBundles, tabName == "Bundles", SHOP_THEME)
+	setTabActive(shopTabBuyCoins, tabName == "Buy Coins", SHOP_THEME)
+	if tabName == "Bundles" or tabName == "Buy Coins" then
+		refreshRobuxPages()
+	end
+end
+setShopTab("Coins")
 
 shopTabShop.Activated:Connect(function()
-	setShopTab("Shop")
+	setShopTab("Coins")
 end)
 shopTabEquip.Activated:Connect(function()
 	setShopTab("Equip")
+end)
+shopTabBundles.Activated:Connect(function()
+	setShopTab("Bundles")
+end)
+shopTabBuyCoins.Activated:Connect(function()
+	setShopTab("Buy Coins")
 end)
 
 local cosmeticTypeOrder = {
@@ -6742,6 +7623,7 @@ local cosmeticTypeOrder = {
 	"ShoveSkin",
 	"RingOutEffect",
 	"Aura",
+	"Pose",
 	"VictoryEmote",
 	"VictoryPose",
 }
@@ -6754,6 +7636,7 @@ local cosmeticGroupTitles = {
 	ShoveSkin = "Shove skins",
 	RingOutEffect = "Ring-out effects",
 	Aura = "Auras",
+	Pose = "Victory poses & stances",
 	VictoryEmote = "Victory emotes",
 	VictoryPose = "Victory poses",
 }
@@ -6766,6 +7649,7 @@ local shopTypeLabels = {
 	ShoveSkin = "Shove skin",
 	RingOutEffect = "Ring-out effect",
 	Aura = "Aura",
+	Pose = "Pose",
 	VictoryEmote = "Victory emote",
 	VictoryPose = "Victory pose",
 }
@@ -6833,6 +7717,42 @@ for index, item in SHOP_ITEMS do
 	}
 end
 
+-- Every cosmetic the game knows, so anything in shopOwned (bought, bundle or
+-- pass) can be listed and equipped even when it is not a coin shop item.
+local cosmeticById = {}
+do
+	local function register(item, source)
+		if type(item) == "table" and type(item.Id) == "string" and type(item.Type) == "string" then
+			if not cosmeticById[item.Id] then
+				cosmeticById[item.Id] = {
+					Id = item.Id,
+					Type = item.Type,
+					Name = item.Name,
+					Color = item.Color,
+					Source = source,
+				}
+			end
+		end
+	end
+	for _, item in SHOP_ITEMS do
+		register(item, "Shop")
+	end
+	for _, tier in BP.Tiers do
+		for _, track in { "Free", "Premium" } do
+			for _, reward in tier[track] or {} do
+				if reward.Type ~= "Coins" then
+					register(reward, "Pass")
+				end
+			end
+		end
+	end
+	for _, bundle in ROBUX.Bundles or {} do
+		for _, item in bundle.Items or {} do
+			register(item, "Bundle")
+		end
+	end
+end
+
 local function collectOwnedByType()
 	local byType = {}
 	local seen = {}
@@ -6859,16 +7779,17 @@ local function collectOwnedByType()
 		for _, track in { "Free", "Premium" } do
 			for idx, reward in tier[track] or {} do
 				if reward.Type ~= "Coins" and claimed[rewardKey(tier.Tier, track, idx, reward)] == true then
-					addItem(reward.Type, reward.Id, reward.Name, nil, "Pass")
+					addItem(reward.Type, reward.Id, reward.Name, reward.Color, "Pass")
 				end
 			end
 		end
 	end
 
-	-- Shop bought cosmetics
-	for _, item in SHOP_ITEMS do
-		if owned[item.Id] == true then
-			addItem(item.Type, item.Id, item.Name, item.Color, "Shop")
+	-- Anything in shopOwned: coin shop purchases and Robux bundle unlocks
+	for itemId in owned do
+		local meta = cosmeticById[itemId]
+		if meta and owned[itemId] == true then
+			addItem(meta.Type, meta.Id, meta.Name, meta.Color, meta.Source)
 		end
 	end
 
@@ -6931,7 +7852,9 @@ local function rebuildEquipTab()
 				nameLbl.Font = UI.FontBold
 				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLbl.ZIndex = 23
-				local sourceLbl = newLabel(row, "SourceLabel", if item.Source == "Pass" then "Battle Pass" else "Shop", 11, if item.Source == "Pass" then UI.Gold else UI.Teal, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+							local sourceText = if item.Source == "Pass" then "Battle Pass" elseif item.Source == "Bundle" then "Bundle" else "Shop"
+				local sourceColor = if item.Source == "Pass" then UI.Gold elseif item.Source == "Bundle" then Color3.fromRGB(255, 130, 80) else UI.Teal
+				local sourceLbl = newLabel(row, "SourceLabel", sourceText, 11, sourceColor, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 				sourceLbl.Font = UI.Font
 				sourceLbl.ZIndex = 23
 
@@ -6998,6 +7921,7 @@ refreshShopUi = function()
 		row.stroke.Thickness = if isEquipped then 2 else 1
 	end
 
+refreshRobuxPages()
 	rebuildEquipTab()
 end
 
@@ -7084,6 +8008,7 @@ shopStateEvent.OnClientEvent:Connect(function(state)
 	end
 	shopInfo.coins = tonumber(state.coins) or 0
 	shopInfo.owned = state.owned or {}
+	shopInfo.bundlesOwned = state.bundlesOwned or {}
 	if type(state.passClaimed) == "table" then
 		shopInfo.passClaimed = state.passClaimed
 	end
@@ -7706,7 +8631,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="22">
+  <Item class="Workspace" referent="23">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

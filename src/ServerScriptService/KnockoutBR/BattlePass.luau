@@ -219,6 +219,77 @@ local function applyAura(player)
 end
 
 -- ============================================================================
+-- Poses (code-built arm and body poses on the R6/R15 rig, no assets)
+-- ============================================================================
+
+local groundPose = false -- true between rounds: equipped poses play their idle stance
+
+local function clearPose(character)
+	if not character then
+		return
+	end
+	for _, joint in character:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			local base = joint:GetAttribute("PoseBaseC0")
+			if typeof(base) == "CFrame" then
+				joint.C0 = base
+			end
+		end
+	end
+end
+
+local function applyPoseTable(character, poseTable)
+	clearPose(character)
+	if not poseTable then
+		return
+	end
+	for _, joint in character:GetDescendants() do
+		if joint:IsA("Motor6D") then
+			local angles = poseTable[joint.Name]
+			if type(angles) == "table" then
+				local base = joint:GetAttribute("PoseBaseC0")
+				if typeof(base) ~= "CFrame" then
+					base = joint.C0
+					joint:SetAttribute("PoseBaseC0", base)
+				end
+				joint.C0 = base * CFrame.Angles(math.rad(angles[1] or 0), math.rad(angles[2] or 0), math.rad(angles[3] or 0))
+			end
+		end
+	end
+end
+
+-- mode = "idle" (on the ground between rounds) or "podium" (after a win).
+local function setCharacterPose(player, mode)
+	local character = player and player.Character
+	if not character then
+		return
+	end
+	local pass = Economy.getPass(player)
+	local poseId = pass and pass.equipped and pass.equipped.Pose
+	local poses = Config.Poses
+	local poseDef = poseId and type(poses) == "table" and poses[poseId] or nil
+	local poseTable = poseDef and poseDef[mode] or nil
+	applyPoseTable(character, poseTable)
+end
+
+local function applyIdlePose(player)
+	if groundPose then
+		setCharacterPose(player, "idle")
+	else
+		clearPose(player and player.Character)
+	end
+end
+
+-- Called by RoundManager when the phase changes to or from the ground
+-- (Intermission = fighters waiting on the pads, Podium/Active = not on the ground).
+function BattlePass.setGroundPose(enabled)
+	groundPose = enabled == true
+	for _, player in Players:GetPlayers() do
+		pcall(applyIdlePose, player)
+	end
+end
+
+-- ============================================================================
 -- State to the client
 -- ============================================================================
 
@@ -311,6 +382,8 @@ local function applyReward(player, pass, reward)
 		applyAura(player)
 	elseif reward.Type == "Title" then
 		applyOverheadTitle(player)
+	elseif reward.Type == "Pose" then
+		pcall(applyIdlePose, player)
 	end
 end
 
@@ -361,6 +434,8 @@ function BattlePass.applyEquipped(player, itemType)
 		pcall(applyAura, player)
 	elseif itemType == "Title" then
 		pcall(applyOverheadTitle, player)
+	elseif itemType == "Pose" then
+		pcall(applyIdlePose, player)
 	end
 end
 
@@ -436,12 +511,21 @@ function BattlePass.onAbility(fighter, abilityId)
 	end)
 end
 
--- A real player was knocked out: show their equipped ring-out effect.
-function BattlePass.onEliminated(fighter)
-	if not fighter or fighter.isBot or not fighter.player then
+-- A ring-out just happened. The ring-out effect belongs to the KNOCKER (the
+-- real player who got credit), and it fires at the victim's position. When a
+-- bot or nobody gets credit, the victim's own effect still shows if they are a
+-- real player, so an equipped effect is never silent.
+function BattlePass.onEliminated(victim, credit)
+	local owner = nil
+	if credit and not credit.isBot and credit.player then
+		owner = credit.player
+	elseif victim and not victim.isBot and victim.player then
+		owner = victim.player
+	end
+	if not owner then
 		return
 	end
-	local pass = Economy.getPass(fighter.player)
+	local pass = Economy.getPass(owner)
 	if not pass then
 		return
 	end
@@ -449,7 +533,7 @@ function BattlePass.onEliminated(fighter)
 	if not kind then
 		return
 	end
-	local root = fighter.root
+	local root = victim and victim.root
 	local position = (root and root.Parent) and root.Position or Vector3.new(0, Config.Round.FallKillY, 0)
 	pcall(function()
 		if kind == "ko_confetti_pop" then
@@ -468,13 +552,15 @@ function BattlePass.onEliminated(fighter)
 	end)
 end
 
--- The winner is on the podium: Wave emote and Mic Drop pose effects.
+-- The winner is on the podium: the equipped Pose plays its podium stance,
+-- plus the older Victory Emote / Mic Drop effects if they are equipped.
 function BattlePass.onVictory(fighter)
 	local pass = fighter and fighter.player and Economy.getPass(fighter.player)
 	if not pass then
 		return
 	end
 	local root, humanoid = fighter.root, fighter.humanoid
+	pcall(setCharacterPose, fighter.player, "podium")
 	pcall(function()
 		if pass.equipped.VictoryEmote == "emote_wave" and humanoid and humanoid.Parent then
 			local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -563,6 +649,7 @@ function BattlePass.start()
 			task.wait(0.3)
 			pcall(applyAura, player)
 			pcall(applyOverheadTitle, player)
+			pcall(applyIdlePose, player)
 		end)
 		task.spawn(function()
 			BattlePass.checkPremium(player)
@@ -573,6 +660,7 @@ function BattlePass.start()
 					sendState(player)
 					pcall(applyAura, player)
 					pcall(applyOverheadTitle, player)
+					pcall(applyIdlePose, player)
 				end
 			end)
 			task.delay(4, function()
@@ -580,6 +668,7 @@ function BattlePass.start()
 					sendState(player)
 					pcall(applyAura, player)
 					pcall(applyOverheadTitle, player)
+					pcall(applyIdlePose, player)
 				end
 			end)
 		end)

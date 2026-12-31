@@ -2,15 +2,17 @@
 	SHOVE OFF! - ShopService (ModuleScript, server only)
 	Location: ServerScriptService.KnockoutBR.ShopService
 
-	Coin Cosmetic Shop & unified Equip/Unequip service:
+	Coin Cosmetic Shop, unified Equip/Unequip service and Robux prompts:
 	  * ShopAction:FireServer("buy", itemId)       -- buy a Config.Shop item with coins
-	  * ShopAction:FireServer("equip", itemId)     -- equip any owned cosmetic (Shop OR claimed Battle Pass reward)
+	  * ShopAction:FireServer("equip", itemId)     -- equip any owned cosmetic (Shop, Pass, bundle or pose)
 	  * ShopAction:FireServer("unequip", itemType) -- clear the equipped cosmetic for one Type
+	  * ShopAction:FireServer("buyBundle", id)     -- open the GamePass prompt for a bundle
+	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
 	claims live in pass.claimed, and equipped items share pass.equipped so all HUD
-	titles, overhead tags, trails, auras, and ring-out effects stay in sync.
+titles, overhead tags, trails, poses, auras, and ring-out effects stay in sync.
 ]]
 
 local Players = game:GetService("Players")
@@ -19,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 
 local Shop = Config.Shop
 local BP = Config.BattlePass
@@ -66,6 +69,23 @@ local function buildCatalog()
 			end
 		end
 	end
+
+	-- Cosmetics unlocked by Robux bundles (they land in shopOwned like a purchase).
+	for _, bundle in (Config.Robux and Config.Robux.Bundles or {}) do
+		for _, item in bundle.Items or {} do
+			if type(item) == "table" and type(item.Id) == "string" and type(item.Type) == "string" then
+				if not allCosmeticsById[item.Id] then
+					allCosmeticsById[item.Id] = {
+						Id = item.Id,
+						Type = item.Type,
+						Name = item.Name,
+						Source = "Bundle",
+					}
+				end
+				allowedTypes[item.Type] = true
+			end
+		end
+	end
 end
 
 -- True if the player owns this cosmetic from either the Shop or a claimed Battle Pass reward.
@@ -97,6 +117,7 @@ local function sendState(player)
 		owned = owned,
 		passClaimed = pass.claimed,
 		equipped = pass.equipped,
+		bundlesOwned = RobuxService.getOwnedBundles(player),
 	})
 end
 
@@ -197,6 +218,11 @@ function ShopService.init(remotes)
 	shopAction = remotes and remotes.ShopAction or nil
 	shopState = remotes and remotes.ShopState or nil
 
+	-- RobuxService tells the shop when a bundle turns owned or coins arrive.
+	RobuxService.onChange = function(player)
+		sendState(player)
+	end
+
 	if shopAction then
 		shopAction.OnServerEvent:Connect(function(player, action, arg)
 			if action == "buy" then
@@ -205,6 +231,14 @@ function ShopService.init(remotes)
 				pcall(handleEquip, player, arg)
 			elseif action == "unequip" then
 				pcall(handleUnequip, player, arg)
+			elseif action == "buyBundle" then
+				if type(arg) == "string" then
+					pcall(RobuxService.promptBundle, player, arg)
+				end
+			elseif action == "buyCoins" then
+				if type(arg) == "string" then
+					pcall(RobuxService.promptCoinPack, player, arg)
+				end
 			elseif action == "refresh" then
 				sendState(player)
 			end

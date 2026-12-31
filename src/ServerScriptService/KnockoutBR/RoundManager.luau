@@ -30,6 +30,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
+local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 local ShopService = require(script.Parent:WaitForChild("ShopService"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
@@ -332,8 +333,8 @@ eliminate = function(fighter, now)
 		isBot = fighter.isBot,
 	})
 
-	-- Battle Pass ring-out effect for a real player who was knocked out.
-	pcall(BattlePass.onEliminated, fighter)
+	-- Ring-out effect of the real player who got credit for this knock-out.
+	pcall(BattlePass.onEliminated, fighter, credit)
 
 	-- Cancel any launch that is still pushing this fighter.
 	ShoveService.cancel(fighter)
@@ -446,6 +447,7 @@ local function enterWaiting()
 	Abilities.reset()
 	Arena.reset()
 	Arena.hidePodium()
+	pcall(BattlePass.setGroundPose, false)
 
 	broadcastState()
 end
@@ -507,6 +509,9 @@ local function enterIntermission()
 		end
 	end
 
+	-- Between rounds, real players on the pads play their equipped idle stance.
+	pcall(BattlePass.setGroundPose, true)
+
 	broadcastState()
 end
 
@@ -523,6 +528,9 @@ local function enterActive()
 			unfreezeFighter(fighter)
 		end
 	end
+
+	-- The round is live: clear the idle stance so everyone can move freely.
+	pcall(BattlePass.setGroundPose, false)
 
 	Arena.startCrumble()
 	OrbService.start(fighters, onOrbPickup)
@@ -627,6 +635,7 @@ function RoundManager.start()
 	Economy.init(Remotes)
 	BattlePass.start()
 	ShopService.start()
+	RobuxService.start()
 
 	-- A player who joins while a round is already being set up or played is too
 	-- late for that round, so they only watch it. They have no character for
