@@ -224,37 +224,11 @@ end
 
 local groundPose = false -- true between rounds: equipped poses play their idle stance
 
+-- The character attribute tells every client which pose to draw
+-- (see PoseClient.client.luau). No attribute = normal animations.
 local function clearPose(character)
-	if not character then
-		return
-	end
-	for _, joint in character:GetDescendants() do
-		if joint:IsA("Motor6D") then
-			local base = joint:GetAttribute("PoseBaseC0")
-			if typeof(base) == "CFrame" then
-				joint.C0 = base
-			end
-		end
-	end
-end
-
-local function applyPoseTable(character, poseTable)
-	clearPose(character)
-	if not poseTable then
-		return
-	end
-	for _, joint in character:GetDescendants() do
-		if joint:IsA("Motor6D") then
-			local angles = poseTable[joint.Name]
-			if type(angles) == "table" then
-				local base = joint:GetAttribute("PoseBaseC0")
-				if typeof(base) ~= "CFrame" then
-					base = joint.C0
-					joint:SetAttribute("PoseBaseC0", base)
-				end
-				joint.C0 = base * CFrame.Angles(math.rad(angles[1] or 0), math.rad(angles[2] or 0), math.rad(angles[3] or 0))
-			end
-		end
+	if character then
+		character:SetAttribute("Pose", nil)
 	end
 end
 
@@ -266,10 +240,11 @@ local function setCharacterPose(player, mode)
 	end
 	local pass = Economy.getPass(player)
 	local poseId = pass and pass.equipped and pass.equipped.Pose
-	local poses = Config.Poses
-	local poseDef = poseId and type(poses) == "table" and poses[poseId] or nil
-	local poseTable = poseDef and poseDef[mode] or nil
-	applyPoseTable(character, poseTable)
+	if poseId and type(Config.Poses) == "table" and Config.Poses[poseId] then
+		character:SetAttribute("Pose", poseId .. "/" .. mode)
+	else
+		clearPose(character)
+	end
 end
 
 local function applyIdlePose(player)

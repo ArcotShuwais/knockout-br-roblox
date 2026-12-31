@@ -467,11 +467,33 @@ Config.Shop = {
 }
 
 -- ============================================================================
+-- ITEM ICONS (uploaded logos from assets/logos/, one per item Id)
+-- An item listed here shows its logo in the Shop, Equip tab and Battle Pass.
+-- Items without an entry keep their code-drawn tile (UI.TileColors in the HUD).
+-- ============================================================================
+Config.ItemIcons = {
+	title_rookie = "rbxassetid://127737876861484",
+	title_unstoppable = "rbxassetid://86307921885836",
+	title_ring_king = "rbxassetid://76115553551147",
+	trail_shove_neon_cyan = "rbxassetid://79694301178925",
+	trail_shove_crimson = "rbxassetid://79304695657744",
+	trail_shove_gold = "rbxassetid://89253766231266",
+	trail_dash_electric_spark = "rbxassetid://98713202784502",
+	trail_dash_emerald = "rbxassetid://94527235784302",
+	ko_confetti_pop = "rbxassetid://93329672631955",
+	ko_lightning_strike = "rbxassetid://92966364090949",
+	ko_ice_shatter = "rbxassetid://71820128208170",
+	ko_starburst = "rbxassetid://95513176382890",
+}
+
+-- ============================================================================
 -- POSES (code-built character poses, no animation assets)
 -- One entry per pose Id sold in Config.Shop. Each pose has up to two tables of
--- joint angles in degrees, keyed by Motor6D joint name (works on R6 and R15):
---   idle   - the stance played on the ground between rounds
---   podium - the pose played on the podium after winning a round
+-- joint angles in degrees per rig, keyed by joint name:
+--   idle / idleR15     - the stance played on the ground between rounds
+--   podium / podiumR15 - the pose played on the podium after winning a round
+-- R6 and R15 joints have different names and axes, so each rig has its own
+-- table. R15: +Z lifts a right limb outward (-Z a left one), +X swings it forward.
 -- Angle order is { X, Y, Z }. Small, mirrored angles keep the pose readable.
 -- ============================================================================
 Config.Poses = {
@@ -489,6 +511,22 @@ Config.Poses = {
 			["Right Hip"] = { 0, 0, 8 },
 			["Left Hip"] = { 0, 0, -8 },
 		},
+		idleR15 = {
+			RightShoulder = { 0, 0, 42 },
+			RightElbow = { 0, 0, -95 },
+			LeftShoulder = { 0, 0, -42 },
+			LeftElbow = { 0, 0, 95 },
+			RightHip = { 0, 0, 8 },
+			LeftHip = { 0, 0, -8 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 168 },
+			LeftShoulder = { 0, 0, -42 },
+			LeftElbow = { 0, 0, 95 },
+			RightHip = { 0, 0, 8 },
+			LeftHip = { 0, 0, -8 },
+			Neck = { 10, 0, 0 },
+		},
 	},
 	pose_victory_flex = {
 		idle = {
@@ -501,6 +539,17 @@ Config.Poses = {
 			["Left Shoulder"] = { 0, 0, 130 },
 			["Left Elbow"] = { 0, 0, 70 },
 			["Waist"] = { 0, 18, 0 },
+		},
+		idleR15 = {
+			RightShoulder = { 0, 0, 28 },
+			LeftShoulder = { 0, 0, -28 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 92 },
+			RightElbow = { 0, 0, 105 },
+			LeftShoulder = { 0, 0, -92 },
+			LeftElbow = { 0, 0, -105 },
+			Waist = { 0, 14, 0 },
 		},
 	},
 	pose_victory_cheer = {
@@ -515,6 +564,19 @@ Config.Poses = {
 			["Left Hip"] = { 0, 0, -14 },
 			["Neck"] = { -14, 0, 0 },
 		},
+		idleR15 = {
+			RightShoulder = { 0, 0, 14 },
+			RightElbow = { 70, 0, 0 },
+			LeftShoulder = { 0, 0, -14 },
+			LeftElbow = { 70, 0, 0 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 150 },
+			LeftShoulder = { 0, 0, -150 },
+			RightHip = { 0, 0, 16 },
+			LeftHip = { 0, 0, -16 },
+			Neck = { 16, 0, 0 },
+		},
 	},
 	pose_victory_bow = {
 		idle = {
@@ -527,6 +589,19 @@ Config.Poses = {
 			["Neck"] = { 18, 0, 0 },
 			["Right Shoulder"] = { 26, 0, -16 },
 			["Left Shoulder"] = { 26, 0, 16 },
+		},
+		idleR15 = {
+			RightShoulder = { -25, 0, 0 },
+			RightElbow = { 40, 0, 0 },
+			LeftShoulder = { -25, 0, 0 },
+			LeftElbow = { 40, 0, 0 },
+		},
+		podiumR15 = {
+			Waist = { -48, 0, 0 },
+			Neck = { -14, 0, 0 },
+			RightShoulder = { 35, 0, -15 },
+			RightElbow = { 95, 0, 0 },
+			LeftShoulder = { -45, 0, -20 },
 		},
 	},
 	pose_victory_legend = {
@@ -541,6 +616,21 @@ Config.Poses = {
 			["Left Hip"] = { 0, 0, -16 },
 			["Waist"] = { 0, 0, 0 },
 			["Neck"] = { -18, 0, 0 },
+		},
+		idleR15 = {
+			RightShoulder = { 35, 0, 0 },
+			RightElbow = { 95, 0, -40 },
+			LeftShoulder = { 35, 0, 0 },
+			LeftElbow = { 95, 0, 40 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 130 },
+			LeftShoulder = { 0, 0, -65 },
+			LeftElbow = { 0, 0, -15 },
+			Waist = { 0, 0, -14 },
+			RightHip = { 0, 0, 24 },
+			LeftHip = { 0, 0, -10 },
+			Neck = { 14, 0, 0 },
 		},
 	},
 }
@@ -1954,37 +2044,11 @@ end
 
 local groundPose = false -- true between rounds: equipped poses play their idle stance
 
+-- The character attribute tells every client which pose to draw
+-- (see PoseClient.client.luau). No attribute = normal animations.
 local function clearPose(character)
-	if not character then
-		return
-	end
-	for _, joint in character:GetDescendants() do
-		if joint:IsA("Motor6D") then
-			local base = joint:GetAttribute("PoseBaseC0")
-			if typeof(base) == "CFrame" then
-				joint.C0 = base
-			end
-		end
-	end
-end
-
-local function applyPoseTable(character, poseTable)
-	clearPose(character)
-	if not poseTable then
-		return
-	end
-	for _, joint in character:GetDescendants() do
-		if joint:IsA("Motor6D") then
-			local angles = poseTable[joint.Name]
-			if type(angles) == "table" then
-				local base = joint:GetAttribute("PoseBaseC0")
-				if typeof(base) ~= "CFrame" then
-					base = joint.C0
-					joint:SetAttribute("PoseBaseC0", base)
-				end
-				joint.C0 = base * CFrame.Angles(math.rad(angles[1] or 0), math.rad(angles[2] or 0), math.rad(angles[3] or 0))
-			end
-		end
+	if character then
+		character:SetAttribute("Pose", nil)
 	end
 end
 
@@ -1996,10 +2060,11 @@ local function setCharacterPose(player, mode)
 	end
 	local pass = Economy.getPass(player)
 	local poseId = pass and pass.equipped and pass.equipped.Pose
-	local poses = Config.Poses
-	local poseDef = poseId and type(poses) == "table" and poses[poseId] or nil
-	local poseTable = poseDef and poseDef[mode] or nil
-	applyPoseTable(character, poseTable)
+	if poseId and type(Config.Poses) == "table" and Config.Poses[poseId] then
+		character:SetAttribute("Pose", poseId .. "/" .. mode)
+	else
+		clearPose(character)
+	end
 end
 
 local function applyIdlePose(player)
@@ -3114,6 +3179,7 @@ local function toSaveRecord(value)
 		passEquipped = {},
 		shopOwned = {},
 		receipts = {},
+		bundleGrants = {},
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -3558,8 +3624,7 @@ function Economy.grantBundleBonus(player, bundleId, coins)
 	end
 
 	data.bundleGrants[bundleId] = true
-	data.coinsTotal += coins
-	data.coinsRound += coins
+	data.coinsTotal += coins -- not counted in "coins this round"
 	local ok = saveNow(player, data, true)
 	if ok then
 		if gameFx then
@@ -3577,7 +3642,6 @@ function Economy.grantBundleBonus(player, bundleId, coins)
 	-- Save failed: undo, so a later retry pays out once and only once.
 	data.bundleGrants[bundleId] = nil
 	data.coinsTotal -= coins
-	data.coinsRound -= coins
 	return false
 end
 
@@ -3755,8 +3819,7 @@ function Economy.grantPurchase(player, purchaseId, coins)
 	end
 
 	data.receipts[purchaseId] = true
-	data.coinsTotal += coins
-	data.coinsRound += coins
+	data.coinsTotal += coins -- not counted in "coins this round"
 	local ok = saveNow(player, data, true)
 	if ok then
 		if gameFx then
@@ -3774,7 +3837,6 @@ function Economy.grantPurchase(player, purchaseId, coins)
 	-- Save failed: undo, so a later retry pays out once and only once.
 	data.receipts[purchaseId] = nil
 	data.coinsTotal -= coins
-	data.coinsRound -= coins
 	return false
 end
 
@@ -6969,7 +7031,7 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		amount.Name = "Amount"
 		amount.BackgroundTransparency = 1
 		amount.AnchorPoint = Vector2.new(0.5, 0.5)
-		amount.Position = UDim2.fromScale(0.5, 0.42)
+		amount.Position = UDim2.fromScale(0.5, 0.49)
 		amount.Size = UDim2.fromScale(0.68, 0.42)
 		amount.Font = UI.FontBold
 		amount.Text = tostring(text or "")
@@ -7138,6 +7200,8 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 	end
 end
 
+UI.LogoImages = {} -- every logo ImageLabel built at startup, preloaded below
+
 -- Returns the 40x40 tile and a shade frame that mutes it while locked.
 local function buildRewardIcon(parent, reward, pos, scale)
 	local id = tostring(reward.Id or "")
@@ -7178,10 +7242,29 @@ local function buildRewardIcon(parent, reward, pos, scale)
 		uiScale.Parent = badge
 	end
 
-	drawGlyph(badge, glyph, tint, dark, white, text)
+	-- An uploaded logo (Config.ItemIcons) replaces the code-drawn tile.
+	local logo = Config.ItemIcons and Config.ItemIcons[id]
+	if logo then
+		badge.BackgroundTransparency = 1
+		local image = Instance.new("ImageLabel")
+		image.Name = "Logo"
+		image.Size = UDim2.fromScale(1, 1)
+		image.BackgroundTransparency = 1
+		image.Image = logo
+		-- Title logos are wide badges: show all of them. The rest are square tiles.
+		image.ScaleType = if t == "Title" then Enum.ScaleType.Fit else Enum.ScaleType.Crop
+		image.ZIndex = 24
+		image.Parent = badge
+		if UI.LogoImages then
+			table.insert(UI.LogoImages, image)
+		end
+		addPixelCorner(image, 8)
+	else
+		drawGlyph(badge, glyph, tint, dark, white, text)
+	end
 
 	-- Shop trails and effects show their own colour as a dot on the tile.
-	if typeof(reward.Color) == "Color3" then
+	if not logo and typeof(reward.Color) == "Color3" then
 		local dot = makeIconShape(badge, 13, 13, 0.93, 0.93, 0, reward.Color, 7)
 		dot.ZIndex = 26
 		addLightStroke(dot, 0, 2, UI.Card)
@@ -7311,8 +7394,12 @@ local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
 	local nameLbl = newLabel(card, "RewardName", rewardNames(list), 12, UI.Text, UDim2.fromOffset(60, 5), UDim2.new(1, -68, 1, -39), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	nameLbl.Font = UI.Font
 	nameLbl.TextWrapped = true
-	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLbl.TextScaled = true -- long names shrink to two lines instead of being cut
 	nameLbl.ZIndex = 23
+	local nameLimit = Instance.new("UITextSizeConstraint")
+	nameLimit.MaxTextSize = 12
+	nameLimit.MinTextSize = 8
+	nameLimit.Parent = nameLbl
 
 	local btn = makeActionButton(card, name .. "Button", 13)
 	btn.AnchorPoint = Vector2.new(0, 1)
@@ -7674,7 +7761,7 @@ shopPassPage.BackgroundTransparency = 1
 shopPassPage.Visible = false
 shopPassPage.ZIndex = 21
 shopPassPage.Parent = shopPanel
-makeHowToGetLine("Pass", "How to get: earn XP in matches (coins from matches and quests); Premium is bought with Robux.")
+makeHowToGetLine("Pass", "How to get: earn XP in matches and quests. Premium costs Robux.")
 
 do
 	local xpBar = Instance.new("Frame")
@@ -7696,7 +7783,7 @@ do
 	addPixelCorner(shopPassXpFill, 4)
 	addGradient(shopPassXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
-	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 13, UI.Gold, UDim2.fromOffset(0, 12), UDim2.new(1, 0, 0, 18), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 12, UI.Gold, UDim2.new(1, -2, 0, -19), UDim2.fromOffset(230, 16), Vector2.new(1, 0), Enum.TextXAlignment.Right)
 	shopPassTierLabel.Font = UI.FontBold
 	shopPassTierLabel.ZIndex = 23
 
@@ -7704,8 +7791,8 @@ do
 	local railW = 60
 	local rail = Instance.new("Frame")
 	rail.Name = "ShopPassRail"
-	rail.Position = UDim2.fromOffset(0, 34)
-	rail.Size = UDim2.new(0, railW, 1, -34)
+	rail.Position = UDim2.fromOffset(0, 40)
+	rail.Size = UDim2.new(0, railW, 1, -47)
 	rail.BackgroundTransparency = 1
 	rail.ZIndex = 22
 	rail.Parent = shopPassPage
@@ -7730,8 +7817,8 @@ do
 
 	local shopPassScroll = Instance.new("ScrollingFrame")
 	shopPassScroll.Name = "ShopPassTiers"
-	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 34)
-	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -34)
+	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 12)
+	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -12)
 	shopPassScroll.BackgroundTransparency = 1
 	shopPassScroll.BorderSizePixel = 0
 	shopPassScroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -7745,24 +7832,24 @@ do
 		local col = Instance.new("Frame")
 		col.Name = "Tier" .. tostring(tier.Tier)
 		col.Position = UDim2.fromOffset((index - 1) * (COL_W + COL_GAP), 1)
-		col.Size = UDim2.new(0, COL_W, 1, -11)
+		col.Size = UDim2.new(0, COL_W, 1, -8)
 		col.BackgroundTransparency = 1
 		col.ZIndex = 22
 		col.Parent = shopPassScroll
 
-		local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(58, 24), Vector2.new(0, 0))
+		local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(58, 22), Vector2.new(0, 0))
 		badge.Font = UI.FontBold
 		badge.BackgroundTransparency = 0
 		badge.ZIndex = 23
 		addPixelCorner(badge, 12)
-		local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(66, 0), UDim2.new(1, -70, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+		local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(66, 0), UDim2.new(1, -70, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 		xpLabel.Font = UI.FontBold
 		xpLabel.ZIndex = 23
 
 		local body = Instance.new("Frame")
 		body.Name = "Cards"
-		body.Position = UDim2.fromOffset(0, 30)
-		body.Size = UDim2.new(1, 0, 1, -30)
+		body.Position = UDim2.fromOffset(0, 26)
+		body.Size = UDim2.new(1, 0, 1, -26)
 		body.BackgroundTransparency = 1
 		body.ZIndex = 22
 		body.Parent = col
@@ -8225,7 +8312,7 @@ local function rebuildEquipTab()
 				nameLbl.Font = UI.FontBold
 				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLbl.ZIndex = 23
-							local sourceText = if item.Source == "Pass" then "Battle Pass" elseif item.Source == "Bundle" then "Bundle" else "Shop"
+				local sourceText = if item.Source == "Pass" then "Battle Pass" elseif item.Source == "Bundle" then "Bundle" else "Shop"
 				local sourceColor = if item.Source == "Pass" then UI.Gold elseif item.Source == "Bundle" then Color3.fromRGB(255, 130, 80) else UI.Teal
 				local sourceLbl = newLabel(row, "SourceLabel", sourceText, 11, sourceColor, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 				sourceLbl.Font = UI.Font
@@ -8294,7 +8381,7 @@ refreshShopUi = function()
 		row.stroke.Thickness = if isEquipped then 2 else 1
 	end
 
-refreshRobuxPages()
+	refreshRobuxPages()
 	rebuildEquipTab()
 end
 
@@ -8358,6 +8445,16 @@ shopClose.Activated:Connect(function()
 	setPanelVisible(nil)
 end)
 
+-- Load the logos up front so the panels never open with empty tiles.
+do
+	local logos = UI.LogoImages
+	UI.LogoImages = nil
+	task.spawn(function()
+		pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync(logos)
+		end)
+	end)
+end
 
 passStateEvent.OnClientEvent:Connect(function(state)
 	if type(state) ~= "table" then
@@ -9001,10 +9098,76 @@ end)
 ]]></string>
           </Properties>
         </Item>
+        <Item class="LocalScript" referent="23">
+          <Properties>
+            <string name="Name">PoseClient</string>
+            <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - PoseClient (LocalScript)
+	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.PoseClient
+
+	Draws the equipped poses from Config.Poses. The server (BattlePass) sets the
+	character attribute "Pose" to "<poseId>/<mode>"; every client then turns the
+	joints each frame, after the normal animations were applied. Joints
+	that a pose does not list stay straight, so a pose always looks the same.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+
+local active = {} -- [character] = { pose = attribute text, joints = { [joint] = CFrame } }
+
+local function buildJoints(character, pose)
+	local joints = {}
+	local poseId, mode = string.match(pose, "^(.-)/(.+)$")
+	local def = poseId and Config.Poses[poseId]
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not def or not humanoid then
+		return joints
+	end
+	local isR15 = humanoid.RigType == Enum.HumanoidRigType.R15
+	local angles = def[if isR15 then mode .. "R15" else mode] or {}
+	for _, joint in character:GetDescendants() do
+		-- New avatars use AnimationConstraint joints, older rigs and R6 use Motor6D.
+		if joint:IsA("Motor6D") or joint:IsA("AnimationConstraint") then
+			local a = angles[joint.Name] or { 0, 0, 0 }
+			joints[joint] = CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3]))
+		end
+	end
+	return joints
+end
+
+-- PreSimulation runs after the Animator, so these transforms win the frame.
+RunService.PreSimulation:Connect(function()
+	for character in active do
+		if not character.Parent or not character:GetAttribute("Pose") then
+			active[character] = nil
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local pose = character and character:GetAttribute("Pose")
+		if type(pose) == "string" then
+			local entry = active[character]
+			if not entry or entry.pose ~= pose then
+				entry = { pose = pose, joints = buildJoints(character, pose) }
+				active[character] = entry
+			end
+			for joint, transform in entry.joints do
+				joint.Transform = transform
+			end
+		end
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="23">
+  <Item class="Workspace" referent="24">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

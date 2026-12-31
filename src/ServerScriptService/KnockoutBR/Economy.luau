@@ -140,6 +140,7 @@ local function toSaveRecord(value)
 		passEquipped = {},
 		shopOwned = {},
 		receipts = {},
+		bundleGrants = {},
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -584,8 +585,7 @@ function Economy.grantBundleBonus(player, bundleId, coins)
 	end
 
 	data.bundleGrants[bundleId] = true
-	data.coinsTotal += coins
-	data.coinsRound += coins
+	data.coinsTotal += coins -- not counted in "coins this round"
 	local ok = saveNow(player, data, true)
 	if ok then
 		if gameFx then
@@ -603,7 +603,6 @@ function Economy.grantBundleBonus(player, bundleId, coins)
 	-- Save failed: undo, so a later retry pays out once and only once.
 	data.bundleGrants[bundleId] = nil
 	data.coinsTotal -= coins
-	data.coinsRound -= coins
 	return false
 end
 
@@ -781,8 +780,7 @@ function Economy.grantPurchase(player, purchaseId, coins)
 	end
 
 	data.receipts[purchaseId] = true
-	data.coinsTotal += coins
-	data.coinsRound += coins
+	data.coinsTotal += coins -- not counted in "coins this round"
 	local ok = saveNow(player, data, true)
 	if ok then
 		if gameFx then
@@ -800,7 +798,6 @@ function Economy.grantPurchase(player, purchaseId, coins)
 	-- Save failed: undo, so a later retry pays out once and only once.
 	data.receipts[purchaseId] = nil
 	data.coinsTotal -= coins
-	data.coinsRound -= coins
 	return false
 end
 

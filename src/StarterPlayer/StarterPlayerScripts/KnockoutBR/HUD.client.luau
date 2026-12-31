@@ -1003,7 +1003,7 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		amount.Name = "Amount"
 		amount.BackgroundTransparency = 1
 		amount.AnchorPoint = Vector2.new(0.5, 0.5)
-		amount.Position = UDim2.fromScale(0.5, 0.42)
+		amount.Position = UDim2.fromScale(0.5, 0.49)
 		amount.Size = UDim2.fromScale(0.68, 0.42)
 		amount.Font = UI.FontBold
 		amount.Text = tostring(text or "")
@@ -1172,6 +1172,8 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 	end
 end
 
+UI.LogoImages = {} -- every logo ImageLabel built at startup, preloaded below
+
 -- Returns the 40x40 tile and a shade frame that mutes it while locked.
 local function buildRewardIcon(parent, reward, pos, scale)
 	local id = tostring(reward.Id or "")
@@ -1212,10 +1214,29 @@ local function buildRewardIcon(parent, reward, pos, scale)
 		uiScale.Parent = badge
 	end
 
-	drawGlyph(badge, glyph, tint, dark, white, text)
+	-- An uploaded logo (Config.ItemIcons) replaces the code-drawn tile.
+	local logo = Config.ItemIcons and Config.ItemIcons[id]
+	if logo then
+		badge.BackgroundTransparency = 1
+		local image = Instance.new("ImageLabel")
+		image.Name = "Logo"
+		image.Size = UDim2.fromScale(1, 1)
+		image.BackgroundTransparency = 1
+		image.Image = logo
+		-- Title logos are wide badges: show all of them. The rest are square tiles.
+		image.ScaleType = if t == "Title" then Enum.ScaleType.Fit else Enum.ScaleType.Crop
+		image.ZIndex = 24
+		image.Parent = badge
+		if UI.LogoImages then
+			table.insert(UI.LogoImages, image)
+		end
+		addPixelCorner(image, 8)
+	else
+		drawGlyph(badge, glyph, tint, dark, white, text)
+	end
 
 	-- Shop trails and effects show their own colour as a dot on the tile.
-	if typeof(reward.Color) == "Color3" then
+	if not logo and typeof(reward.Color) == "Color3" then
 		local dot = makeIconShape(badge, 13, 13, 0.93, 0.93, 0, reward.Color, 7)
 		dot.ZIndex = 26
 		addLightStroke(dot, 0, 2, UI.Card)
@@ -1345,8 +1366,12 @@ local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
 	local nameLbl = newLabel(card, "RewardName", rewardNames(list), 12, UI.Text, UDim2.fromOffset(60, 5), UDim2.new(1, -68, 1, -39), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	nameLbl.Font = UI.Font
 	nameLbl.TextWrapped = true
-	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLbl.TextScaled = true -- long names shrink to two lines instead of being cut
 	nameLbl.ZIndex = 23
+	local nameLimit = Instance.new("UITextSizeConstraint")
+	nameLimit.MaxTextSize = 12
+	nameLimit.MinTextSize = 8
+	nameLimit.Parent = nameLbl
 
 	local btn = makeActionButton(card, name .. "Button", 13)
 	btn.AnchorPoint = Vector2.new(0, 1)
@@ -1708,7 +1733,7 @@ shopPassPage.BackgroundTransparency = 1
 shopPassPage.Visible = false
 shopPassPage.ZIndex = 21
 shopPassPage.Parent = shopPanel
-makeHowToGetLine("Pass", "How to get: earn XP in matches (coins from matches and quests); Premium is bought with Robux.")
+makeHowToGetLine("Pass", "How to get: earn XP in matches and quests. Premium costs Robux.")
 
 do
 	local xpBar = Instance.new("Frame")
@@ -1730,7 +1755,7 @@ do
 	addPixelCorner(shopPassXpFill, 4)
 	addGradient(shopPassXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
-	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 13, UI.Gold, UDim2.fromOffset(0, 12), UDim2.new(1, 0, 0, 18), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 12, UI.Gold, UDim2.new(1, -2, 0, -19), UDim2.fromOffset(230, 16), Vector2.new(1, 0), Enum.TextXAlignment.Right)
 	shopPassTierLabel.Font = UI.FontBold
 	shopPassTierLabel.ZIndex = 23
 
@@ -1738,8 +1763,8 @@ do
 	local railW = 60
 	local rail = Instance.new("Frame")
 	rail.Name = "ShopPassRail"
-	rail.Position = UDim2.fromOffset(0, 34)
-	rail.Size = UDim2.new(0, railW, 1, -34)
+	rail.Position = UDim2.fromOffset(0, 40)
+	rail.Size = UDim2.new(0, railW, 1, -47)
 	rail.BackgroundTransparency = 1
 	rail.ZIndex = 22
 	rail.Parent = shopPassPage
@@ -1764,8 +1789,8 @@ do
 
 	local shopPassScroll = Instance.new("ScrollingFrame")
 	shopPassScroll.Name = "ShopPassTiers"
-	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 34)
-	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -34)
+	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 12)
+	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -12)
 	shopPassScroll.BackgroundTransparency = 1
 	shopPassScroll.BorderSizePixel = 0
 	shopPassScroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -1779,24 +1804,24 @@ do
 		local col = Instance.new("Frame")
 		col.Name = "Tier" .. tostring(tier.Tier)
 		col.Position = UDim2.fromOffset((index - 1) * (COL_W + COL_GAP), 1)
-		col.Size = UDim2.new(0, COL_W, 1, -11)
+		col.Size = UDim2.new(0, COL_W, 1, -8)
 		col.BackgroundTransparency = 1
 		col.ZIndex = 22
 		col.Parent = shopPassScroll
 
-		local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(58, 24), Vector2.new(0, 0))
+		local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(58, 22), Vector2.new(0, 0))
 		badge.Font = UI.FontBold
 		badge.BackgroundTransparency = 0
 		badge.ZIndex = 23
 		addPixelCorner(badge, 12)
-		local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(66, 0), UDim2.new(1, -70, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+		local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(66, 0), UDim2.new(1, -70, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 		xpLabel.Font = UI.FontBold
 		xpLabel.ZIndex = 23
 
 		local body = Instance.new("Frame")
 		body.Name = "Cards"
-		body.Position = UDim2.fromOffset(0, 30)
-		body.Size = UDim2.new(1, 0, 1, -30)
+		body.Position = UDim2.fromOffset(0, 26)
+		body.Size = UDim2.new(1, 0, 1, -26)
 		body.BackgroundTransparency = 1
 		body.ZIndex = 22
 		body.Parent = col
@@ -2259,7 +2284,7 @@ local function rebuildEquipTab()
 				nameLbl.Font = UI.FontBold
 				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLbl.ZIndex = 23
-							local sourceText = if item.Source == "Pass" then "Battle Pass" elseif item.Source == "Bundle" then "Bundle" else "Shop"
+				local sourceText = if item.Source == "Pass" then "Battle Pass" elseif item.Source == "Bundle" then "Bundle" else "Shop"
 				local sourceColor = if item.Source == "Pass" then UI.Gold elseif item.Source == "Bundle" then Color3.fromRGB(255, 130, 80) else UI.Teal
 				local sourceLbl = newLabel(row, "SourceLabel", sourceText, 11, sourceColor, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 				sourceLbl.Font = UI.Font
@@ -2328,7 +2353,7 @@ refreshShopUi = function()
 		row.stroke.Thickness = if isEquipped then 2 else 1
 	end
 
-refreshRobuxPages()
+	refreshRobuxPages()
 	rebuildEquipTab()
 end
 
@@ -2392,6 +2417,16 @@ shopClose.Activated:Connect(function()
 	setPanelVisible(nil)
 end)
 
+-- Load the logos up front so the panels never open with empty tiles.
+do
+	local logos = UI.LogoImages
+	UI.LogoImages = nil
+	task.spawn(function()
+		pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync(logos)
+		end)
+	end)
+end
 
 passStateEvent.OnClientEvent:Connect(function(state)
 	if type(state) ~= "table" then

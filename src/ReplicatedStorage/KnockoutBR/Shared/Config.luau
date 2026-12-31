@@ -451,11 +451,33 @@ Config.Shop = {
 }
 
 -- ============================================================================
+-- ITEM ICONS (uploaded logos from assets/logos/, one per item Id)
+-- An item listed here shows its logo in the Shop, Equip tab and Battle Pass.
+-- Items without an entry keep their code-drawn tile (UI.TileColors in the HUD).
+-- ============================================================================
+Config.ItemIcons = {
+	title_rookie = "rbxassetid://127737876861484",
+	title_unstoppable = "rbxassetid://86307921885836",
+	title_ring_king = "rbxassetid://76115553551147",
+	trail_shove_neon_cyan = "rbxassetid://79694301178925",
+	trail_shove_crimson = "rbxassetid://79304695657744",
+	trail_shove_gold = "rbxassetid://89253766231266",
+	trail_dash_electric_spark = "rbxassetid://98713202784502",
+	trail_dash_emerald = "rbxassetid://94527235784302",
+	ko_confetti_pop = "rbxassetid://93329672631955",
+	ko_lightning_strike = "rbxassetid://92966364090949",
+	ko_ice_shatter = "rbxassetid://71820128208170",
+	ko_starburst = "rbxassetid://95513176382890",
+}
+
+-- ============================================================================
 -- POSES (code-built character poses, no animation assets)
 -- One entry per pose Id sold in Config.Shop. Each pose has up to two tables of
--- joint angles in degrees, keyed by Motor6D joint name (works on R6 and R15):
---   idle   - the stance played on the ground between rounds
---   podium - the pose played on the podium after winning a round
+-- joint angles in degrees per rig, keyed by joint name:
+--   idle / idleR15     - the stance played on the ground between rounds
+--   podium / podiumR15 - the pose played on the podium after winning a round
+-- R6 and R15 joints have different names and axes, so each rig has its own
+-- table. R15: +Z lifts a right limb outward (-Z a left one), +X swings it forward.
 -- Angle order is { X, Y, Z }. Small, mirrored angles keep the pose readable.
 -- ============================================================================
 Config.Poses = {
@@ -473,6 +495,22 @@ Config.Poses = {
 			["Right Hip"] = { 0, 0, 8 },
 			["Left Hip"] = { 0, 0, -8 },
 		},
+		idleR15 = {
+			RightShoulder = { 0, 0, 42 },
+			RightElbow = { 0, 0, -95 },
+			LeftShoulder = { 0, 0, -42 },
+			LeftElbow = { 0, 0, 95 },
+			RightHip = { 0, 0, 8 },
+			LeftHip = { 0, 0, -8 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 168 },
+			LeftShoulder = { 0, 0, -42 },
+			LeftElbow = { 0, 0, 95 },
+			RightHip = { 0, 0, 8 },
+			LeftHip = { 0, 0, -8 },
+			Neck = { 10, 0, 0 },
+		},
 	},
 	pose_victory_flex = {
 		idle = {
@@ -485,6 +523,17 @@ Config.Poses = {
 			["Left Shoulder"] = { 0, 0, 130 },
 			["Left Elbow"] = { 0, 0, 70 },
 			["Waist"] = { 0, 18, 0 },
+		},
+		idleR15 = {
+			RightShoulder = { 0, 0, 28 },
+			LeftShoulder = { 0, 0, -28 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 92 },
+			RightElbow = { 0, 0, 105 },
+			LeftShoulder = { 0, 0, -92 },
+			LeftElbow = { 0, 0, -105 },
+			Waist = { 0, 14, 0 },
 		},
 	},
 	pose_victory_cheer = {
@@ -499,6 +548,19 @@ Config.Poses = {
 			["Left Hip"] = { 0, 0, -14 },
 			["Neck"] = { -14, 0, 0 },
 		},
+		idleR15 = {
+			RightShoulder = { 0, 0, 14 },
+			RightElbow = { 70, 0, 0 },
+			LeftShoulder = { 0, 0, -14 },
+			LeftElbow = { 70, 0, 0 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 150 },
+			LeftShoulder = { 0, 0, -150 },
+			RightHip = { 0, 0, 16 },
+			LeftHip = { 0, 0, -16 },
+			Neck = { 16, 0, 0 },
+		},
 	},
 	pose_victory_bow = {
 		idle = {
@@ -511,6 +573,19 @@ Config.Poses = {
 			["Neck"] = { 18, 0, 0 },
 			["Right Shoulder"] = { 26, 0, -16 },
 			["Left Shoulder"] = { 26, 0, 16 },
+		},
+		idleR15 = {
+			RightShoulder = { -25, 0, 0 },
+			RightElbow = { 40, 0, 0 },
+			LeftShoulder = { -25, 0, 0 },
+			LeftElbow = { 40, 0, 0 },
+		},
+		podiumR15 = {
+			Waist = { -48, 0, 0 },
+			Neck = { -14, 0, 0 },
+			RightShoulder = { 35, 0, -15 },
+			RightElbow = { 95, 0, 0 },
+			LeftShoulder = { -45, 0, -20 },
 		},
 	},
 	pose_victory_legend = {
@@ -525,6 +600,21 @@ Config.Poses = {
 			["Left Hip"] = { 0, 0, -16 },
 			["Waist"] = { 0, 0, 0 },
 			["Neck"] = { -18, 0, 0 },
+		},
+		idleR15 = {
+			RightShoulder = { 35, 0, 0 },
+			RightElbow = { 95, 0, -40 },
+			LeftShoulder = { 35, 0, 0 },
+			LeftElbow = { 95, 0, 40 },
+		},
+		podiumR15 = {
+			RightShoulder = { 0, 0, 130 },
+			LeftShoulder = { 0, 0, -65 },
+			LeftElbow = { 0, 0, -15 },
+			Waist = { 0, 0, -14 },
+			RightHip = { 0, 0, 24 },
+			LeftHip = { 0, 0, -10 },
+			Neck = { 14, 0, 0 },
 		},
 	},
 }

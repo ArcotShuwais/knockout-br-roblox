@@ -17,7 +17,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins; IDs still `0` placeholders, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. |
-| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos. Import them in Studio's Asset Manager, then paste each asset ID into `Config` as the item icon (section 9). |
+| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos. 12 are uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
 
@@ -30,7 +30,7 @@ KnockoutBR.rbxlx                 the whole game pre-built as a Roblox place file
 default.project.json             Rojo project file (maps src/ into the Roblox services)
 selene.toml                      lint settings (std = "roblox")
 README.md                        this file
-assets/logos/                    Kitler's real item logos, one PNG per item Id (import in Studio Asset Manager, then paste asset IDs into Config)
+assets/logos/                    Kitler's real item logos, one PNG per item Id (uploaded IDs are in Config.ItemIcons)
 .github/workflows/build-place.yml  rebuilds KnockoutBR.rbxlx from src/ with Rojo on every push
 src/
 ├── ReplicatedStorage/
@@ -54,6 +54,7 @@ src/
     └── StarterPlayerScripts/
         └── KnockoutBR/
             ├── HUD.client.luau    (LocalScript)  HUD, action buttons, Battle Pass and Cosmetics panels, spectator camera
+            ├── PoseClient.client.luau (LocalScript)  draws the equipped poses on every character, each frame
             └── ClientFx.luau      (ModuleScript) screen shake + local 2D sounds
 ```
 
@@ -144,6 +145,7 @@ Create these folders and scripts in Studio's Explorer. **Names must match exactl
 | 12c | inside the same folder | ModuleScript | `RobuxService` | `src/ServerScriptService/KnockoutBR/RobuxService.luau` |
 | 13 | `StarterPlayer` → `StarterPlayerScripts` → Folder | Folder | `KnockoutBR` | – |
 | 14 | inside that folder | LocalScript | `HUD` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/HUD.client.luau` |
+| 14b | inside that folder | LocalScript | `PoseClient` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/PoseClient.client.luau` |
 | 15 | inside the same folder | ModuleScript | `ClientFx` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/ClientFx.luau` |
 
 Do **not** paste a script into a different place — the `require` paths in the code expect exactly the tree above. Delete any default `Baseplate` and `SpawnLocation` (or leave them; `Main` deletes them). You do not need to create any RemoteEvents.
@@ -325,7 +327,7 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 - `OrbService` — builds a dark pedestal and a glowing, bobbing orb on tile centres of rings 1–3. While the round is active a Heartbeat loop checks every fighter (players and bots) against every active orb, hides a grabbed orb for `RespawnTime` seconds, and calls back to the round manager. `onRingDrop` lets pedestals on a crumbled ring fall too. `getSeekPoint` gives bots the nearest safe orb.
 - `BotService` — builds each bot from a random `HumanoidDescription`, gives it a random name, and runs its AI 10 times a second: chase and shove the nearest rival; use a held ability when a rival is inside that ability's `BotRange`; walk between safe spots inside `safeRadius × 0.6` (sometimes toward a free orb); retreat to the centre past `safeRadius × 0.8`; never chase onto a doomed ring.
 - `Economy` — coins and quests for real players only. `addCoins` and `addProgress` are called from the same three server events: ring-out credit (`eliminate`), orb pickup (`onOrbPickup`) and round win (`finishRound`). It sends `Coins` and `QuestComplete` messages to that one player. On join it loads the saved total with `GetAsync`, then adds it to anything already earned; at round end it saves every player (throttled by `Coins.SaveMinInterval`); on leaving it saves once more, waiting briefly for a load that is still running so a fresh save cannot overwrite saved coins with zero. Every DataStore call is in `pcall`: with API access off the game runs on session coins, and a failed save never changes the in-memory total. `resetRound()` sets "coins this round" back to 0; quest progress carries over between rounds.
-- `BattlePass` — pass XP, claims, Premium ownership, the cosmetic effects (section 10) and the code-built poses.
+- `BattlePass` — pass XP, claims, Premium ownership, the cosmetic effects (section 10) and which pose a character should hold (the `Pose` attribute; `PoseClient` draws it).
 - `ShopService` — coin buy, equip and unequip, checked on the server, plus the Robux prompt requests (section 9).
 - `RobuxService` — GamePass bundle ownership on join plus `PromptGamePassPurchaseFinished`, and Developer Product receipts through `ProcessReceipt` with `Economy.grantPurchase` (section 13).
 - `RoundManager` — one loop runs `Waiting → Intermission → Active → Podium → back to Intermission`. It spawns real players, fills empty slots with bots, runs the ring-out check, handles credit, the podium, and sends HUD state 5 times a second (including the real SHOVE and ability cool-downs, the coin totals and the active quests). Phase changes run through a small `safeCall` wrapper so an unexpected error is logged instead of freezing the round loop.
@@ -381,7 +383,7 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other) and **Buy Coins** (Robux Developer Product coin packs). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
 
-**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id (`title_rookie.png`, `title_unstoppable.png`, `title_ring_king.png`, `trail_shove_neon_cyan.png`, `trail_dash_electric_spark.png`, `trail_dash_emerald.png`, and more to come). Import each PNG in Studio's **Asset Manager** (`View → Asset Manager → Import`), then paste the Roblox asset ID it gives you into `Config` as the item icon for that Id. The code-drawn icon tiles stay in use until those IDs exist.
+**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Items without an entry keep their code-drawn tile.
 
 | Item | Kind | Coins |
 | --- | --- | --- |
@@ -406,7 +408,7 @@ The four rare top-shelf items are sold only in the coin shop and never appear in
 - The server checks the price and ownership, takes the coins, equips the item and saves.
 - The **Equip** tab lists everything you own from the shop, the Battle Pass and Robux bundles, grouped by kind. One item per kind can be equipped; **Unequip** clears it.
 - What each kind does: **Title** shows on the HUD and above your head, **Shove trail** bursts in front of you on SHOVE, **Dash trail** bursts when you use Dash Strike, **Ring-out effect** fires at the rival who just fell, on the player who knocked them out, **Pose** sets your idle stance on the pads between rounds and plays on the podium after a win.
-- Every item has its own icon tile: the colour and the white glyph are drawn in code in `HUD.client.luau` (`UI.TileColors`), one entry per item Id, so two items never share an icon.
+- Items without a logo have their own code-drawn tile: the colour and the white glyph are in `HUD.client.luau` (`UI.TileColors`), one entry per item Id.
 
 ---
 
@@ -470,14 +472,20 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Premium pass | Roblox reports `Season 1 Premium Pass`, 249 Robux, for sale; the Buy button opens Roblox's own prompt |
 | Premium purchase | Bought through the Studio test client/server by Kitler: worked. Studio test purchases do not charge Robux |
 | Full round | Round 1 ran to the podium, reset, and round 2 started with 12 fighters; no game errors or warnings in Output |
-| Phone view 705×338 | HUD, Battle Pass and shop fit without overlap; only one panel open at a time |
+| Phone view 705×338 and desktop 1365×768 | All 5 Shop tabs and the Battle Pass fit, no cut text, lists scroll inside their own box, one panel open at a time |
+| Claims in both places | A claim in Shop → Pass shows in the PASS panel, and the other way round |
+| Starter Bundle test purchase (Studio test player) | Prompt showed Starter Bundle, 199 Robux; paid 250 coins once and unlocked 3 items; asking for it again and rejoining paid nothing more |
+| Owner of all 3 bundles joins | 2350 coins once; still 2350 after rejoining |
+| Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
+| Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
+| Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
+| Data load failure (forced) | 3 attempts, kicked with "Could not load your data, please rejoin.", nothing saved |
 
 Not tested yet:
 
-- The 5-tab Shop (Cosmetics, Equip, Bundles, Pass, Buy Coins), the per-item icons, the poses, the Robux tabs, the bundle coin bonus, the rare coin-shop shelf and the DataStore load-failure kick were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
-- The data load-failure path: it needs a real DataStore failure to try (for example turn on `Enable Studio Access to API Services` off, or a temporary bad DataStore name in a test copy).
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
-- Real Robux purchases: the 3 bundle GamePass IDs are wired (real IDs); the 3 coin pack Developer Product IDs are still `0` placeholders (section 13). Bundle coin bonuses and real bundle purchases have not been tested yet.
+- Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.
+- Coin packs: the 3 Developer Product IDs are still `0` placeholders (section 13).
 
 ---
 
@@ -507,7 +515,7 @@ If you set a different Robux price in the Creator Hub, change the matching `Robu
 
 ### How it works (server, `RobuxService.luau`)
 
-- **Bundles:** the **Bundles** tab shows each of the 3 bundles with its logo tile (code-drawn icon until the `assets/logos/` PNG is imported and its asset ID is added to `Config`), what it unlocks by item name, the Robux price, and **Owned** once bought. On join each non-zero bundle GamePass ID is checked with `UserOwnsGamePassAsync` (the same way the Premium pass is checked). An owned bundle puts its cosmetic Ids into the player's `shopOwned` list, so they show up in the **Equip** tab and work exactly like bought items. `PromptGamePassPurchaseFinished` unlocks a bundle right after a purchase. The **Bundles** tab shows **Owned** instead of the price.
+- **Bundles:** the **Bundles** tab shows each of the 3 bundles with its item icons, what it unlocks by item name, the Robux price, and **Owned** once bought. On join each non-zero bundle GamePass ID is checked with `UserOwnsGamePassAsync` (the same way the Premium pass is checked). An owned bundle puts its cosmetic Ids into the player's `shopOwned` list, so they show up in the **Equip** tab and work exactly like bought items. `PromptGamePassPurchaseFinished` unlocks a bundle right after a purchase. The **Bundles** tab shows **Owned** instead of the price.
 - **Bundle coin bonus:** each bundle has a `CoinBonus` (250 / 600 / 1500). `Economy.grantBundleBonus` pays it once per player: the granted flag (`bundleGrants[bundleId]` in the player's save record) and the coins are written in one save, so a rejoin or a second `PromptGamePassPurchaseFinished` never pays twice. A player who already owns the pass at join and was never paid gets the bonus on join.
 - **Buy Coins:** tapping a pack calls `PromptProductPurchase`. `ProcessReceipt` pays the coins through `Economy.grantPurchase`, which adds the coins and records the `PurchaseId` in the player's DataStore record (`receipts`) and saves ONCE. Only after that save succeeds does the server return `PurchaseGranted`; if the save fails nothing is credited and it returns `NotProcessedYet`, so Roblox retries the receipt later. A receipt that is already recorded pays nothing and is granted again safely, so coins can never be doubled or lost.
 - No time-limited boosts, no subscriptions, no premium currency to spend: packs add coins and bundles add permanent cosmetics.
