@@ -17,7 +17,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. |
-| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs). 12 are uploaded to Roblox and wired in `Config.ItemIcons` (section 9). `ko_black_hole.png` is in the folder; Black Hole keeps its drawn icon until Kitler uploads that PNG and adds its asset ID. |
+| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs), all uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
 
@@ -383,7 +383,7 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other) and **Buy Coins** (Robux Developer Product coin packs). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
 
-**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Items without an entry keep their code-drawn tile. All 13 logos are in `assets/logos/`; Black Hole (`ko_black_hole.png`) is the only one not uploaded yet, so once Kitler uploads that PNG and adds `ko_black_hole = "rbxassetid://..."` to `Config.ItemIcons`, it uses its imported image too.
+**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Items without an entry keep their code-drawn tile. All 13 logos in `assets/logos/` are uploaded and wired.
 
 | Item | Kind | Coins |
 | --- | --- | --- |
@@ -476,6 +476,8 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Claims in both places | A claim in Shop → Pass shows in the PASS panel, and the other way round |
 | Starter Bundle test purchase (Studio test player) | Prompt showed Starter Bundle, 199 Robux; paid 250 coins once and unlocked 3 items; asking for it again and rejoining paid nothing more |
 | Owner of all 3 bundles joins | 2350 coins once; still 2350 after rejoining |
+| Coin pack test purchases (Studio) | Prompts showed 300 / 800 / 2000 coins at 49 / 99 / 199 Robux; test purchases paid 300, 800 and 2000 coins once each; still 3100 coins and 3 receipts after rejoining |
+| Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
 | Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
@@ -485,8 +487,6 @@ Not tested yet:
 
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.
-- Coin packs: the 3 Developer Product IDs are wired in `Config.Robux` (section 13), but no purchase with real Robux has been tested.
-- Black Hole ring-out: its logo `assets/logos/ko_black_hole.png` is saved in the repo, but it is not uploaded yet, so the item still shows the code-drawn icon.
 
 ---
 

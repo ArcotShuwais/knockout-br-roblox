@@ -484,6 +484,7 @@ Config.ItemIcons = {
 	ko_lightning_strike = "rbxassetid://92966364090949",
 	ko_ice_shatter = "rbxassetid://71820128208170",
 	ko_starburst = "rbxassetid://95513176382890",
+	ko_black_hole = "rbxassetid://118747751129466",
 }
 
 -- ============================================================================
