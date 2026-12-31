@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - BotService (ModuleScript)
+	SHOVE OFF! - BotService (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.BotService
 
 	Bots fill the empty fighter slots so a round always has 12 fighters.
@@ -126,7 +126,7 @@ local function createBotModel()
 	end
 
 	if not ok or not model then
-		warn("[KnockoutBR] Could not build a bot from a HumanoidDescription (" .. tostring(model) .. "). Using a recoloured clone instead.")
+		warn("[SHOVE OFF!] Could not build a bot from a HumanoidDescription (" .. tostring(model) .. "). Using a recoloured clone instead.")
 		model = clonePlayerCharacter()
 	end
 
