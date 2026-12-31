@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - HUD (LocalScript, runs on each player's device)
+	SHOVE OFF! - HUD (LocalScript, runs on each player's device)
 	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.HUD
 
 	Builds the whole phone HUD in code (no UI objects to add in Studio):
@@ -321,7 +321,7 @@ warningLabel.Visible = false
 local banner = newLabel(
 	screenGui,
 	"Banner",
-	"KNOCKOUT BR",
+	Config.GameName,
 	84,
 	COLOR_WHITE,
 	UDim2.new(0.5, 0, 0.34, 0),
@@ -435,6 +435,302 @@ Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 	layoutHud()
 end)
 layoutHud()
+
+-- ============================================================================
+-- Battle Pass panel (button, XP bar, 10 tier rows with Free / Premium claim)
+-- The server owns all pass data; this panel only shows it and asks to claim.
+-- ============================================================================
+
+local passAction = remotes:WaitForChild("PassAction")
+local passStateEvent = remotes:WaitForChild("PassState")
+local BP = Config.BattlePass
+
+local passInfo = { xp = 0, claimed = {}, premium = false, equipped = {}, premiumActive = false }
+
+local passThresholds = {}
+do
+	local sum = 0
+	for _, tier in BP.Tiers do
+		sum += math.floor(tier.XPRequired or 0)
+		passThresholds[tier.Tier] = sum
+	end
+end
+
+local function rewardKey(tierNumber, track, index, reward)
+	return string.format("%d_%s_%d_%s", tierNumber, track, index, tostring(reward.Id))
+end
+
+local function rewardNames(list)
+	local names = {}
+	for _, reward in list or {} do
+		table.insert(names, tostring(reward.Name or reward.Id))
+	end
+	if #names == 0 then
+		return "-"
+	end
+	return table.concat(names, ", ")
+end
+
+-- Equipped title, shown under the coin pill.
+local passTitleLabel = newLabel(screenGui, "PlayerTitleLabel", "", 19, COLOR_GOLD, UDim2.new(0.5, 0, 0, 86), UDim2.fromOffset(360, 22), Vector2.new(0.5, 0))
+passTitleLabel.TextStrokeColor3 = COLOR_STROKE
+passTitleLabel.TextStrokeTransparency = 0
+passTitleLabel.Visible = false
+
+local passButton = Instance.new("TextButton")
+passButton.Name = "PassButton"
+passButton.Text = "PASS"
+passButton.Font = FONT
+passButton.TextSize = 20
+passButton.TextColor3 = COLOR_WHITE
+passButton.BackgroundColor3 = Color3.fromRGB(150, 80, 255)
+passButton.BorderSizePixel = 0
+passButton.AnchorPoint = Vector2.new(1, 0)
+passButton.Position = UDim2.new(1, -10, 0, 62)
+passButton.Size = UDim2.fromOffset(90, 36)
+passButton.Parent = screenGui
+addCorner(passButton, 0.5)
+
+local passPanel = Instance.new("Frame")
+passPanel.Name = "PassPanel"
+passPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+passPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
+passPanel.Size = UDim2.new(0.94, 0, 0.86, 0)
+passPanel.BackgroundColor3 = COLOR_PANEL
+passPanel.BackgroundTransparency = 0.04
+passPanel.BorderSizePixel = 0
+passPanel.Visible = false
+passPanel.ZIndex = 20
+passPanel.Parent = screenGui
+addCorner(passPanel, 0.06)
+local passPanelStroke = Instance.new("UIStroke")
+passPanelStroke.Color = COLOR_WHITE
+passPanelStroke.Transparency = 0.6
+passPanelStroke.Thickness = 2
+passPanelStroke.Parent = passPanel
+
+local function passLabel(name, text, size, color, position, labelSize, zIndex)
+	local label = newLabel(passPanel, name, text, size, color, position, labelSize, Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	label.ZIndex = zIndex or 21
+	label.TextStrokeColor3 = COLOR_STROKE
+	label.TextStrokeTransparency = 0.4
+	return label
+end
+
+passLabel("PassHeader", "BATTLE PASS  -  " .. tostring(BP.SeasonName), 20, COLOR_GOLD, UDim2.new(0, 12, 0, 8), UDim2.new(1, -66, 0, 26))
+local passXpLabel = passLabel("PassXp", "XP 0", 16, COLOR_WHITE, UDim2.new(0, 12, 0, 36), UDim2.new(1, -66, 0, 20))
+
+local passXpBar = Instance.new("Frame")
+passXpBar.Name = "PassXpBar"
+passXpBar.Position = UDim2.new(0, 12, 0, 60)
+passXpBar.Size = UDim2.new(1, -24, 0, 12)
+passXpBar.BackgroundColor3 = Color3.fromRGB(40, 40, 70)
+passXpBar.BorderSizePixel = 0
+passXpBar.ZIndex = 21
+passXpBar.Parent = passPanel
+addCorner(passXpBar, 0.5)
+local passXpFill = Instance.new("Frame")
+passXpFill.Name = "Fill"
+passXpFill.Size = UDim2.new(0, 0, 1, 0)
+passXpFill.BackgroundColor3 = COLOR_GOLD
+passXpFill.BorderSizePixel = 0
+passXpFill.ZIndex = 22
+passXpFill.Parent = passXpBar
+addCorner(passXpFill, 0.5)
+
+local passClose = Instance.new("TextButton")
+passClose.Name = "PassClose"
+passClose.Text = "X"
+passClose.Font = FONT
+passClose.TextSize = 20
+passClose.TextColor3 = COLOR_WHITE
+passClose.BackgroundColor3 = COLOR_BUTTON_READY
+passClose.BorderSizePixel = 0
+passClose.AnchorPoint = Vector2.new(1, 0)
+passClose.Position = UDim2.new(1, -10, 0, 8)
+passClose.Size = UDim2.fromOffset(40, 32)
+passClose.ZIndex = 22
+passClose.Parent = passPanel
+addCorner(passClose, 0.5)
+
+local passScroll = Instance.new("ScrollingFrame")
+passScroll.Name = "PassTiers"
+passScroll.Position = UDim2.new(0, 8, 0, 80)
+passScroll.Size = UDim2.new(1, -16, 1, -88)
+passScroll.BackgroundTransparency = 1
+passScroll.BorderSizePixel = 0
+passScroll.ScrollBarThickness = 8
+passScroll.CanvasSize = UDim2.new(0, 0, 0, #BP.Tiers * 104)
+passScroll.ZIndex = 21
+passScroll.Parent = passPanel
+
+local passRows = {}
+
+for index, tier in BP.Tiers do
+	local row = Instance.new("Frame")
+	row.Name = "Tier" .. tostring(tier.Tier)
+	row.Position = UDim2.new(0, 0, 0, (index - 1) * 104)
+	row.Size = UDim2.new(1, -8, 0, 100)
+	row.BackgroundColor3 = Color3.fromRGB(28, 28, 58)
+	row.BackgroundTransparency = 0.15
+	row.BorderSizePixel = 0
+	row.ZIndex = 22
+	row.Parent = passScroll
+	addCorner(row, 0.12)
+
+	local tierLabel = newLabel(row, "TierLabel", "TIER " .. tostring(tier.Tier), 18, COLOR_GOLD, UDim2.new(0, 8, 0, 4), UDim2.new(0, 150, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	tierLabel.ZIndex = 23
+
+	local freeLabel = newLabel(row, "Free", "FREE: " .. rewardNames(tier.Free), 15, COLOR_GAIN, UDim2.new(0, 8, 0, 30), UDim2.new(1, -114, 0, 32), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	freeLabel.ZIndex = 23
+	freeLabel.TextWrapped = true
+	freeLabel.TextYAlignment = Enum.TextYAlignment.Top
+
+	local premLabel = newLabel(row, "Premium", "PREMIUM: " .. rewardNames(tier.Premium), 15, COLOR_GOLD, UDim2.new(0, 8, 0, 64), UDim2.new(1, -114, 0, 32), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	premLabel.ZIndex = 23
+	premLabel.TextWrapped = true
+	premLabel.TextYAlignment = Enum.TextYAlignment.Top
+
+	local function makeButton(name, position)
+		local button = Instance.new("TextButton")
+		button.Name = name
+		button.Text = ""
+		button.Font = FONT
+		button.TextSize = 15
+		button.TextColor3 = COLOR_WHITE
+		button.BackgroundColor3 = COLOR_BUTTON_OFF
+		button.BorderSizePixel = 0
+		button.Position = position
+		button.Size = UDim2.fromOffset(98, 30)
+		button.ZIndex = 23
+		button.Parent = row
+		addCorner(button, 0.5)
+		return button
+	end
+
+	local freeButton = makeButton("FreeButton", UDim2.new(1, -104, 0, 4))
+	local premButton = makeButton("PremiumButton", UDim2.new(1, -104, 0, 42))
+
+	passRows[index] = {
+		tier = tier,
+		freeLabel = freeLabel,
+		premLabel = premLabel,
+		freeButton = freeButton,
+		premButton = premButton,
+	}
+end
+
+local function setTrackButton(button, text, enabled, color)
+	button.Text = text
+	button.BackgroundColor3 = color or (if enabled then COLOR_BUTTON_READY else COLOR_BUTTON_OFF)
+	button.TextColor3 = if enabled then COLOR_WHITE else COLOR_SOFT
+end
+
+local function hasUnclaimed(tierNumber, track, list, claimed)
+	for index, reward in list or {} do
+		if not claimed[rewardKey(tierNumber, track, index, reward)] then
+			return true
+		end
+	end
+	return false
+end
+
+local function refreshPassUi()
+	local xp = math.floor(tonumber(passInfo.xp) or 0)
+	local maxXp = passThresholds[#BP.Tiers] or 0
+	local percent = if maxXp > 0 then math.clamp(xp / maxXp, 0, 1) else 0
+	passXpLabel.Text = string.format("XP %d / %d  (%d%%)", xp, maxXp, math.floor(percent * 100))
+	passXpFill.Size = UDim2.new(percent, 0, 1, 0)
+
+	local claimed = passInfo.claimed or {}
+	for _, row in passRows do
+		local tier = row.tier
+		local number = tier.Tier
+		local reached = xp >= (passThresholds[number] or math.huge)
+
+		-- Free track
+		if #(tier.Free or {}) == 0 then
+			setTrackButton(row.freeButton, "-", false, COLOR_BUTTON_OFF)
+		elseif not reached then
+			setTrackButton(row.freeButton, "LOCKED", false, COLOR_BUTTON_OFF)
+		elseif hasUnclaimed(number, "Free", tier.Free, claimed) then
+			setTrackButton(row.freeButton, "CLAIM", true, COLOR_BUTTON_READY)
+		else
+			setTrackButton(row.freeButton, "CLAIMED", false, COLOR_BUTTON_OFF)
+		end
+
+		-- Premium track
+		if #(tier.Premium or {}) == 0 then
+			setTrackButton(row.premButton, "-", false, COLOR_BUTTON_OFF)
+		elseif not passInfo.premiumActive then
+			setTrackButton(row.premButton, "SOON", false, COLOR_BUTTON_OFF)
+		elseif not passInfo.premium then
+			setTrackButton(row.premButton, "BUY", true, Color3.fromRGB(150, 80, 255))
+		elseif not reached then
+			setTrackButton(row.premButton, "LOCKED", false, COLOR_BUTTON_OFF)
+		elseif hasUnclaimed(number, "Premium", tier.Premium, claimed) then
+			setTrackButton(row.premButton, "CLAIM", true, COLOR_BUTTON_READY)
+		else
+			setTrackButton(row.premButton, "CLAIMED", false, COLOR_BUTTON_OFF)
+		end
+	end
+
+	-- Equipped title, shown under the coin pill.
+	local titleId = passInfo.equipped and passInfo.equipped.Title
+	local titleText = nil
+	if titleId then
+		for _, tier in BP.Tiers do
+			for _, list in { tier.Free, tier.Premium } do
+				for _, reward in list do
+					if reward.Type == "Title" and reward.Id == titleId then
+						titleText = reward.Name
+					end
+				end
+			end
+		end
+	end
+	passTitleLabel.Visible = titleText ~= nil
+	passTitleLabel.Text = if titleText then "TITLE: " .. titleText else ""
+end
+
+for _, row in passRows do
+	row.freeButton.Activated:Connect(function()
+		if row.freeButton.Text == "CLAIM" then
+			passAction:FireServer("claim", row.tier.Tier, "Free")
+		end
+	end)
+	row.premButton.Activated:Connect(function()
+		if row.premButton.Text == "CLAIM" then
+			passAction:FireServer("claim", row.tier.Tier, "Premium")
+		elseif row.premButton.Text == "BUY" then
+			passAction:FireServer("buyPremium")
+		end
+	end)
+end
+
+passButton.Activated:Connect(function()
+	passPanel.Visible = not passPanel.Visible
+	if passPanel.Visible then
+		refreshPassUi()
+	end
+end)
+passClose.Activated:Connect(function()
+	passPanel.Visible = false
+end)
+
+passStateEvent.OnClientEvent:Connect(function(state)
+	if type(state) ~= "table" then
+		return
+	end
+	passInfo.xp = tonumber(state.xp) or 0
+	passInfo.claimed = state.claimed or {}
+	passInfo.premium = state.premium == true
+	passInfo.equipped = state.equipped or {}
+	passInfo.premiumActive = state.premiumActive == true
+	refreshPassUi()
+end)
+
+refreshPassUi()
 
 -- ============================================================================
 -- Local state
@@ -823,7 +1119,7 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 		-- Waiting for players
 		lastCountdownNumber = nil
 		banner.Visible = true
-		banner.Text = "KNOCKOUT BR"
+		banner.Text = Config.GameName
 		banner.TextColor3 = COLOR_WHITE
 		subtitle.Visible = false
 	end
@@ -911,6 +1207,15 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 	elseif kind == "QuestComplete" then
 		ClientFx.play("QuestDone", 0.9, 1.0)
 		showToast("QUEST DONE!  +" .. tostring(math.floor(tonumber(message.reward) or 0)) .. " COINS", COLOR_GOLD, 2.4)
+	elseif kind == "PassXp" then
+		local amount = math.floor(tonumber(message.amount) or 0)
+		if amount > 0 then
+			if message.tierUp then
+				showToast("BATTLE PASS +" .. tostring(amount) .. " XP  -  TIER " .. tostring(message.tierUp) .. "!", COLOR_GOLD, 2.4)
+			else
+				showToast("BATTLE PASS +" .. tostring(amount) .. " XP", COLOR_GOLD, 1.6)
+			end
+		end
 	elseif kind == "Eliminated" then
 		if message.userId == player.UserId then
 			-- You fell: the fall whoosh and a shake.
