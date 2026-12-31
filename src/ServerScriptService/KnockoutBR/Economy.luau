@@ -264,7 +264,10 @@ local function newData()
 		coinsTotal = 0, -- every coin this player has (session + loaded from DataStore)
 		coinsRound = 0, -- coins earned in the current round
 		quests = {}, -- active quests with progress
-		loaded = false, -- true once the DataStore load has finished (or failed)
+		-- loaded is true ONLY after a GetAsync call actually succeeded. A new
+		-- player (GetAsync succeeded, no key yet) counts as loaded.
+		loaded = false,
+		loadFailed = false, -- true when all load attempts failed: never save this record
 		lastSavedAt = -math.huge,
 		lastSavedSig = "",
 		-- Battle Pass part of the save (see BattlePass.luau).
@@ -286,41 +289,64 @@ end
 -- DataStore load and save (every call wrapped in pcall, quiet on failure)
 -- ============================================================================
 
+local LOAD_ATTEMPTS = 3
+local LOAD_BACKOFF = { 1, 2 } -- seconds to wait after attempt 1 and attempt 2
+
+-- Load one player's record. GetAsync runs inside pcall up to LOAD_ATTEMPTS times
+-- with a short backoff. data.loaded becomes true ONLY when a GetAsync call
+-- succeeded (a missing key is a success: that is a brand new player).
+-- When every attempt fails, data.loadFailed stays true and data.loaded false,
+-- so this player's record is never written over.
 local function loadCoins(player, data)
 	local dataStore = getStore()
 	if not dataStore then
-		data.loaded = true
+		data.loadFailed = true
 		return
 	end
 
-	-- GetAsync is inside pcall.
-	local ok, value = pcall(function()
-		return dataStore:GetAsync(keyFor(player))
-	end)
+	local ok = false
+	local value = nil
+	for attempt = 1, LOAD_ATTEMPTS do
+		if not player.Parent then
+			return
+		end
+		ok, value = pcall(function()
+			return dataStore:GetAsync(keyFor(player))
+		end)
+		if ok then
+			break
+		end
+		if attempt < LOAD_ATTEMPTS then
+			task.wait(LOAD_BACKOFF[attempt] or 2)
+		end
+	end
+
+	if not ok then
+		data.loadFailed = true
+		return
+	end
 
 	-- Add the saved values to whatever was already earned in this session.
-	-- No entry, a failed load, or API access off: use DEFAULT_SAVE (zeros).
-	if ok then
-		local record = toSaveRecord(value)
-		data.coinsTotal += record.coins
-		data.pass.xp += record.passXp
-		if record.passPremium then
-			data.pass.premium = true
+	-- No entry yet (new player): use DEFAULT_SAVE (zeros) and mark loaded.
+	local record = toSaveRecord(value)
+	data.coinsTotal += record.coins
+	data.pass.xp += record.passXp
+	if record.passPremium then
+		data.pass.premium = true
+	end
+	for _, key in record.passClaimed do
+		data.pass.claimed[key] = true
+	end
+	for kind, id in record.passEquipped do
+		if data.pass.equipped[kind] == nil then
+			data.pass.equipped[kind] = id
 		end
-		for _, key in record.passClaimed do
-			data.pass.claimed[key] = true
-		end
-		for kind, id in record.passEquipped do
-			if data.pass.equipped[kind] == nil then
-				data.pass.equipped[kind] = id
-			end
-		end
-		for _, id in record.shopOwned do
-			data.shopOwned[id] = true
-		end
-		for _, id in record.receipts do
-			data.receipts[id] = true
-		end
+	end
+	for _, id in record.shopOwned do
+		data.shopOwned[id] = true
+	end
+	for _, id in record.receipts do
+		data.receipts[id] = true
 	end
 	data.loaded = true
 end
@@ -330,8 +356,8 @@ end
 -- Returns true when the record is safely written (or was already up to date).
 -- Yields, so call inside task.spawn when not already in a yielded thread.
 local function saveNow(player, data, force)
-	if not data or not data.loaded then
-		return false
+	if not data or not data.loaded or data.loadFailed then
+		return false -- never write a record that was not loaded
 	end
 	local dataStore = getStore()
 	if not dataStore then
@@ -383,6 +409,8 @@ local function saveNow(player, data, force)
 	return false
 end
 
+local LOAD_FAIL_MESSAGE = "Could not load your data, please rejoin."
+
 local function onPlayerAdded(player)
 	if playerData[player] then
 		return
@@ -393,8 +421,20 @@ local function onPlayerAdded(player)
 	task.spawn(function()
 		local ok, err = pcall(loadCoins, player, data)
 		if not ok then
-			data.loaded = true
-			warn("[SHOVE OFF!] Coin load skipped for " .. player.Name .. ": " .. tostring(err))
+			data.loaded = false
+			data.loadFailed = true
+			warn("[SHOVE OFF!] Coin load failed for " .. player.Name .. ": " .. tostring(err))
+		end
+		if data.loadFailed then
+			-- Tell the player plainly, then kick. The record stays untouched.
+			if player.Parent then
+				task.wait(0.5)
+				if player.Parent then
+					pcall(function()
+						player:Kick(LOAD_FAIL_MESSAGE)
+					end)
+				end
+			end
 		end
 	end)
 end
@@ -404,6 +444,9 @@ local function onPlayerRemoving(player)
 	playerData[player] = nil
 	if not data then
 		return
+	end
+	if data.loadFailed then
+		return -- the record never loaded: leave the saved data alone
 	end
 
 	-- Final save, never throttled. If the load is still running, wait a short
@@ -426,6 +469,9 @@ local function onGameClose()
 	for player, data in playerData do
 		if os.clock() >= deadline then
 			break
+		end
+		if data.loadFailed then
+			continue -- never write a record that could not be loaded
 		end
 		-- Not throttled: a shutdown save always writes the latest total.
 		pcall(function()
@@ -477,8 +523,8 @@ end
 
 local function addCoinsTo(player, data, amount, reason)
 	amount = math.floor(amount or 0)
-	if amount <= 0 then
-		return
+	if amount <= 0 or data.loadFailed then
+		return -- a player whose data could not be loaded earns nothing
 	end
 	data.coinsTotal += amount
 	data.coinsRound += amount
@@ -513,7 +559,7 @@ function Economy.addProgress(player, kind, amount)
 		return
 	end
 	local data = playerData[player]
-	if not data then
+	if not data or data.loadFailed then
 		return
 	end
 
@@ -574,7 +620,9 @@ end
 -- saved less than SaveMinInterval seconds ago is skipped. Yields.
 function Economy.saveAll()
 	for player, data in playerData do
-		saveNow(player, data, false)
+		if not data.loadFailed then
+			saveNow(player, data, false)
+		end
 	end
 end
 
@@ -593,8 +641,8 @@ function Economy.spendCoins(player, amount)
 		return false
 	end
 	local data = playerData[player]
-	if not data then
-		return false
+	if not data or not data.loaded or data.loadFailed then
+		return false -- cannot spend before the saved record loaded, or after a failed load
 	end
 	amount = math.floor(tonumber(amount) or 0)
 	if amount < 0 or data.coinsTotal < amount then
@@ -607,17 +655,17 @@ end
 -- Map of [itemId] = true for cosmetics bought in the shop.
 function Economy.getShopOwned(player)
 	local data = playerData[player]
-	if not data then
+	if not data or data.loadFailed then
 		return nil
 	end
 	return data.shopOwned
 end
 
 -- The Battle Pass part of one player's data: { xp, premium, claimed, equipped }.
--- Server modules only. Returns nil for bots and players who are not loaded.
+-- Server modules only. Returns nil for bots and for a player whose data failed to load.
 function Economy.getPass(player)
 	local data = playerData[player]
-	if not data then
+	if not data or data.loadFailed then
 		return nil
 	end
 	return data.pass
@@ -648,10 +696,10 @@ function Economy.grantPurchase(player, purchaseId, coins)
 		return false
 	end
 	local deadline = os.clock() + 5
-	while not data.loaded and os.clock() < deadline do
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
 		task.wait(0.05)
 	end
-	if not data.loaded then
+	if not data.loaded or data.loadFailed then
 		return false
 	end
 	if data.receipts[purchaseId] then

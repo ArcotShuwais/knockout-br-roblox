@@ -12,10 +12,12 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
 | 4 abilities (from Power Orbs) | **Dash Strike** (fly 34 studs through rivals), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). |
 | Coins and quests | 5 per ring-out, 25 per win, 2 per orb, plus 3 active quests. |
-| Coin shop (Cosmetics → **Coins** tab) | 3 titles, 3 shove trails, 2 dash trails, 5 ring-out effects and 4 poses for 50–130 coins. |
+| Shop (the **SHOP** button) | 5 tabs: **Cosmetics**, **Equip**, **Bundles**, **Pass** and **Buy Coins**. The coin balance sits in the header of every tab. |
+| Coin shop (Shop → **Cosmetics** tab) | 3 titles, 3 shove trails, 2 dash trails, 5 ring-out effects and 4 poses for 50–130 coins. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
-| Robux shop (Cosmetics → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles and 3 repeatable Developer Product coin packs. IDs are placeholders (`0`) until Kitler creates them (section 13). |
-| Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). |
+| Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles and 3 repeatable Developer Product coin packs. IDs are placeholders (`0`) until Kitler creates them (section 13). |
+| Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. |
+| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos. Import them in Studio's Asset Manager, then paste each asset ID into `Config` as the item icon (section 9). |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
 
@@ -28,6 +30,7 @@ KnockoutBR.rbxlx                 the whole game pre-built as a Roblox place file
 default.project.json             Rojo project file (maps src/ into the Roblox services)
 selene.toml                      lint settings (std = "roblox")
 README.md                        this file
+assets/logos/                    Kitler's real item logos, one PNG per item Id (import in Studio Asset Manager, then paste asset IDs into Config)
 .github/workflows/build-place.yml  rebuilds KnockoutBR.rbxlx from src/ with Rojo on every push
 src/
 ├── ReplicatedStorage/
@@ -367,16 +370,18 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 - One DataStore, `Coins.DataStoreName` (`KnockoutBR_Coins_v1`), one key per player: `u_<UserId>`, value = one table per player: `{ coins, passXp, passClaimed, passPremium, passEquipped, shopOwned, receipts }`. `receipts` is the list of paid Developer Product purchase IDs. Missing fields become 0 / false / empty. A plain number from an older build is still read as the coin total.
 - Default save record: `DEFAULT_SAVE` (all zero / empty) in `Economy.luau`. It is used when the DataStore has no entry for a player (new player), when a load fails, and when API access is off in Studio. The game runs normally on it.
-- Load: on join (`GetAsync`), added to anything already earned in the session.
+- Load: on join `GetAsync` runs inside `pcall` up to 3 times, with a 1 s then 2 s wait between tries. The per-player `loaded` flag becomes true only after a `GetAsync` call actually succeeded (a missing key is a success: a brand new player gets a fresh record). If all 3 tries fail the player is marked not loaded: the record is never saved or overwritten on leave, by the auto-save loop or in `BindToClose`, the player cannot spend or earn coins, quests, pass XP, shop items or receipts, and after a short plain notice the player is kicked with `Could not load your data, please rejoin.`
 - Save: at round end (all players, throttled to one write per player per `Coins.SaveMinInterval` = 6 s), on `PlayerRemoving` (final, not throttled; waits up to 5 s for a load that is still running so it cannot overwrite saved coins with 0), and on server shutdown through `game:BindToClose` (every online player, not throttled, with a short wait of up to 12 s so the writes can finish). A write is skipped when nothing changed. Shop and pass actions also save about 2 s later.
 - Every DataStore call (`GetAsync` and `SetAsync`; there is no `UpdateAsync`) is inside `pcall`. With API access off (the Studio default) the calls fail quietly: no error screens, and the game runs on the session total. A failed save never changes the in-memory total; the next save tries again.
 - Quest progress is not saved. Bots have no data.
 
 ---
 
-## 9. Cosmetics shop
+## 9. Shop
 
-The **SHOP** button opens the Cosmetics panel, which has four tabs: **Coins** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles) and **Buy Coins** (Robux Developer Product coin packs). Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
+The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other) and **Buy Coins** (Robux Developer Product coin packs). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
+
+**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id (`title_rookie.png`, `title_unstoppable.png`, `title_ring_king.png`, `trail_shove_neon_cyan.png`, `trail_dash_electric_spark.png`, `trail_dash_emerald.png`, and more to come). Import each PNG in Studio's **Asset Manager** (`View → Asset Manager → Import`), then paste the Roblox asset ID it gives you into `Config` as the item icon for that Id. The code-drawn icon tiles stay in use until those IDs exist.
 
 | Item | Kind | Coins |
 | --- | --- | --- |
@@ -463,7 +468,8 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 
 Not tested yet:
 
-- The 4-tab Cosmetics panel, the new per-item icons, the poses and the Robux tabs were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
+- The 5-tab Shop (Cosmetics, Equip, Bundles, Pass, Buy Coins), the per-item icons, the poses, the Robux tabs and the DataStore load-failure kick were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
+- The data load-failure path: it needs a real DataStore failure to try (for example turn on `Enable Studio Access to API Services` off, or a temporary bad DataStore name in a test copy).
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Real Robux purchases: all bundle and coin pack IDs are still `0` (section 13).
 
@@ -495,6 +501,6 @@ If you set a different Robux price in the Creator Hub, change the matching `Robu
 
 ### How it works (server, `RobuxService.luau`)
 
-- **Bundles:** on join each non-zero bundle GamePass ID is checked with `UserOwnsGamePassAsync` (the same way the Premium pass is checked). An owned bundle puts its cosmetic Ids into the player's `shopOwned` list, so they show up in the **Equip** tab and work exactly like bought items. `PromptGamePassPurchaseFinished` unlocks a bundle right after a purchase. The **Bundles** tab shows **Owned** instead of the price.
+- **Bundles:** the **Bundles** tab shows each of the 3 bundles with its logo tile (code-drawn icon until the `assets/logos/` PNG is imported and its asset ID is added to `Config`), what it unlocks by item name, the Robux price, and **Owned** once bought. On join each non-zero bundle GamePass ID is checked with `UserOwnsGamePassAsync` (the same way the Premium pass is checked). An owned bundle puts its cosmetic Ids into the player's `shopOwned` list, so they show up in the **Equip** tab and work exactly like bought items. `PromptGamePassPurchaseFinished` unlocks a bundle right after a purchase. The **Bundles** tab shows **Owned** instead of the price.
 - **Buy Coins:** tapping a pack calls `PromptProductPurchase`. `ProcessReceipt` pays the coins through `Economy.grantPurchase`, which adds the coins and records the `PurchaseId` in the player's DataStore record (`receipts`) and saves ONCE. Only after that save succeeds does the server return `PurchaseGranted`; if the save fails nothing is credited and it returns `NotProcessedYet`, so Roblox retries the receipt later. A receipt that is already recorded pays nothing and is granted again safely, so coins can never be doubled or lost.
 - No time-limited boosts, no subscriptions, no premium currency to spend: packs add coins and bundles add permanent cosmetics.

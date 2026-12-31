@@ -1465,6 +1465,24 @@ local function refreshRewardCard(card, reached, trackOpen, soon, unclaimed)
 	end
 end
 
+-- Widgets of the shop's Pass tab. They are filled in with the shop panel
+-- below and share the same passInfo state as the Pass panel.
+local shopPassRows = {}
+local shopPassTierLabel = nil
+local shopPassXpFill = nil
+
+-- One track row (used by both the Pass panel track and the shop Pass tab).
+local function refreshTrackRow(row, xp, premium, soon, claimed)
+	local tier = row.tier
+	local number = tier.Tier
+	local reached = xp >= (passThresholds[number] or math.huge)
+	row.badge.BackgroundColor3 = if reached then UI.Gold else UI.Track
+	row.badge.TextColor3 = if reached then PASS_THEME.onHeader else UI.TextSoft
+	row.xpLabel.TextColor3 = if reached then UI.Gold else UI.TextOff
+	refreshRewardCard(row.Free, reached, true, false, hasUnclaimed(number, "Free", tier.Free, claimed))
+	refreshRewardCard(row.Premium, reached, premium, soon, hasUnclaimed(number, "Premium", tier.Premium, claimed))
+end
+
 local function refreshPassUi()
 	local xp = math.floor(tonumber(passInfo.xp) or 0)
 	local maxXp = passThresholds[#BP.Tiers] or 0
@@ -1488,14 +1506,25 @@ local function refreshPassUi()
 	local claimed = passInfo.claimed or {}
 	local soon = not passInfo.premiumActive and not passInfo.premium
 	for _, row in passRows do
-		local tier = row.tier
-		local number = tier.Tier
-		local reached = xp >= (passThresholds[number] or math.huge)
-		row.badge.BackgroundColor3 = if reached then UI.Gold else UI.Track
-		row.badge.TextColor3 = if reached then PASS_THEME.onHeader else UI.TextSoft
-		row.xpLabel.TextColor3 = if reached then UI.Gold else UI.TextOff
-		refreshRewardCard(row.Free, reached, true, false, hasUnclaimed(number, "Free", tier.Free, claimed))
-		refreshRewardCard(row.Premium, reached, passInfo.premium, soon, hasUnclaimed(number, "Premium", tier.Premium, claimed))
+		refreshTrackRow(row, xp, passInfo.premium, soon, claimed)
+	end
+
+	-- Shop Pass tab: same state, shown inside the shop panel.
+	local tierNow = 0
+	for number in passThresholds do
+		if xp >= passThresholds[number] and number > tierNow then
+			tierNow = number
+		end
+	end
+	if shopPassTierLabel then
+		shopPassTierLabel.Text = string.format("Tier %d / %d  •  %d / %d XP", tierNow, #BP.Tiers, xp, maxXp)
+	end
+	if shopPassXpFill then
+		shopPassXpFill.Size = UDim2.fromScale(percent, 1)
+		shopPassXpFill.Visible = percent > 0
+	end
+	for _, row in shopPassRows do
+		refreshTrackRow(row, xp, passInfo.premium, soon, claimed)
 	end
 
 	-- Equipped title, shown under the coin pill (checks Battle Pass and Shop).
@@ -1579,22 +1608,35 @@ shopButton.Parent = screenGui
 addCorner(shopButton, 0.5)
 layoutHud()
 
-shopPanel = makeRbxPanel("ShopPanel", "Cosmetics", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabCoins", "Coins", 128, 70)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 204, 68)
-local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 278, 80)
-local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 364, 92)
+shopPanel = makeRbxPanel("ShopPanel", "Shop", SHOP_THEME)
+local shopTabShop = makeRbxTab(shopPanel, "TabCosmetics", "Cosmetics", 100, 82)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 186, 56)
+local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 246, 68)
+local shopTabPass = makeRbxTab(shopPanel, "TabPass", "Pass", 318, 52)
+local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 374, 82)
 local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
 local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
 shopCoinsLabel.TextColor3 = UI.Gold
 local ROBUX = Config.Robux or { Bundles = {}, CoinPacks = {} }
 
--- Coins tab content (the existing cosmetic shop)
+-- Small "How to get" line at the top of every tab (one per tab, only the
+-- active tab's line is visible).
+local shopHowToLines = {}
+local function makeHowToGetLine(tabName, text)
+	local line = newLabel(shopPanel, "HowToGet_" .. tabName, text, 11, UI.TextSoft, UDim2.fromOffset(14, 52), UDim2.new(1, -28, 0, 14), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	line.Font = UI.Font
+	line.ZIndex = 22
+	line.Visible = false
+	shopHowToLines[tabName] = line
+	return line
+end
+
+-- Cosmetics tab content (the existing coin shop list, unchanged)
 local shopScroll = Instance.new("ScrollingFrame")
 shopScroll.Name = "ShopItems"
-shopScroll.Position = UDim2.fromOffset(12, 58)
-shopScroll.Size = UDim2.new(1, -24, 1, -68)
+shopScroll.Position = UDim2.fromOffset(12, 70)
+shopScroll.Size = UDim2.new(1, -24, 1, -80)
 shopScroll.BackgroundTransparency = 1
 shopScroll.BorderSizePixel = 0
 shopScroll.ScrollBarThickness = 5
@@ -1603,12 +1645,13 @@ shopScroll.CanvasSize = UDim2.new()
 shopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 shopScroll.ZIndex = 21
 shopScroll.Parent = shopPanel
+makeHowToGetLine("Cosmetics", "How to get: coins from matches and quests. Unlocked items can be equipped in Equip.")
 
 -- Equip tab content (rebuilt dynamically from owned Shop + claimed Pass items)
 local equipScroll = Instance.new("ScrollingFrame")
 equipScroll.Name = "EquipItems"
-equipScroll.Position = UDim2.fromOffset(12, 58)
-equipScroll.Size = UDim2.new(1, -24, 1, -68)
+equipScroll.Position = UDim2.fromOffset(12, 70)
+equipScroll.Size = UDim2.new(1, -24, 1, -80)
 equipScroll.BackgroundTransparency = 1
 equipScroll.BorderSizePixel = 0
 equipScroll.ScrollBarThickness = 5
@@ -1616,12 +1659,141 @@ equipScroll.ScrollBarImageColor3 = SHOP_THEME.accent
 equipScroll.Visible = false
 equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
+makeHowToGetLine("Equip", "How to get: coins from matches and quests, Battle Pass rewards and Robux bundles.")
+
+-- Pass tab content: Season 1 pass inside the shop (shares passInfo with the Pass panel)
+local shopPassPage = Instance.new("Frame")
+shopPassPage.Name = "ShopPassPage"
+shopPassPage.Position = UDim2.fromOffset(12, 70)
+shopPassPage.Size = UDim2.new(1, -24, 1, -80)
+shopPassPage.BackgroundTransparency = 1
+shopPassPage.Visible = false
+shopPassPage.ZIndex = 21
+shopPassPage.Parent = shopPanel
+makeHowToGetLine("Pass", "How to get: earn XP in matches (coins from matches and quests); Premium is bought with Robux.")
+
+do
+	local xpBar = Instance.new("Frame")
+	xpBar.Name = "ShopPassXpBar"
+	xpBar.Size = UDim2.new(1, 0, 0, 8)
+	xpBar.BackgroundColor3 = UI.Track
+	xpBar.BorderSizePixel = 0
+	xpBar.ZIndex = 22
+	xpBar.Parent = shopPassPage
+	addPixelCorner(xpBar, 4)
+
+	shopPassXpFill = Instance.new("Frame")
+	shopPassXpFill.Name = "Fill"
+	shopPassXpFill.Size = UDim2.fromScale(0, 1)
+	shopPassXpFill.BackgroundColor3 = COLOR_WHITE
+	shopPassXpFill.BorderSizePixel = 0
+	shopPassXpFill.ZIndex = 23
+	shopPassXpFill.Parent = xpBar
+	addPixelCorner(shopPassXpFill, 4)
+	addGradient(shopPassXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
+
+	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 13, UI.Gold, UDim2.fromOffset(0, 12), UDim2.new(1, 0, 0, 18), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	shopPassTierLabel.Font = UI.FontBold
+	shopPassTierLabel.ZIndex = 23
+
+	-- Pinned left rail labeling the Premium (top) and Free (bottom) rows
+	local railW = 60
+	local rail = Instance.new("Frame")
+	rail.Name = "ShopPassRail"
+	rail.Position = UDim2.fromOffset(0, 34)
+	rail.Size = UDim2.new(0, railW, 1, -34)
+	rail.BackgroundTransparency = 1
+	rail.ZIndex = 22
+	rail.Parent = shopPassPage
+
+	local function railTag(name, text, yScale, yOffset, from, to, textColor)
+		local tag = Instance.new("Frame")
+		tag.Name = name
+		tag.Position = UDim2.new(0, 0, yScale, yOffset)
+		tag.Size = UDim2.new(1, 0, 0.5, -4)
+		tag.BackgroundColor3 = COLOR_WHITE
+		tag.BorderSizePixel = 0
+		tag.ZIndex = 22
+		tag.Parent = rail
+		addPixelCorner(tag, 10)
+		addGradient(tag, from, to, 90)
+		local label = newLabel(tag, "Label", text, 11, textColor, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
+		label.Font = UI.FontBold
+		label.ZIndex = 23
+	end
+	railTag("PremiumRail", "Premium", 0, 0, PASS_THEME.headerLeft, Color3.fromRGB(255, 160, 40), PASS_THEME.onHeader)
+	railTag("FreeRail", "Free", 0.5, 4, Color3.fromRGB(84, 226, 146), Color3.fromRGB(24, 184, 104), Color3.fromRGB(0, 40, 20))
+
+	local shopPassScroll = Instance.new("ScrollingFrame")
+	shopPassScroll.Name = "ShopPassTiers"
+	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 34)
+	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -34)
+	shopPassScroll.BackgroundTransparency = 1
+	shopPassScroll.BorderSizePixel = 0
+	shopPassScroll.ScrollingDirection = Enum.ScrollingDirection.X
+	shopPassScroll.ScrollBarThickness = 5
+	shopPassScroll.ScrollBarImageColor3 = PASS_THEME.accent
+	shopPassScroll.CanvasSize = UDim2.fromOffset(#BP.Tiers * (COL_W + COL_GAP) - COL_GAP + 2, 0)
+	shopPassScroll.ZIndex = 22
+	shopPassScroll.Parent = shopPassPage
+
+	for index, tier in BP.Tiers do
+		local col = Instance.new("Frame")
+		col.Name = "Tier" .. tostring(tier.Tier)
+		col.Position = UDim2.fromOffset((index - 1) * (COL_W + COL_GAP), 1)
+		col.Size = UDim2.new(0, COL_W, 1, -11)
+		col.BackgroundTransparency = 1
+		col.ZIndex = 22
+		col.Parent = shopPassScroll
+
+		local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(58, 24), Vector2.new(0, 0))
+		badge.Font = UI.FontBold
+		badge.BackgroundTransparency = 0
+		badge.ZIndex = 23
+		addPixelCorner(badge, 12)
+		local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(66, 0), UDim2.new(1, -70, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+		xpLabel.Font = UI.FontBold
+		xpLabel.ZIndex = 23
+
+		local body = Instance.new("Frame")
+		body.Name = "Cards"
+		body.Position = UDim2.fromOffset(0, 30)
+		body.Size = UDim2.new(1, 0, 1, -30)
+		body.BackgroundTransparency = 1
+		body.ZIndex = 22
+		body.Parent = col
+
+		shopPassRows[index] = {
+			tier = tier,
+			badge = badge,
+			xpLabel = xpLabel,
+			Premium = buildRewardCard(body, "PremiumCard", tier.Premium, 0, 0, UI.Gold),
+			Free = buildRewardCard(body, "FreeCard", tier.Free, 0.5, 4, UI.Green),
+		}
+	end
+
+	for _, row in shopPassRows do
+		for _, track in { "Free", "Premium" } do
+			local card = row[track]
+			if card then
+				card.button.Activated:Connect(function()
+					local state = card.button:GetAttribute("State")
+					if state == "claim" then
+						passAction:FireServer("claim", row.tier.Tier, track)
+					elseif state == "premium" then
+						passAction:FireServer("buyPremium")
+					end
+				end)
+			end
+		end
+	end
+end
 
 -- Bundles tab content (one-time GamePass bundles, built from Config.Robux)
 local bundlesScroll = Instance.new("ScrollingFrame")
 bundlesScroll.Name = "BundleItems"
-bundlesScroll.Position = UDim2.fromOffset(12, 58)
-bundlesScroll.Size = UDim2.new(1, -24, 1, -68)
+bundlesScroll.Position = UDim2.fromOffset(12, 70)
+bundlesScroll.Size = UDim2.new(1, -24, 1, -80)
 bundlesScroll.BackgroundTransparency = 1
 bundlesScroll.BorderSizePixel = 0
 bundlesScroll.ScrollBarThickness = 5
@@ -1631,12 +1803,13 @@ bundlesScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 bundlesScroll.Visible = false
 bundlesScroll.ZIndex = 21
 bundlesScroll.Parent = shopPanel
+makeHowToGetLine("Bundles", "How to get: Robux. One-time GamePasses; each bundle unlocks its cosmetics forever.")
 
 -- Buy Coins tab content (repeatable Developer Product coin packs)
 local packsScroll = Instance.new("ScrollingFrame")
 packsScroll.Name = "CoinPackItems"
-packsScroll.Position = UDim2.fromOffset(12, 58)
-packsScroll.Size = UDim2.new(1, -24, 1, -68)
+packsScroll.Position = UDim2.fromOffset(12, 70)
+packsScroll.Size = UDim2.new(1, -24, 1, -80)
 packsScroll.BackgroundTransparency = 1
 packsScroll.BorderSizePixel = 0
 packsScroll.ScrollBarThickness = 5
@@ -1646,6 +1819,7 @@ packsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 packsScroll.Visible = false
 packsScroll.ZIndex = 21
 packsScroll.Parent = shopPanel
+makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coins stay in your saved total.")
 
 local bundleRows = {}
 for index, bundle in ROBUX.Bundles or {} do
@@ -1764,9 +1938,10 @@ local function refreshRobuxPages()
 end
 
 local shopPages = {
-	Coins = shopScroll,
+	Cosmetics = shopScroll,
 	Equip = equipScroll,
 	Bundles = bundlesScroll,
+	Pass = shopPassPage,
 	["Buy Coins"] = packsScroll,
 }
 
@@ -1774,24 +1949,33 @@ local function setShopTab(tabName)
 	for pageName, page in shopPages do
 		page.Visible = pageName == tabName
 	end
-	setTabActive(shopTabShop, tabName == "Coins", SHOP_THEME)
+	for name, line in shopHowToLines do
+		line.Visible = name == tabName
+	end
+	setTabActive(shopTabShop, tabName == "Cosmetics", SHOP_THEME)
 	setTabActive(shopTabEquip, tabName == "Equip", SHOP_THEME)
 	setTabActive(shopTabBundles, tabName == "Bundles", SHOP_THEME)
+	setTabActive(shopTabPass, tabName == "Pass", SHOP_THEME)
 	setTabActive(shopTabBuyCoins, tabName == "Buy Coins", SHOP_THEME)
 	if tabName == "Bundles" or tabName == "Buy Coins" then
 		refreshRobuxPages()
+	elseif tabName == "Pass" then
+		refreshPassUi()
 	end
 end
-setShopTab("Coins")
+setShopTab("Cosmetics")
 
 shopTabShop.Activated:Connect(function()
-	setShopTab("Coins")
+	setShopTab("Cosmetics")
 end)
 shopTabEquip.Activated:Connect(function()
 	setShopTab("Equip")
 end)
 shopTabBundles.Activated:Connect(function()
 	setShopTab("Bundles")
+end)
+shopTabPass.Activated:Connect(function()
+	setShopTab("Pass")
 end)
 shopTabBuyCoins.Activated:Connect(function()
 	setShopTab("Buy Coins")
@@ -2060,7 +2244,7 @@ local function rebuildEquipTab()
 	end
 
 	if y == 0 then
-		local emptyLbl = newLabel(equipScroll, "EmptyLabel", "No cosmetics owned yet. Claim Battle Pass rewards or buy items in the Shop tab!", 14, UI.TextSoft, UDim2.fromOffset(12, 24), UDim2.new(1, -24, 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+		local emptyLbl = newLabel(equipScroll, "EmptyLabel", "No cosmetics owned yet. Claim Battle Pass rewards or buy items in the Cosmetics tab!", 14, UI.TextSoft, UDim2.fromOffset(12, 24), UDim2.new(1, -24, 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Center)
 		emptyLbl.Font = UI.Font
 		emptyLbl.TextWrapped = true
 		emptyLbl.ZIndex = 22
