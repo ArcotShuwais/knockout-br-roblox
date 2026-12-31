@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - RoundManager (ModuleScript)
+	SHOVE OFF! - RoundManager (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.RoundManager
 
 	The boss of the game. It runs the round loop and owns every fighter.
@@ -26,6 +26,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local Arena = require(script.Parent:WaitForChild("Arena"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
+local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
@@ -132,8 +133,12 @@ end
 -- Spawning
 -- ============================================================================
 
--- Put a player into the spectator spot: a frozen character high above the
--- arena. The HUD camera follows the fight, so they can watch until next round.
+-- Put a knocked-out player into the spectator spot: a frozen character high
+-- above the arena. The HUD camera follows the fight, so they can watch until
+-- the next round. It uses the character the player already has; it never loads
+-- a new one. A player who joined while a round was running has no character:
+-- the HUD spectator camera follows the fight by itself, and the next round
+-- spawns them on a start pad like every other fighter.
 local function putInSpectator(player, fighter)
 	if fighter then
 		fighter.spectating = true
@@ -142,19 +147,12 @@ local function putInSpectator(player, fighter)
 		return
 	end
 
-	local ok = pcall(function()
-		player:LoadCharacter()
-	end)
-	if not ok then
-		return
-	end
-
 	local character = player.Character
 	if not character then
 		return
 	end
-	local humanoid = character:WaitForChild("Humanoid", 5)
-	local root = character:WaitForChild("HumanoidRootPart", 5)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not root then
 		return
 	end
@@ -177,7 +175,7 @@ local function spawnPlayerFighter(player, padCFrame)
 		player:LoadCharacter()
 	end)
 	if not ok then
-		warn("[KnockoutBR] Could not load character for " .. player.Name .. ": " .. tostring(err))
+		warn("[SHOVE OFF!] Could not load character for " .. player.Name .. ": " .. tostring(err))
 		return nil
 	end
 
@@ -252,6 +250,9 @@ performShove = function(fighter)
 		origin = fighter.root and fighter.root.Position or Config.Arena.Center,
 	})
 
+	-- Battle Pass Shove Trail / Shove Skin visuals for real players.
+	pcall(BattlePass.onShove, fighter)
+
 	return true, hits
 end
 
@@ -272,6 +273,9 @@ performAbility = function(fighter)
 		attackerName = fighter.name,
 		ability = abilityId,
 	})
+
+	-- Battle Pass Dash Trail / Ability Skin visuals for real players.
+	pcall(BattlePass.onAbility, fighter, abilityId)
 
 	return true
 end
@@ -314,6 +318,7 @@ eliminate = function(fighter, now)
 		if not credit.isBot and credit.player then
 			Economy.addCoins(credit.player, Config.Coins.Elimination, "elimination")
 			Economy.addProgress(credit.player, "Eliminations", 1)
+			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
 		end
 	end
 
@@ -325,6 +330,9 @@ eliminate = function(fighter, now)
 		byName = credit and credit.name or nil,
 		isBot = fighter.isBot,
 	})
+
+	-- Battle Pass ring-out effect for a real player who was knocked out.
+	pcall(BattlePass.onEliminated, fighter)
 
 	-- Cancel any launch that is still pushing this fighter.
 	ShoveService.cancel(fighter)
@@ -389,10 +397,12 @@ finishRound = function()
 		end
 	end
 
-	-- Round win coins and quest progress for a real winner.
+	-- Round win coins, quest progress and pass XP for a real winner.
 	if winner and not winner.isBot and winner.player and winner.player.Parent then
 		Economy.addCoins(winner.player, Config.Coins.RoundWin, "win")
 		Economy.addProgress(winner.player, "RoundWins", 1)
+		BattlePass.addXp(winner.player, Config.BattlePass.XP.RoundWin, "win")
+		pcall(BattlePass.onVictory, winner)
 	end
 
 	sendFx({
@@ -407,7 +417,7 @@ finishRound = function()
 	task.spawn(function()
 		local ok, err = xpcall(Economy.saveAll, debug.traceback)
 		if not ok then
-			warn("[KnockoutBR] Economy.saveAll failed: " .. tostring(err))
+			warn("[SHOVE OFF!] Economy.saveAll failed: " .. tostring(err))
 		end
 	end)
 
@@ -527,6 +537,9 @@ end
 function RoundManager.init(remotes)
 	Remotes = remotes
 
+	-- Battle Pass: claim remote, XP hook for quests, round events.
+	BattlePass.init(Remotes)
+
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
 		isActive = function()
@@ -600,7 +613,7 @@ end
 local function safeCall(fn, label)
 	local ok, err = xpcall(fn, debug.traceback)
 	if not ok then
-		warn("[KnockoutBR] " .. label .. " failed: " .. tostring(err))
+		warn("[SHOVE OFF!] " .. label .. " failed: " .. tostring(err))
 	end
 	return ok
 end
@@ -610,10 +623,13 @@ function RoundManager.start()
 	-- Coins (DataStore save/load) and per-player quests. Economy listens to
 	-- PlayerAdded / PlayerRemoving itself.
 	Economy.init(Remotes)
+	BattlePass.start()
 
 	-- A player who joins while a round is already being set up or played is too
-	-- late for this round, so they watch from the spectator spot. Next round the
-	-- fighter list is built again and they take a bot's slot.
+	-- late for that round, so they only watch it. They have no character for
+	-- now: the HUD shows the spectator camera on its own. The next round is
+	-- built with every online player, so they spawn on a start pad like the
+	-- rest, with their coins and quests from Economy. Nothing to set up here.
 	-- (During "Waiting" the round loop below starts a round for them right away.)
 	Players.PlayerAdded:Connect(function(player)
 		if phase == "Waiting" then
