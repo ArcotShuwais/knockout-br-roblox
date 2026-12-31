@@ -8,7 +8,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 
 | Part | What is in the game |
 | --- | --- |
-| Arena | 8 crumbling rings + core, 224 studs across. A ring drops every 9.5 s after a 2.5 s red warning; a full round is about 85 s. |
+| Arena | 8 crumbling rings + core, 224 studs across. A ring drops every 9.5 s after a 2.5 s red warning; the whole floor is gone after about 85 s, so that is the longest a round lasts. |
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
 | 4 abilities (from Power Orbs) | **Dash Strike** (fly 34 studs through rivals), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). |
 | Coins and quests | 2 per ring-out, 10 per win, 1 per orb, plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
@@ -183,7 +183,7 @@ What to check, in order:
 | ~7 s | The outer ring turns bright red, shakes, and "FLOOR CRUMBLING!" + three ticks play. |
 | ~9.5 s | That ring drops into the void with a thud and a small shake. The next ring gets its warning ~7 s later, and so on every 9.5 s. When ring 3 drops, the orbs on it fall too. |
 | when you fall | The screen shows "KNOCKED OUT!" and you hear a falling whoosh. The camera then follows the fight until the next round. |
-| last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. A real winner gets 25 coins and quest progress toward `ROUND WINS`. |
+| last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. A real winner gets 10 coins (13 with Premium) and quest progress toward `ROUND WINS`. |
 | earn coins | Grab an orb (1 coin), knock out a rival (2 coins) or win a round (10 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
 | finish a quest | When a quest line reaches its goal (for example `KNOCK OUTS 3/3`), a toast shows `QUEST DONE! +30 COINS`, the reward is added, and that line is swapped for a new quest with 0 progress. |
 | +3 s | Arena and orbs reset, new bots, **ROUND 2** countdown. `+N THIS ROUND` goes back to 0. Quests and quest progress carry over to the next round; the `COINS` total never goes down. |
@@ -478,6 +478,9 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Starter Bundle test purchase (Studio test player) | Prompt showed Starter Bundle, 199 Robux; paid 250 coins once and unlocked 3 items; asking for it again and rejoining paid nothing more |
 | Owner of all 3 bundles joins | 2350 coins once; still 2350 after rejoining |
 | Coin pack test purchases (Studio) | Prompts showed 300 / 800 / 2000 coins at 49 / 99 / 199 Robux; test purchases paid 300, 800 and 2000 coins once each; still 3100 coins and 3 receipts after rejoining |
+| 8-ring arena | 12 spawns and 10 orbs in place; rings drop every 9.5 s from the outside in. Natural rounds with 11 bots and an idle player ended after 38-46 s, because the bots knock each other out before the floor runs out. With two fighters held on the core to the end, the core dropped at 85.6 s and the podium came at 86.7 s |
+| Premium perks (owner / free) | Knockout 3 / 2, round win 13 / 10, orb 1 / 1 (1.25 rounds back to 1), quests 38 / 30, 50 / 40, 25 / 20, 75 / 60; pass XP 24 / 20, 120 / 100, 48 / 40 |
+| Perks strip | Fits at 705x338 and on desktop; the tier track scrolls inside its own box |
 | Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
 | Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
@@ -485,8 +488,6 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Data load failure (forced) | 3 attempts, kicked with "Could not load your data, please rejoin.", nothing saved |
 
 Not tested yet:
-
-- The tighter 8-ring arena (224 studs, 9.5 s drops, ~85 s round) and the Premium perks (+25% coins, +20% XP, and the perks strip in the Battle Pass panel) were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
 
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.

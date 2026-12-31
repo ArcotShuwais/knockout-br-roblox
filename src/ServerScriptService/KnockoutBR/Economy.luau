@@ -552,10 +552,11 @@ function Economy.init(remotes)
 	end)
 end
 
+-- Returns the coins really paid (after the Premium perk).
 local function addCoinsTo(player, data, amount, reason)
 	amount = math.floor(amount or 0)
 	if amount <= 0 or data.loadFailed then
-		return -- a player whose data could not be loaded earns nothing
+		return 0 -- a player whose data could not be loaded earns nothing
 	end
 	amount = applyCoinPerk(data, amount, reason)
 	data.coinsTotal += amount
@@ -570,6 +571,7 @@ local function addCoinsTo(player, data, amount, reason)
 			reason = reason,
 		})
 	end
+	return amount
 end
 
 -- Pay the one-time coin bonus of a GamePass bundle. The bundle Id flag and the
@@ -669,14 +671,14 @@ function Economy.addProgress(player, kind, amount)
 		local quest = data.quests[index]
 		table.remove(data.quests, index)
 		if quest then
-			addCoinsTo(player, data, quest.reward, "quest")
+			local paid = addCoinsTo(player, data, quest.reward, "quest")
 			if gameFx then
 				gameFx:FireClient(player, {
 					kind = "QuestComplete",
 					questId = quest.id,
 					label = quest.label,
 					goal = quest.goal,
-					reward = quest.reward,
+					reward = paid,
 					total = data.coinsTotal,
 				})
 			end

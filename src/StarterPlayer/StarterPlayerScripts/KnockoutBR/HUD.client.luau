@@ -1385,7 +1385,7 @@ local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
 		shades[1] = shade
 	else
 		for i = 1, 2 do
-			local _, shade = buildRewardIcon(card, list[i], UDim2.new(0, 30, 0.5, if i == 1 then -14 else 14), 0.65)
+			local _, shade = buildRewardIcon(card, list[i], UDim2.new(0, 30, 0.5, if i == 1 then -12 else 12), 0.55)
 			shades[i] = shade
 		end
 	end
