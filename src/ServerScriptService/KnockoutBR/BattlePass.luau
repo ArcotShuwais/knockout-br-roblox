@@ -318,6 +318,11 @@ function BattlePass.addXp(player, amount, reason)
 	if amount <= 0 then
 		return
 	end
+	-- Permanent Premium perk: +XpMultiplier pass XP from every source.
+	local xpMult = tonumber(BP.PremiumPerks and BP.PremiumPerks.XpMultiplier) or 1
+	if pass.premium and xpMult ~= 1 then
+		amount = math.round(amount * xpMult)
+	end
 
 	local before = currentTier(pass.xp)
 	pass.xp += amount

@@ -8,7 +8,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 
 | Part | What is in the game |
 | --- | --- |
-| Arena | 12 crumbling rings + core, 320 studs across. A ring drops every 13.2 s after a 3 s red warning. |
+| Arena | 8 crumbling rings + core, 224 studs across. A ring drops every 9.5 s after a 2.5 s red warning; a full round is about 85 s. |
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
 | 4 abilities (from Power Orbs) | **Dash Strike** (fly 34 studs through rivals), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). |
 | Coins and quests | 2 per ring-out, 10 per win, 1 per orb, plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
@@ -16,7 +16,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Coin shop (Shop → **Cosmetics** tab) | 11 items for 50–130 coins, plus a rare top shelf at 500, 1000 and 2000 coins. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
-| Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. |
+| Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). |
 | Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs), all uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
@@ -180,8 +180,8 @@ What to check, in order:
 | grab an orb | Walk through a floating orb: it vanishes, a chime plays, a toast shows **"GOT DASH STRIKE!"** (or another name) and a second round button appears above SHOVE in that ability's colour with its short name (DASH / SLAM / TORNADO / MAGNET). The orb comes back after 6 s. |
 | use the ability | Tap the ability button (or Q). It counts down on the button. Check each one: **DASH** zips you forward through rivals; **SLAM** hops, smashes down, bursts a ring and launches everyone nearby outward with a thud and a big shake; **TORNADO** sends a wide glowing wall forward that carries everyone it touches; **MAGNET** shoots a pink beam to the nearest rival in front, yanks them to your feet, and your SHOVE then sends them flying. |
 | grab a second orb | The ability button swaps to a different ability and is ready to use right away. |
-| ~10 s | The outer ring turns bright red, shakes, and "FLOOR CRUMBLING!" + three ticks play. |
-| ~13 s | That ring drops into the void with a thud and a small shake. The next ring gets its warning ~10 s later, and so on every 13.2 s. When ring 3 drops, the orbs on it fall too. |
+| ~7 s | The outer ring turns bright red, shakes, and "FLOOR CRUMBLING!" + three ticks play. |
+| ~9.5 s | That ring drops into the void with a thud and a small shake. The next ring gets its warning ~7 s later, and so on every 9.5 s. When ring 3 drops, the orbs on it fall too. |
 | when you fall | The screen shows "KNOCKED OUT!" and you hear a falling whoosh. The camera then follows the fight until the next round. |
 | last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. A real winner gets 25 coins and quest progress toward `ROUND WINS`. |
 | earn coins | Grab an orb (1 coin), knock out a rival (2 coins) or win a round (10 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
@@ -284,7 +284,8 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | **Magnet Pull** | `Abilities.MagnetPull`: `Range` (26), `ConeDegrees` (130), `PullSpeed` (95), `StopDistance` (4.5), `StunTime` (0.38 — your combo window), `Cooldown` (5) |
 | Ability button name / colour / sound | `Abilities.<Ability>.ShortName`, `.Color`, `.Sound`, `.DisplayName` |
 | When bots try an ability | `Abilities.<Ability>.BotRange` |
-| Crumbles per round | `Crumble.Interval` (13.2 s, keep 12–15), `Crumble.WarningTime` (3 s) |
+| Crumbles per round | `Crumble.Interval` (9.5 s, keep 8–11), `Crumble.WarningTime` (2.5 s) |
+| Premium perks | `BattlePass.PremiumPerks.CoinMultiplier` (1.25), `BattlePass.PremiumPerks.XpMultiplier` (1.2) |
 | Arena size | `Arena.CoreRadius`, `Arena.RingCount`, `Arena.TileDepth` — keep `CoreRadius + RingCount * TileDepth == TotalRadius` (the game checks this on start) |
 | Fighter count | `Round.Fighters` (12) |
 | Coins per elimination / round win / orb | `Coins.Elimination` (2), `Coins.RoundWin` (10), `Coins.OrbPickup` (1) |
@@ -298,12 +299,12 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | Ring colours, warning red, void colour | `Arena.RingColors`, `Arena.WarningColor`, `Arena.VoidColor` |
 | Sounds | `Sounds.<Cue>.id / volume / pitch` (see note below) |
 
-How the numbers fit together, so rounds stay 2–3 minutes:
+How the numbers fit together, so rounds stay about 80–95 seconds:
 
-- 12 tile rings + the centre core = 13 drops × 13.2 s = **171.6 s** (2 min 52 s) until the whole arena is gone.
-- Ring geometry: ring 1 starts at radius 16, each ring is 12 studs deep, ring 12 ends at radius 160 → **320 studs edge to edge**.
-- Orbs live on rings 1–3 (radius 22–46 studs). Ring 3 falls at drop 9 (about 119 s), ring 2 at drop 10, so orbs are around for most of the round.
-- `Round.MaxDuration` (190 s) is only a safety net: at that time everything left drops at once.
+- 8 tile rings + the centre core = 9 drops × 9.5 s = **85.5 s** until the whole arena is gone.
+- Ring geometry: ring 1 starts at radius 16, each ring is 12 studs deep, ring 8 ends at radius 112 → **224 studs edge to edge** (14 s to cross at walk speed 16).
+- Orbs live on rings 1–3 (radius 22–46 studs). Ring 3 falls at drop 6 (about 57 s), ring 2 at drop 7, so orbs are around for most of the round.
+- `Round.MaxDuration` (95 s) is only a safety net: at that time everything left drops at once.
 
 ---
 
@@ -432,7 +433,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 - **XP (server only):** 20 per knockout, 100 per round win, 40 per finished quest.
 - **Claiming:** the server checks that the tier is reached and, for Premium, that you own the pass. Each reward can be claimed once. The newest cosmetic is equipped right away.
 - **Shop items in the pass** are the same items as in the shop, so claiming one owns it there too. If you already bought it, the claim pays its coin price instead.
-- **Premium:** `PremiumGamePassId = 2136138874`, `PremiumPriceRobux = 249`. The price in `Config` is only the label; the real price is set in the Roblox Creator Hub, so change both together. The server checks `UserOwnsGamePassAsync` on join and `PromptGamePassPurchaseFinished` after a purchase.
+- **Premium:** `PremiumGamePassId = 2136138874`, `PremiumPriceRobux = 249`. The price in `Config` is only the label; the real price is set in the Roblox Creator Hub, so change both together. The server checks `UserOwnsGamePassAsync` on join and `PromptGamePassPurchaseFinished` after a purchase. Premium owners also get the permanent perks in `Config.BattlePass.PremiumPerks` (+25% coins from knockouts, round wins, orbs and quests, rounded with `math.round`; +20% pass XP from every source), applied on the server inside `Economy.addCoins` and `BattlePass.addXp`. The Battle Pass Rewards tab shows a small "PREMIUM PERKS: +25% COINS • +20% XP" strip above the tier track.
 - `TierSkipProductId` is reserved (`0`) and not used.
 - In Studio, `BattlePass.setStudioPremium(player, true/false)` fakes ownership for tests. It does nothing on live servers.
 
@@ -484,6 +485,8 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Data load failure (forced) | 3 attempts, kicked with "Could not load your data, please rejoin.", nothing saved |
 
 Not tested yet:
+
+- The tighter 8-ring arena (224 studs, 9.5 s drops, ~85 s round) and the Premium perks (+25% coins, +20% XP, and the perks strip in the Battle Pass panel) were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
 
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.

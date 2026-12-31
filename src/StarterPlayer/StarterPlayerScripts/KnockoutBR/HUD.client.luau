@@ -1264,8 +1264,35 @@ passRewardsPage.BackgroundTransparency = 1
 passRewardsPage.ZIndex = 21
 passRewardsPage.Parent = passPanel
 
+-- Premium perks strip near the top: what Premium gives, readable before buying.
+do
+	local perks = BP.PremiumPerks or {}
+	local coinPct = math.round(((tonumber(perks.CoinMultiplier) or 1) - 1) * 100)
+	local xpPct = math.round(((tonumber(perks.XpMultiplier) or 1) - 1) * 100)
+	local strip = Instance.new("Frame")
+	strip.Name = "PerksStrip"
+	strip.Position = UDim2.fromOffset(0, 0)
+	strip.Size = UDim2.new(1, 0, 0, 20)
+	strip.BackgroundColor3 = UI.Card
+	strip.BorderSizePixel = 0
+	strip.ZIndex = 21
+	strip.Parent = passRewardsPage
+	addPixelCorner(strip, 10)
+	addLightStroke(strip, 0.2, 1, UI.Gold)
+	local text = string.format("PREMIUM PERKS: +%d%% COINS • +%d%% XP", coinPct, xpPct)
+	local label = newLabel(strip, "PerksLabel", text, 12, UI.Gold, UDim2.fromOffset(12, 0), UDim2.new(1, -24, 1, 0), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	label.Font = UI.FontBold
+	label.TextScaled = true
+	label.ZIndex = 22
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = 12
+	limit.MinTextSize = 8
+	limit.Parent = label
+end
+
 local passXpBar = Instance.new("Frame")
 passXpBar.Name = "PassXpBar"
+passXpBar.Position = UDim2.fromOffset(0, 24)
 passXpBar.Size = UDim2.new(1, 0, 0, 8)
 passXpBar.BackgroundColor3 = UI.Track
 passXpBar.BorderSizePixel = 0
@@ -1287,8 +1314,8 @@ local railWidth = 74
 do
 	local rail = Instance.new("Frame")
 	rail.Name = "TrackRail"
-	rail.Position = UDim2.fromOffset(0, 48)
-	rail.Size = UDim2.new(0, railWidth, 1, -58)
+	rail.Position = UDim2.fromOffset(0, 74)
+	rail.Size = UDim2.new(0, railWidth, 1, -84)
 	rail.BackgroundTransparency = 1
 	rail.ZIndex = 22
 	rail.Parent = passRewardsPage
@@ -1316,8 +1343,8 @@ local COL_W = 200
 local COL_GAP = 8
 local passScroll = Instance.new("ScrollingFrame")
 passScroll.Name = "PassTiers"
-passScroll.Position = UDim2.fromOffset(railWidth + 8, 14)
-passScroll.Size = UDim2.new(1, -(railWidth + 8), 1, -14)
+passScroll.Position = UDim2.fromOffset(railWidth + 8, 40)
+passScroll.Size = UDim2.new(1, -(railWidth + 8), 1, -40)
 passScroll.BackgroundTransparency = 1
 passScroll.BorderSizePixel = 0
 passScroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -1439,7 +1466,7 @@ do
 	local desc = newLabel(
 		passPremiumPage,
 		"PremDesc",
-		"Unlocks the whole Premium row across all 10 tiers: coins, titles, shove trails, dash trails and ring-out effects.",
+		"Unlocks the whole Premium row across all 10 tiers: coins, titles, shove trails, dash trails and ring-out effects. Includes permanent perks: +25% coins and +20% pass XP.",
 		13,
 		UI.TextSoft,
 		UDim2.fromOffset(18, 42),

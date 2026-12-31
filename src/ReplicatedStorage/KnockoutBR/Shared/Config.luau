@@ -25,15 +25,15 @@ Config.GameName = "SHOVE OFF!"
 Config.Arena = {
 	Center = Vector3.new(0, 0, 0), -- top surface of the arena sits at Y = 0
 	CoreRadius = 16, -- radius of the solid centre disc (studs)
-	RingCount = 12, -- number of tile rings around the core
+	RingCount = 8, -- number of tile rings around the core (was 12: tighter arena)
 	TileDepth = 12, -- width of one ring (also the tile size) in studs
 	TileThickness = 2, -- how thick the floor is
 	TileGap = 0.4, -- small gap between tiles so the void shows through
 
 	-- CoreRadius + RingCount * TileDepth must equal TotalRadius.
-	-- 16 + 12 * 12 = 160 studs radius = 320 studs across.
-	-- At the default walk speed of 16 studs/s, edge to edge takes 20 seconds.
-	TotalRadius = 160,
+	-- 16 + 8 * 12 = 112 studs radius = 224 studs across.
+	-- At the default walk speed of 16 studs/s, edge to edge takes 14 seconds.
+	TotalRadius = 112,
 
 	WarningColor = Color3.fromRGB(255, 45, 60), -- bright red warning state
 	WarningTweenTime = 0.2, -- seconds for the tile to turn red
@@ -61,11 +61,11 @@ Config.Arena = {
 -- CRUMBLE
 -- The outermost remaining ring warns for WarningTime seconds, then falls.
 -- A ring drops every Interval seconds, so a full round lasts about
--- (RingCount + 1) * Interval = 13 * 13.2 = 171 seconds (under 3 minutes).
+-- (RingCount + 1) * Interval = 9 * 9.5 = 85.5 seconds (about 1.5 minutes).
 -- ============================================================================
 Config.Crumble = {
-	Interval = 13.2, -- seconds between ring drops (keep between 12 and 15)
-	WarningTime = 3, -- seconds the ring turns red and shakes before it falls
+	Interval = 9.5, -- seconds between ring drops (keep between 8 and 11)
+	WarningTime = 2.5, -- seconds the ring turns red and shakes before it falls
 	WarningTicks = 3, -- warning tick sounds played during the warning
 	TileFallLifetime = 5, -- seconds a falling tile stays in the world
 }
@@ -77,7 +77,7 @@ Config.Round = {
 	Fighters = 12, -- every round fills up to this many fighters with bots
 	IntermissionTime = 3, -- seconds of countdown before a round starts
 	PodiumTime = 3, -- seconds the winner stands on the podium
-	MaxDuration = 190, -- safety timer: after this, the whole arena drops
+	MaxDuration = 95, -- safety timer: a little above the ~85.5 s crumble, then the whole arena drops
 	FallKillY = -45, -- fall below this height and you are out
 	KillCreditWindow = 5, -- seconds a hit (or ability hit) counts for the ring-out credit
 	SpawnRingRadius = 10, -- fighters start in a circle this far from the centre
@@ -319,7 +319,7 @@ Config.Bot = {
 -- PLAYER
 -- ============================================================================
 Config.Player = {
-	WalkSpeed = 16, -- default Roblox walk speed. Edge to edge = 20 seconds.
+	WalkSpeed = 16, -- default Roblox walk speed. Edge to edge = 14 seconds.
 }
 
 -- ============================================================================
@@ -396,6 +396,18 @@ Config.BattlePass = {
 	PremiumGamePassId = 2136138874, -- Season 1 Premium Pass
 	PremiumPriceRobux = 249,
 	TierSkipProductId = 0,
+
+	-- Permanent Premium Pass perks (GamePass owners only, checked on join).
+	-- Applied on the server inside the existing award functions:
+	--   CoinMultiplier  - +25% coins on knockout credit, round win, orb pickup
+	--                     and quest rewards (rounded with math.round).
+	--   XpMultiplier    - +20% pass XP from every source.
+	-- Combat is never changed (no shove force, cooldown, speed or knockback).
+	-- A free player gets the base amounts exactly as before.
+	PremiumPerks = {
+		CoinMultiplier = 1.25,
+		XpMultiplier = 1.2,
+	},
 
 	-- Pass XP for real players only (server-granted).
 	-- 20 per knockout, 100 per win, 40 per finished quest: a good round is about

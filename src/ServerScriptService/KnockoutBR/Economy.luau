@@ -43,6 +43,23 @@ local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild
 
 local C = Config.Coins
 local Q = Config.Quests
+local PREMIUM_PERKS = (Config.BattlePass and Config.BattlePass.PremiumPerks) or {}
+
+-- Premium earns +CoinMultiplier on these coin sources only (not on Battle Pass
+-- coin claims or Robux coin packs). Uses the Premium flag already tracked in the
+-- player's pass data, so no extra ownership check or web call is made.
+local PERK_COIN_REASONS = { elimination = true, win = true, orb = true, quest = true }
+
+local function applyCoinPerk(data, amount, reason)
+	local mult = tonumber(PREMIUM_PERKS.CoinMultiplier) or 1
+	if mult == 1 or not PERK_COIN_REASONS[reason] then
+		return amount
+	end
+	if data.pass and data.pass.premium then
+		return math.round(amount * mult)
+	end
+	return amount
+end
 
 local Economy = {}
 
@@ -540,6 +557,7 @@ local function addCoinsTo(player, data, amount, reason)
 	if amount <= 0 or data.loadFailed then
 		return -- a player whose data could not be loaded earns nothing
 	end
+	amount = applyCoinPerk(data, amount, reason)
 	data.coinsTotal += amount
 	data.coinsRound += amount
 
