@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - ClientFx (ModuleScript, runs on each player's device)
+	SHOVE OFF! - ClientFx (ModuleScript, runs on each player's device)
 	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.ClientFx
 
 	Two jobs:
