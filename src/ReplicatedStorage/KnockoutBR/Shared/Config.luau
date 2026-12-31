@@ -222,8 +222,8 @@ Config.Abilities = {
 
 -- ============================================================================
 -- COINS
--- Real players earn coins during a round. Coins only add up for now: there is
--- no shop and nothing to spend them on yet. Bots never earn or keep coins.
+-- Real players earn coins during a round. Coins are spent in the
+-- cosmetic shop (Config.Shop). Bots never earn or keep coins.
 -- Each player's coin total is saved with DataStoreService. If saving is not
 -- available (for example in Studio with API access off), the game still runs
 -- and coins last for the session only.
@@ -404,17 +404,21 @@ Config.BattlePass = {
 		Quest = 40, -- for each finished quest
 	},
 
+	-- Rewards are coins, titles, shove trails, dash trails or ring-out effects.
+	-- An Id that is also in Config.Shop.Items is the same item: claiming it owns
+	-- it in the shop too, and a player who already bought it gets its price in
+	-- coins instead.
 	Tiers = {
 		{ Tier = 1, XPRequired = 100, Free = { { Type = "Coins", Id = "coins_25", Amount = 25, Name = "25 Coins" } }, Premium = { { Type = "ShoveTrail", Id = "trail_shove_neon_cyan", Name = "Neon Cyan Shove Blast Trail" } } },
 		{ Tier = 2, XPRequired = 150, Free = { { Type = "Title", Id = "title_rookie", Name = "Rookie" } }, Premium = { { Type = "Coins", Id = "coins_100", Amount = 100, Name = "100 Coins" }, { Type = "DashTrail", Id = "trail_dash_electric_spark", Name = "Electric Spark Dash Trail" } } },
 		{ Tier = 3, XPRequired = 200, Free = { { Type = "Coins", Id = "coins_30", Amount = 30, Name = "30 Coins" } }, Premium = { { Type = "RingOutEffect", Id = "ko_confetti_pop", Name = "Confetti Pop" } } },
-		{ Tier = 4, XPRequired = 250, Free = {}, Premium = { { Type = "Coins", Id = "coins_150", Amount = 150, Name = "150 Coins" }, { Type = "VictoryEmote", Id = "emote_wave", Name = "Wave Victory Emote" } } },
+		{ Tier = 4, XPRequired = 250, Free = { { Type = "Coins", Id = "coins_40", Amount = 40, Name = "40 Coins" } }, Premium = { { Type = "Coins", Id = "coins_150", Amount = 150, Name = "150 Coins" }, { Type = "RingOutEffect", Id = "ko_ice_shatter", Name = "Ice Shatter Ring-Out" } } },
 		{ Tier = 5, XPRequired = 300, Free = { { Type = "Coins", Id = "coins_50", Amount = 50, Name = "50 Coins" } }, Premium = { { Type = "RingOutEffect", Id = "ko_lightning_strike", Name = "Lightning Strike" } } },
-		{ Tier = 6, XPRequired = 350, Free = {}, Premium = { { Type = "AbilitySkin", Id = "skin_dash_frostbite", Ability = "DashStrike", Name = "Frostbite Dash Strike Trail" } } },
+		{ Tier = 6, XPRequired = 350, Free = { { Type = "Coins", Id = "coins_50", Amount = 50, Name = "50 Coins" } }, Premium = { { Type = "DashTrail", Id = "trail_dash_emerald", Name = "Emerald Dash Trail" } } },
 		{ Tier = 7, XPRequired = 400, Free = { { Type = "Coins", Id = "coins_50", Amount = 50, Name = "50 Coins" } }, Premium = { { Type = "Coins", Id = "coins_200", Amount = 200, Name = "200 Coins" }, { Type = "Title", Id = "title_unstoppable", Name = "Unstoppable" } } },
-		{ Tier = 8, XPRequired = 450, Free = {}, Premium = { { Type = "AbilitySkin", Id = "skin_slam_lava_ring", Ability = "GroundSlam", Name = "Lava Ring Ground Slam" } } },
-		{ Tier = 9, XPRequired = 500, Free = { { Type = "Coins", Id = "coins_75", Amount = 75, Name = "75 Coins" } }, Premium = { { Type = "VictoryPose", Id = "pose_mic_drop", Name = "Mic Drop" } } },
-		{ Tier = 10, XPRequired = 600, Free = { { Type = "ShoveSkin", Id = "skin_shove_striped_glove", Name = "Striped Glove" } }, Premium = { { Type = "Aura", Id = "aura_galaxy_pulse", Name = "Galaxy Pulse Aura" }, { Type = "RingOutEffect", Id = "ko_black_hole", Name = "Black Hole Ring-Out" } } },
+		{ Tier = 8, XPRequired = 450, Free = { { Type = "Coins", Id = "coins_60", Amount = 60, Name = "60 Coins" } }, Premium = { { Type = "ShoveTrail", Id = "trail_shove_crimson", Name = "Crimson Blast Trail" } } },
+		{ Tier = 9, XPRequired = 500, Free = { { Type = "Coins", Id = "coins_75", Amount = 75, Name = "75 Coins" } }, Premium = { { Type = "RingOutEffect", Id = "ko_starburst", Name = "Starburst Ring-Out" } } },
+		{ Tier = 10, XPRequired = 600, Free = { { Type = "ShoveTrail", Id = "trail_shove_gold", Name = "Gold Burst Trail" } }, Premium = { { Type = "Title", Id = "title_ring_king", Name = "Ring King" }, { Type = "RingOutEffect", Id = "ko_black_hole", Name = "Black Hole Ring-Out" } } },
 	},
 }
 

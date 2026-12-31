@@ -298,6 +298,13 @@ local function applyReward(player, pass, reward)
 		Economy.addCoins(player, reward.Amount or 0, "pass")
 		return
 	end
+	-- Already bought in the coin shop: pay its price back so the tier is never empty.
+	local shopItem = findShopItem(reward.Type, reward.Id)
+	local owned = Economy.getShopOwned(player)
+	if shopItem and owned and owned[reward.Id] then
+		Economy.addCoins(player, shopItem.Price or 0, "pass")
+		return
+	end
 	-- Every other reward is a cosmetic / title: the newest claim is equipped.
 	pass.equipped[reward.Type] = reward.Id
 	if reward.Type == "Aura" then
@@ -332,9 +339,6 @@ local function handleClaim(player, tierArg, track)
 			pass.claimed[key] = true
 			applyReward(player, pass, reward)
 			changed = true
-			if reward.Type == "Coins" then
-				-- Economy.addCoins already sent the coin popup; nothing else to do.
-			end
 		end
 	end
 

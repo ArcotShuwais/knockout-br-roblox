@@ -132,8 +132,8 @@ local function handleBuy(player, itemId)
 	if not pass or not owned then
 		return
 	end
-	if owned[itemId] then
-		return -- already owned
+	if playerOwnsCosmetic(pass, owned, itemId) then
+		return -- already owned (bought, or claimed from the Battle Pass)
 	end
 	local price = math.max(0, math.floor(tonumber(item.Price) or 0))
 	if not Economy.spendCoins(player, price) then

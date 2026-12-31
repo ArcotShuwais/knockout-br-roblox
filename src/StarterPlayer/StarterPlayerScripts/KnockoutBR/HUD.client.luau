@@ -209,7 +209,7 @@ local roundLabel = newLabel(
 	"ROUND 1",
 	14,
 	COLOR_SOFT,
-	UDim2.new(0.5, 0, 0.5, 0),
+	UDim2.fromScale(0.5, 0.5),
 	UDim2.fromOffset(96, 30),
 	Vector2.new(0.5, 0.5)
 )
@@ -301,7 +301,7 @@ local questHeader = newLabel(
 	"QUESTS",
 	13,
 	COLOR_GOLD,
-	UDim2.new(0, 12, 0, 5),
+	UDim2.fromOffset(12, 5),
 	UDim2.fromOffset(140, 16),
 	Vector2.new(0, 0),
 	Enum.TextXAlignment.Left
@@ -316,7 +316,7 @@ for i = 1, questRowCount do
 		"",
 		16,
 		COLOR_WHITE,
-		UDim2.new(0, 12, 0, 24 + (i - 1) * 22),
+		UDim2.fromOffset(12, 24 + (i - 1) * 22),
 		UDim2.new(1, -20, 0, 20),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
@@ -348,8 +348,8 @@ local banner = newLabel(
 	Config.GameName,
 	84,
 	COLOR_WHITE,
-	UDim2.new(0.5, 0, 0.34, 0),
-	UDim2.new(0.92, 0, 0.3, 0),
+	UDim2.fromScale(0.5, 0.34),
+	UDim2.fromScale(0.92, 0.3),
 	Vector2.new(0.5, 0.5)
 )
 banner.TextScaled = true
@@ -366,7 +366,7 @@ local subtitle = newLabel(
 	"",
 	24,
 	COLOR_SOFT,
-	UDim2.new(0.5, 0, 0.54, 0),
+	UDim2.fromScale(0.5, 0.54),
 	UDim2.new(0.9, 0, 0, 36),
 	Vector2.new(0.5, 0.5)
 )
@@ -380,7 +380,7 @@ local toast = newLabel(
 	"",
 	28,
 	COLOR_GOLD,
-	UDim2.new(0.5, 0, 0.66, 0),
+	UDim2.fromScale(0.5, 0.66),
 	UDim2.new(0.56, 0, 0, 40),
 	Vector2.new(0.5, 0.5)
 )
@@ -450,10 +450,10 @@ local function updateQuestPanelSize()
 	local panelW = if isCompactHud then 154 else 204
 	local rowTextSize = if isCompactHud then 12 else 16
 	questHeader.TextSize = if isCompactHud then 10 else 13
-	questHeader.Position = UDim2.new(0, 10, 0, if isCompactHud then 4 else 5)
+	questHeader.Position = UDim2.fromOffset(10, if isCompactHud then 4 else 5)
 	for i, row in questRows do
 		row.TextSize = rowTextSize
-		row.Position = UDim2.new(0, 10, 0, rowTop + (i - 1) * rowStep)
+		row.Position = UDim2.fromOffset(10, rowTop + (i - 1) * rowStep)
 		row.Size = UDim2.new(1, -16, 0, if isCompactHud then 15 else 20)
 	end
 	questPanel.Size = UDim2.fromOffset(panelW, rowTop + currentQuestCount * rowStep + 4)
@@ -505,18 +505,18 @@ local function layoutHud()
 		-- Left column: PASS button at top-left, quests cleanly below it & above thumbstick.
 		if passButton then
 			passButton.AnchorPoint = Vector2.new(0, 0)
-			passButton.Position = UDim2.new(0, 8, 0, 6)
+			passButton.Position = UDim2.fromOffset(8, 6)
 			passButton.Size = UDim2.fromOffset(72, 28)
 			passButton.TextSize = 15
 		end
 		if shopButton then
 			shopButton.AnchorPoint = Vector2.new(0, 0)
-			shopButton.Position = UDim2.new(0, 8, 0, 38)
+			shopButton.Position = UDim2.fromOffset(8, 38)
 			shopButton.Size = UDim2.fromOffset(72, 28)
 			shopButton.TextSize = 15
 		end
 		questPanel.AnchorPoint = Vector2.new(0, 0)
-		questPanel.Position = UDim2.new(0, 8, 0, 72)
+		questPanel.Position = UDim2.fromOffset(8, 72)
 
 		spectateLabel.Size = UDim2.fromOffset(math.max(220, math.min(360, viewport.X - 240)), 28)
 		spectateLabel.TextSize = 14
@@ -567,13 +567,13 @@ local function layoutHud()
 
 		if passButton then
 			passButton.AnchorPoint = Vector2.new(0, 0)
-			passButton.Position = UDim2.new(0, 12, 0, 12)
+			passButton.Position = UDim2.fromOffset(12, 12)
 			passButton.Size = UDim2.fromOffset(90, 36)
 			passButton.TextSize = 20
 		end
 		if shopButton then
 			shopButton.AnchorPoint = Vector2.new(0, 0)
-			shopButton.Position = UDim2.new(0, 12, 0, 54)
+			shopButton.Position = UDim2.fromOffset(12, 54)
 			shopButton.Size = UDim2.fromOffset(90, 36)
 			shopButton.TextSize = 20
 		end
@@ -694,8 +694,8 @@ local function makeRbxPanel(name, title, theme)
 	local panel = Instance.new("Frame")
 	panel.Name = name
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0.94, 0, 0.92, 0)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.Size = UDim2.fromScale(0.94, 0.92)
 	panel.BackgroundColor3 = UI.Panel
 	panel.BorderSizePixel = 0
 	panel.Active = true -- taps on the panel never reach the game behind it
@@ -720,7 +720,7 @@ local function makeRbxPanel(name, title, theme)
 	addGradient(header, theme.headerLeft, theme.headerRight)
 	local base = Instance.new("Frame")
 	base.Name = "HeaderBase"
-	base.Position = UDim2.new(0, 0, 0, 30)
+	base.Position = UDim2.fromOffset(0, 30)
 	base.Size = UDim2.new(1, 0, 0, 16)
 	base.BackgroundColor3 = COLOR_WHITE
 	base.BorderSizePixel = 0
@@ -728,20 +728,20 @@ local function makeRbxPanel(name, title, theme)
 	base.Parent = panel
 	addGradient(base, theme.headerLeft, theme.headerRight)
 
-	local titleLabel = newLabel(panel, "PanelTitle", title, 17, theme.onHeader, UDim2.new(0, 16, 0, 8), UDim2.fromOffset(110, 30), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	local titleLabel = newLabel(panel, "PanelTitle", title, 17, theme.onHeader, UDim2.fromOffset(16, 8), UDim2.fromOffset(110, 30), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	titleLabel.Font = UI.FontBold
 	titleLabel.ZIndex = 22
 	return panel
 end
 
-local function makeRbxTab(parent, name, text, posX, width, theme)
+local function makeRbxTab(parent, name, text, posX, width)
 	local tab = Instance.new("TextButton")
 	tab.Name = name
 	tab.Text = text
 	tab.Font = UI.FontBold
 	tab.TextSize = 14
 	tab.BorderSizePixel = 0
-	tab.Position = UDim2.new(0, posX, 0, 8)
+	tab.Position = UDim2.fromOffset(posX, 8)
 	tab.Size = UDim2.fromOffset(width, 30)
 	tab.ZIndex = 22
 	tab.Parent = parent
@@ -886,15 +886,15 @@ passButton.TextColor3 = COLOR_WHITE
 passButton.BackgroundColor3 = Color3.fromRGB(240, 150, 20)
 passButton.BorderSizePixel = 0
 passButton.AnchorPoint = Vector2.new(0, 0)
-passButton.Position = UDim2.new(0, 12, 0, 12)
+passButton.Position = UDim2.fromOffset(12, 12)
 passButton.Size = UDim2.fromOffset(90, 36)
 passButton.Parent = screenGui
 addCorner(passButton, 0.5)
 layoutHud()
 
 local passPanel = makeRbxPanel("PassPanel", "Battle Pass", PASS_THEME)
-local passTabRewards = makeRbxTab(passPanel, "TabRewards", "Rewards", 128, 88, PASS_THEME)
-local passTabPremium = makeRbxTab(passPanel, "TabPremium", "Premium", 222, 88, PASS_THEME)
+local passTabRewards = makeRbxTab(passPanel, "TabRewards", "Rewards", 128, 88)
+local passTabPremium = makeRbxTab(passPanel, "TabPremium", "Premium", 222, 88)
 local passClose = makeRbxClose(passPanel, "PassClose")
 local passXpLabel = makeHeaderPill(passPanel, "PassXp", 126, PASS_THEME)
 
@@ -1050,7 +1050,7 @@ end
 -- Rewards tab content: single horizontal track (Premium row on top, Free row below)
 local passRewardsPage = Instance.new("Frame")
 passRewardsPage.Name = "RewardsPage"
-passRewardsPage.Position = UDim2.new(0, 12, 0, 56)
+passRewardsPage.Position = UDim2.fromOffset(12, 56)
 passRewardsPage.Size = UDim2.new(1, -24, 1, -62)
 passRewardsPage.BackgroundTransparency = 1
 passRewardsPage.ZIndex = 21
@@ -1066,7 +1066,7 @@ passXpBar.Parent = passRewardsPage
 addPixelCorner(passXpBar, 4)
 local passXpFill = Instance.new("Frame")
 passXpFill.Name = "Fill"
-passXpFill.Size = UDim2.new(0, 0, 1, 0)
+passXpFill.Size = UDim2.fromScale(0, 1)
 passXpFill.BackgroundColor3 = COLOR_WHITE
 passXpFill.BorderSizePixel = 0
 passXpFill.ZIndex = 22
@@ -1079,7 +1079,7 @@ local railWidth = 74
 do
 	local rail = Instance.new("Frame")
 	rail.Name = "TrackRail"
-	rail.Position = UDim2.new(0, 0, 0, 48)
+	rail.Position = UDim2.fromOffset(0, 48)
 	rail.Size = UDim2.new(0, railWidth, 1, -58)
 	rail.BackgroundTransparency = 1
 	rail.ZIndex = 22
@@ -1108,14 +1108,14 @@ local COL_W = 200
 local COL_GAP = 8
 local passScroll = Instance.new("ScrollingFrame")
 passScroll.Name = "PassTiers"
-passScroll.Position = UDim2.new(0, railWidth + 8, 0, 14)
+passScroll.Position = UDim2.fromOffset(railWidth + 8, 14)
 passScroll.Size = UDim2.new(1, -(railWidth + 8), 1, -14)
 passScroll.BackgroundTransparency = 1
 passScroll.BorderSizePixel = 0
 passScroll.ScrollingDirection = Enum.ScrollingDirection.X
 passScroll.ScrollBarThickness = 5
 passScroll.ScrollBarImageColor3 = PASS_THEME.accent
-passScroll.CanvasSize = UDim2.new(0, #BP.Tiers * (COL_W + COL_GAP) - COL_GAP + 2, 0, 0)
+passScroll.CanvasSize = UDim2.fromOffset(#BP.Tiers * (COL_W + COL_GAP) - COL_GAP + 2, 0)
 passScroll.ZIndex = 21
 passScroll.Parent = passRewardsPage
 
@@ -1155,7 +1155,7 @@ local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
 		end
 	end
 
-	local nameLbl = newLabel(card, "RewardName", rewardNames(list), 12, UI.Text, UDim2.new(0, 60, 0, 5), UDim2.new(1, -68, 1, -39), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	local nameLbl = newLabel(card, "RewardName", rewardNames(list), 12, UI.Text, UDim2.fromOffset(60, 5), UDim2.new(1, -68, 1, -39), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	nameLbl.Font = UI.Font
 	nameLbl.TextWrapped = true
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1172,26 +1172,26 @@ local passRows = {}
 for index, tier in BP.Tiers do
 	local col = Instance.new("Frame")
 	col.Name = "Tier" .. tostring(tier.Tier)
-	col.Position = UDim2.new(0, (index - 1) * (COL_W + COL_GAP), 0, 1)
+	col.Position = UDim2.fromOffset((index - 1) * (COL_W + COL_GAP), 1)
 	col.Size = UDim2.new(0, COL_W, 1, -11)
 	col.BackgroundTransparency = 1
 	col.ZIndex = 22
 	col.Parent = passScroll
 
 	-- Tier badge + total XP required
-	local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 13, UI.TextOff, UDim2.new(0, 1, 0, 0), UDim2.fromOffset(66, 26), Vector2.new(0, 0))
+	local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 13, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(66, 26), Vector2.new(0, 0))
 	badge.Font = UI.FontBold
 	badge.BackgroundTransparency = 0
 	badge.ZIndex = 23
 	addPixelCorner(badge, 13)
-	local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 12, UI.TextOff, UDim2.new(0, 76, 0, 0), UDim2.new(1, -80, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 12, UI.TextOff, UDim2.fromOffset(76, 0), UDim2.new(1, -80, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	xpLabel.Font = UI.FontBold
 	xpLabel.ZIndex = 23
 
 	-- Body container aligned with the pinned left rail
 	local body = Instance.new("Frame")
 	body.Name = "Cards"
-	body.Position = UDim2.new(0, 0, 0, 33)
+	body.Position = UDim2.fromOffset(0, 33)
 	body.Size = UDim2.new(1, 0, 1, -33)
 	body.BackgroundTransparency = 1
 	body.ZIndex = 22
@@ -1209,7 +1209,7 @@ end
 -- Premium tab content
 local passPremiumPage = Instance.new("Frame")
 passPremiumPage.Name = "PremiumPage"
-passPremiumPage.Position = UDim2.new(0, 12, 0, 58)
+passPremiumPage.Position = UDim2.fromOffset(12, 58)
 passPremiumPage.Size = UDim2.new(1, -24, 1, -70)
 passPremiumPage.BackgroundColor3 = UI.Card
 passPremiumPage.BorderSizePixel = 0
@@ -1220,17 +1220,17 @@ addPixelCorner(passPremiumPage, 12)
 addLightStroke(passPremiumPage, 0.3, 1, UI.Gold)
 
 do
-	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass", 21, UI.Gold, UDim2.new(0, 18, 0, 12), UDim2.new(1, -36, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass", 21, UI.Gold, UDim2.fromOffset(18, 12), UDim2.new(1, -36, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	title.Font = UI.FontBold
 	title.ZIndex = 22
 
 	local desc = newLabel(
 		passPremiumPage,
 		"PremDesc",
-		"Unlocks the whole Premium row across all 10 tiers: coins, trails, ability skins, ring-out effects, a title, an aura, an emote and a pose.",
+		"Unlocks the whole Premium row across all 10 tiers: coins, titles, shove trails, dash trails and ring-out effects.",
 		13,
 		UI.TextSoft,
-		UDim2.new(0, 18, 0, 42),
+		UDim2.fromOffset(18, 42),
 		UDim2.new(1, -36, 0, 34),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
@@ -1264,9 +1264,7 @@ premStatusLabel.Font = UI.Font
 premStatusLabel.TextWrapped = true
 premStatusLabel.ZIndex = 22
 
-local activePassTab = "Rewards"
 local function setPassTab(tabName)
-	activePassTab = tabName
 	local isRewards = tabName == "Rewards"
 	passRewardsPage.Visible = isRewards
 	passPremiumPage.Visible = not isRewards
@@ -1323,7 +1321,7 @@ local function refreshPassUi()
 	local maxXp = passThresholds[#BP.Tiers] or 0
 	local percent = if maxXp > 0 then math.clamp(xp / maxXp, 0, 1) else 0
 	passXpLabel.Text = string.format("%d / %d XP", xp, maxXp)
-	passXpFill.Size = UDim2.new(percent, 0, 1, 0)
+	passXpFill.Size = UDim2.fromScale(percent, 1)
 	passXpFill.Visible = percent > 0
 
 	local price = math.floor(tonumber(passInfo.premiumPrice) or BP.PremiumPriceRobux or 249)
@@ -1426,15 +1424,15 @@ shopButton.TextColor3 = COLOR_WHITE
 shopButton.BackgroundColor3 = Color3.fromRGB(0, 164, 176)
 shopButton.BorderSizePixel = 0
 shopButton.AnchorPoint = Vector2.new(0, 0)
-shopButton.Position = UDim2.new(0, 12, 0, 54)
+shopButton.Position = UDim2.fromOffset(12, 54)
 shopButton.Size = UDim2.fromOffset(90, 36)
 shopButton.Parent = screenGui
 addCorner(shopButton, 0.5)
 layoutHud()
 
 shopPanel = makeRbxPanel("ShopPanel", "Cosmetics", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabShop", "Shop", 128, 76, SHOP_THEME)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 210, 76, SHOP_THEME)
+local shopTabShop = makeRbxTab(shopPanel, "TabShop", "Shop", 128, 76)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 210, 76)
 local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
 local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
@@ -1443,7 +1441,7 @@ shopCoinsLabel.TextColor3 = UI.Gold
 -- Shop tab content
 local shopScroll = Instance.new("ScrollingFrame")
 shopScroll.Name = "ShopItems"
-shopScroll.Position = UDim2.new(0, 12, 0, 58)
+shopScroll.Position = UDim2.fromOffset(12, 58)
 shopScroll.Size = UDim2.new(1, -24, 1, -68)
 shopScroll.BackgroundTransparency = 1
 shopScroll.BorderSizePixel = 0
@@ -1457,7 +1455,7 @@ shopScroll.Parent = shopPanel
 -- Equip tab content (rebuilt dynamically from owned Shop + claimed Pass items)
 local equipScroll = Instance.new("ScrollingFrame")
 equipScroll.Name = "EquipItems"
-equipScroll.Position = UDim2.new(0, 12, 0, 58)
+equipScroll.Position = UDim2.fromOffset(12, 58)
 equipScroll.Size = UDim2.new(1, -24, 1, -68)
 equipScroll.BackgroundTransparency = 1
 equipScroll.BorderSizePixel = 0
@@ -1467,9 +1465,7 @@ equipScroll.Visible = false
 equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
 
-local activeShopTab = "Shop"
 local function setShopTab(tabName)
-	activeShopTab = tabName
 	local isShop = tabName == "Shop"
 	shopScroll.Visible = isShop
 	equipScroll.Visible = not isShop
@@ -1550,7 +1546,7 @@ for index, item in SHOP_ITEMS do
 
 	buildRewardIcon(card, item, UDim2.new(0.5, 0, 0, 34), 1.15)
 
-	local nameLbl = newLabel(card, "NameLabel", tostring(item.Name), 14, UI.Text, UDim2.new(0, 6, 0, 64), UDim2.new(1, -12, 0, 18), Vector2.new(0, 0))
+	local nameLbl = newLabel(card, "NameLabel", tostring(item.Name), 14, UI.Text, UDim2.fromOffset(6, 64), UDim2.new(1, -12, 0, 18), Vector2.new(0, 0))
 	nameLbl.Font = UI.FontBold
 	nameLbl.TextScaled = true
 	nameLbl.ZIndex = 23
@@ -1559,7 +1555,7 @@ for index, item in SHOP_ITEMS do
 	nameLimit.MinTextSize = 10
 	nameLimit.Parent = nameLbl
 
-	local typeLbl = newLabel(card, "TypeLabel", shopTypeLabels[item.Type] or tostring(item.Type), 11, UI.TextSoft, UDim2.new(0, 6, 0, 84), UDim2.new(1, -12, 0, 14), Vector2.new(0, 0))
+	local typeLbl = newLabel(card, "TypeLabel", shopTypeLabels[item.Type] or tostring(item.Type), 11, UI.TextSoft, UDim2.fromOffset(6, 84), UDim2.new(1, -12, 0, 14), Vector2.new(0, 0))
 	typeLbl.Font = UI.Font
 	typeLbl.ZIndex = 23
 
@@ -1641,20 +1637,20 @@ local function rebuildEquipTab()
 			-- Group header + Unequip button
 			local header = Instance.new("Frame")
 			header.Name = "Group_" .. itemType
-			header.Position = UDim2.new(0, 0, 0, y)
+			header.Position = UDim2.fromOffset(0, y)
 			header.Size = UDim2.new(1, -8, 0, 28)
 			header.BackgroundTransparency = 1
 			header.ZIndex = 22
 			header.Parent = equipScroll
 
-			local titleLbl = newLabel(header, "GroupTitle", cosmeticGroupTitles[itemType] or itemType, 14, UI.Text, UDim2.new(0, 4, 0, 4), UDim2.new(1, -110, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+			local titleLbl = newLabel(header, "GroupTitle", cosmeticGroupTitles[itemType] or itemType, 14, UI.Text, UDim2.fromOffset(4, 4), UDim2.new(1, -110, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 			titleLbl.Font = UI.FontBold
 			titleLbl.ZIndex = 23
 
 			if equipped[itemType] ~= nil then
 				local unequipBtn = makeActionButton(header, "Unequip_" .. itemType, 12)
 				unequipBtn.AnchorPoint = Vector2.new(1, 0.5)
-				unequipBtn.Position = UDim2.new(1, 0, 0.5, 0)
+				unequipBtn.Position = UDim2.fromScale(1, 0.5)
 				unequipBtn.Size = UDim2.fromOffset(82, 24)
 				setTrackButton(unequipBtn, "Unequip", "remove")
 				unequipBtn.Activated:Connect(function()
@@ -1667,7 +1663,7 @@ local function rebuildEquipTab()
 				local isEq = equipped[itemType] == item.Id
 				local row = Instance.new("Frame")
 				row.Name = "Owned_" .. item.Id
-				row.Position = UDim2.new(0, 2, 0, y)
+				row.Position = UDim2.fromOffset(2, y)
 				row.Size = UDim2.new(1, -10, 0, 54)
 				row.BackgroundColor3 = UI.Card
 				row.BorderSizePixel = 0
@@ -1678,11 +1674,11 @@ local function rebuildEquipTab()
 
 				buildRewardIcon(row, item, UDim2.new(0, 30, 0.5, 0))
 
-				local nameLbl = newLabel(row, "NameLabel", tostring(item.Name), 14, UI.Text, UDim2.new(0, 60, 0, 9), UDim2.new(1, -172, 0, 18), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+				local nameLbl = newLabel(row, "NameLabel", tostring(item.Name), 14, UI.Text, UDim2.fromOffset(60, 9), UDim2.new(1, -172, 0, 18), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 				nameLbl.Font = UI.FontBold
 				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLbl.ZIndex = 23
-				local sourceLbl = newLabel(row, "SourceLabel", if item.Source == "Pass" then "Battle Pass" else "Shop", 11, if item.Source == "Pass" then UI.Gold else UI.Teal, UDim2.new(0, 60, 0, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+				local sourceLbl = newLabel(row, "SourceLabel", if item.Source == "Pass" then "Battle Pass" else "Shop", 11, if item.Source == "Pass" then UI.Gold else UI.Teal, UDim2.fromOffset(60, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 				sourceLbl.Font = UI.Font
 				sourceLbl.ZIndex = 23
 
@@ -1706,14 +1702,14 @@ local function rebuildEquipTab()
 	end
 
 	if y == 0 then
-		local emptyLbl = newLabel(equipScroll, "EmptyLabel", "No cosmetics owned yet. Claim Battle Pass rewards or buy items in the Shop tab!", 14, UI.TextSoft, UDim2.new(0, 12, 0, 24), UDim2.new(1, -24, 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+		local emptyLbl = newLabel(equipScroll, "EmptyLabel", "No cosmetics owned yet. Claim Battle Pass rewards or buy items in the Shop tab!", 14, UI.TextSoft, UDim2.fromOffset(12, 24), UDim2.new(1, -24, 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Center)
 		emptyLbl.Font = UI.Font
 		emptyLbl.TextWrapped = true
 		emptyLbl.ZIndex = 22
 		y = 80
 	end
 
-	equipScroll.CanvasSize = UDim2.new(0, 0, 0, y)
+	equipScroll.CanvasSize = UDim2.fromOffset(0, y)
 end
 
 refreshShopUi = function()
@@ -1722,10 +1718,19 @@ refreshShopUi = function()
 	local owned = shopInfo.owned or {}
 	local equipped = shopInfo.equipped or {}
 
+	-- Items claimed from the Battle Pass count as owned here too.
+	local passOwned = {}
+	for key, value in shopInfo.passClaimed or {} do
+		local id = value == true and string.match(key, "^%d+_%a+_%d+_(.+)$")
+		if id then
+			passOwned[id] = true
+		end
+	end
+
 	for _, row in shopRows do
 		local item = row.item
 		local isEquipped = equipped[item.Type] == item.Id
-		local isOwned = isEquipped or owned[item.Id] == true
+		local isOwned = isEquipped or owned[item.Id] == true or passOwned[item.Id] == true
 		if isEquipped then
 			setTrackButton(row.button, "Equipped", "equipped")
 		elseif isOwned then
