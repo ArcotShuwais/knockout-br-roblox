@@ -1,10 +1,10 @@
-# Knockout BR — Phases 1–3 (core loop, Power Orbs + abilities, coins + quests)
+# SHOVE OFF! — Phases 1–3 (core loop, Power Orbs + abilities, coins + quests)
 
 A mobile-first arcade **knockback battle royale** for Roblox. No guns, no building, no slow lobbies.
 
 12 fighters drop onto a floating arena made of rings of tiles. The outer ring turns red, shakes, then drops into the void. You get **SHOVE** (a short forward blast) and, if you grab a **Power Orb**, one extra ability. Launch rivals off the edge. Last one standing wins. Rounds last about 2–3 minutes, and the first round starts 3 seconds after the first player joins. Real players earn **coins** and finish **quests** along the way.
 
-**Repo:** <https://github.com/ArcotShuwais/knockout-br-roblox>
+**Repo:** <https://github.com/ArcotShuwais/shove-off-roblox>
 
 | In the game now | Not built yet (on purpose) |
 | --- | --- |
@@ -418,10 +418,79 @@ Done without Roblox Studio (none was available):
 
 - `rojo build -o KnockoutBR.rbxlx` — builds the place from `src/` with Rojo 7.5.1. The output contains the tree in section 1 (11 scripts, including `Abilities`, `OrbService` and `Economy`).
 - `luau-lsp analyze` with Roblox type definitions and a Rojo sourcemap — **0 errors** across all 11 Luau files. Two "deprecated API" notes remain for the deliberate fallback call in `BotService`.
-- The phase 3 files (`Config`, `Economy`, `RoundManager`, `HUD`, `README`) are in one local git commit. Nothing was pushed: Kitler approves each push first.
+- The phase 3 work is on GitHub at <https://github.com/ArcotShuwais/shove-off-roblox> (branch `main`). Pushes happen only after Kitler approves them.
 
 Not done (needs Roblox Studio):
 
 - The game has **not been run in Roblox yet**, in any phase. Untested in particular: the feel of every push (SHOVE and all four abilities), Ground Slam's hop/landing and its floor contact, Dash Strike's travel and hit timing, the Tornado wall sweep, Magnet Pull's arrival distance and combo timing, orb visuals and pickup radius, bot orb seeking and bot ability use, all sound IDs (especially the Orb / Dash / Slam / Tornado / Magnet / Coin / QuestDone cues), and the phone layout with two stacked buttons.
 - Phase 3 specifically: DataStore coin save and load (with API access on and off), the `DEFAULT_SAVE` fallback for new players and failed loads, the `BindToClose` shutdown save (and its short wait), the 5-second wait for a load that is still running when a player leaves, coin awards on ring-outs / wins / orb pickups with real players and bots, quest completion and swapping to a new quest, the coin pill and quest panel on a small phone screen, the `+N` popup and its overlap with the other toasts, and the round reset with 1 real player and with 12.
 - Section 4 lists exactly what to check on the first Play test; expect to tune `Shove.Knockback`, the ability `Knockback` values and the cooldowns after that test.
+
+---
+
+## 12. Battle Pass - Season 1: SHOVE OFF!
+
+A 10-tier pass with a **Free** track and a **Premium** track. Everything is
+driven by `Config.BattlePass` (`Tiers`, `XP`, `PremiumGamePassId`,
+`TierSkipProductId`), and the server module is
+`src/ServerScriptService/KnockoutBR/BattlePass.luau`.
+
+- **XP (server only):** 20 per knockout (ring-out credit), 100 per round win,
+  40 per finished quest. A tier unlocks when total XP reaches the sum of every
+  `XPRequired` up to it (the full pass is 3300 XP). The HUD shows a toast for
+  each XP gain and a `PASS` button opens the panel with the XP bar and tiers.
+- **Saving:** coins and pass data share one DataStore record
+  (`KnockoutBR_Coins_v1`, key `u_<UserId>`):
+  `{ coins, passXp, passClaimed, passPremium, passEquipped }`. Old records with
+  only `{ coins = n }` still load; missing pass fields become 0 / false / empty.
+- **Claiming:** the client only asks (`PassAction` remote). The server checks
+  the tier is reached and, for Premium, that the player owns Premium. Reward
+  keys are `<tier>_<track>_<index>_<rewardId>`, so the two `coins_50` rewards
+  (tiers 5 and 7) never clash. Coins go through `Economy.addCoins`.
+- **Equipping:** the newest claimed reward of each Type is equipped and saved
+  (for example the last Shove Trail claimed). Titles show under the coin pill
+  in the HUD.
+- **Visual rewards (simple, server-made):**
+  - `ShoveTrail` - cyan neon burst on the shove blast.
+  - `ShoveSkin` - red burst on the shove blast.
+  - `DashTrail` - yellow-white burst when you use Dash Strike.
+  - `AbilitySkin` - frost-blue burst for Dash Strike, lava-orange burst for Ground Slam.
+  - `RingOutEffect` - particle burst where you fall when knocked out.
+  - `Aura` - looping purple particle ring around your character.
+  - `VictoryEmote` "Wave" - plays the Roblox Wave animation on the podium.
+  - `VictoryPose` "Mic Drop" - white burst above the winner on the podium.
+
+### Tier list
+
+| Tier | XP needed (total) | Free | Premium |
+|------|-------------------|------|---------|
+| 1 | 100 | 25 Coins | Neon Cyan Shove Blast Trail |
+| 2 | 250 | Title: Rookie | 100 Coins, Electric Spark Dash Trail |
+| 3 | 450 | 30 Coins | Confetti Pop (ring-out) |
+| 4 | 700 | - | 150 Coins, Wave Victory Emote |
+| 5 | 1000 | 50 Coins | Lightning Strike (ring-out) |
+| 6 | 1350 | - | Frostbite Dash Strike Trail (DashStrike skin) |
+| 7 | 1750 | 50 Coins | 200 Coins, Title: Unstoppable |
+| 8 | 2200 | - | Lava Ring Ground Slam (GroundSlam skin) |
+| 9 | 2700 | 75 Coins | Mic Drop (victory pose) |
+| 10 | 3300 | Striped Glove (shove skin) | Galaxy Pulse Aura, Black Hole Ring-Out |
+
+### IDs to fill in later (in `Config.BattlePass`)
+
+| Setting | What it is | Now |
+|---------|------------|-----|
+| `PremiumGamePassId` | GamePass for the Premium track (about 399 Robux) | `0` = not for sale: Premium shows "SOON" and nobody owns it |
+| `TierSkipProductId` | Optional Developer Product for a tier skip (reserved, not used yet) | `0` |
+
+When you create the GamePass in the Roblox Creator Dashboard, paste its ID
+into `PremiumGamePassId`. The server then checks ownership on join
+(`UserOwnsGamePassAsync`), listens to `PromptGamePassPurchaseFinished`, and
+the `BUY` button in the pass panel opens the Roblox purchase prompt.
+
+### Notes / limits of this MVP
+
+- No equip toggle yet: the newest claimed reward of each Type is used
+  automatically.
+- `TierSkipProductId` is reserved for a later update.
+- `VictoryPose` "Mic Drop" is a particle burst only (no arm-joint animation).
+- Premium cannot be tested until `PremiumGamePassId` is a real GamePass ID.
