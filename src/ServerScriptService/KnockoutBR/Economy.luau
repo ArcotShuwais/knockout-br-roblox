@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - Economy (ModuleScript, server only)
+	SHOVE OFF! - Economy (ModuleScript, server only)
 	Location: ServerScriptService.KnockoutBR.Economy
 
 	Coins and quests for real players. Bots never earn or keep coins.
@@ -54,10 +54,67 @@ local runningSaves = {} -- threads of leaver saves that are still running
 
 -- The default save record. It is used when the DataStore has no entry for a
 -- player (new player), when a load fails, and when API access is off in
--- Studio. The game runs normally on this default: coins start at 0.
+-- Studio. The game runs normally on this default: coins and pass XP start at 0.
+-- Coins and the Battle Pass live in the SAME record so one save can never
+-- overwrite the other. Old records with only { coins = n } still load fine:
+-- the missing pass fields fall back to 0 / false / empty.
 local DEFAULT_SAVE = {
 	coins = 0,
+	passXp = 0,
+	passClaimed = {},
+	passPremium = false,
+	passEquipped = {},
 }
+
+local function isBadNumber(n, tooBig)
+	return type(n) ~= "number" or n ~= n or n < 0 or n >= tooBig
+end
+
+-- A list of claimed reward keys (strings), cleaned.
+local function cleanKeys(value)
+	local list = {}
+	if type(value) == "table" then
+		for _, key in value do
+			if type(key) == "string" and #key > 0 and #key <= 80 then
+				table.insert(list, key)
+			end
+		end
+	end
+	return list
+end
+
+-- A { [rewardType] = rewardId } map (the equipped reward per type), cleaned.
+local function cleanMap(value)
+	local map = {}
+	if type(value) == "table" then
+		for kind, id in value do
+			if type(kind) == "string" and type(id) == "string" and #kind <= 40 and #id <= 80 then
+				map[kind] = id
+			end
+		end
+	end
+	return map
+end
+
+-- Flat list of claimed keys and a text signature of the equipped cosmetics,
+-- used both for saving and to skip a save when nothing changed.
+local function passSnapshot(pass)
+	local claimed = {}
+	for key in pass.claimed do
+		table.insert(claimed, key)
+	end
+	table.sort(claimed)
+	local kinds = {}
+	for kind in pass.equipped do
+		table.insert(kinds, kind)
+	end
+	table.sort(kinds)
+	local equippedText = {}
+	for _, kind in kinds do
+		table.insert(equippedText, kind .. "=" .. tostring(pass.equipped[kind]))
+	end
+	return claimed, table.concat(equippedText, ";")
+end
 
 -- ============================================================================
 -- Data helpers
@@ -68,17 +125,30 @@ local DEFAULT_SAVE = {
 -- DEFAULT_SAVE. Never changes the argument.
 local function toSaveRecord(value)
 	local coins = nil
+	local record = {
+		coins = DEFAULT_SAVE.coins,
+		passXp = DEFAULT_SAVE.passXp,
+		passClaimed = {},
+		passPremium = false,
+		passEquipped = {},
+	}
 	if type(value) == "table" then
 		coins = value.coins
+		if not isBadNumber(value.passXp, 1e9) then
+			record.passXp = math.floor(value.passXp)
+		end
+		record.passClaimed = cleanKeys(value.passClaimed)
+		record.passPremium = value.passPremium == true
+		record.passEquipped = cleanMap(value.passEquipped)
 	elseif type(value) == "number" then
 		coins = value
 	end
 
-	if type(coins) ~= "number" or coins ~= coins or coins < 0 or coins >= 1e12 then
-		coins = DEFAULT_SAVE.coins
+	if not isBadNumber(coins, 1e12) then
+		record.coins = math.floor(coins)
 	end
 
-	return { coins = math.floor(coins) }
+	return record
 end
 
 local function getStore()
@@ -167,7 +237,14 @@ local function newData()
 		quests = {}, -- active quests with progress
 		loaded = false, -- true once the DataStore load has finished (or failed)
 		lastSavedAt = -math.huge,
-		lastSavedValue = -1,
+		lastSavedSig = "",
+		-- Battle Pass part of the save (see BattlePass.luau).
+		pass = {
+			xp = 0, -- total pass XP
+			premium = false, -- Premium track unlocked
+			claimed = {}, -- [reward key] = true
+			equipped = {}, -- [reward Type] = reward Id (newest claim wins)
+		},
 	}
 	fillQuests(data)
 	return data
@@ -189,10 +266,23 @@ local function loadCoins(player, data)
 		return dataStore:GetAsync(keyFor(player))
 	end)
 
-	-- Add the saved coins to whatever was already earned in this session.
-	-- No entry, a failed load, or API access off: use DEFAULT_SAVE (0 coins).
+	-- Add the saved values to whatever was already earned in this session.
+	-- No entry, a failed load, or API access off: use DEFAULT_SAVE (zeros).
 	if ok then
-		data.coinsTotal += toSaveRecord(value).coins
+		local record = toSaveRecord(value)
+		data.coinsTotal += record.coins
+		data.pass.xp += record.passXp
+		if record.passPremium then
+			data.pass.premium = true
+		end
+		for _, key in record.passClaimed do
+			data.pass.claimed[key] = true
+		end
+		for kind, id in record.passEquipped do
+			if data.pass.equipped[kind] == nil then
+				data.pass.equipped[kind] = id
+			end
+		end
 	end
 	data.loaded = true
 end
@@ -214,20 +304,29 @@ local function saveNow(player, data, force)
 	end
 
 	local value = math.floor(data.coinsTotal)
-	if value == data.lastSavedValue then
+	local claimed, equippedText = passSnapshot(data.pass)
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText }, "|")
+	if signature == data.lastSavedSig then
 		return -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	local record = { coins = value }
+	-- Coins and pass fields go out together in one record.
+	local record = {
+		coins = value,
+		passXp = data.pass.xp,
+		passClaimed = claimed,
+		passPremium = data.pass.premium,
+		passEquipped = cleanMap(data.pass.equipped),
+	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
 		dataStore:SetAsync(keyFor(player), record)
 	end)
 	if ok then
-		data.lastSavedValue = value
+		data.lastSavedSig = signature
 	end
-	-- On failure: keep the in-memory total and try again on the next save.
+	-- On failure: keep the in-memory values and try again on the next save.
 end
 
 local function onPlayerAdded(player)
@@ -241,7 +340,7 @@ local function onPlayerAdded(player)
 		local ok, err = pcall(loadCoins, player, data)
 		if not ok then
 			data.loaded = true
-			warn("[KnockoutBR] Coin load skipped for " .. player.Name .. ": " .. tostring(err))
+			warn("[SHOVE OFF!] Coin load skipped for " .. player.Name .. ": " .. tostring(err))
 		end
 	end)
 end
@@ -317,7 +416,7 @@ function Economy.init(remotes)
 	game:BindToClose(function()
 		local ok, err = pcall(onGameClose)
 		if not ok then
-			warn("[KnockoutBR] Shutdown coin save skipped: " .. tostring(err))
+			warn("[SHOVE OFF!] Shutdown coin save skipped: " .. tostring(err))
 		end
 	end)
 end
@@ -397,6 +496,10 @@ function Economy.addProgress(player, kind, amount)
 					total = data.coinsTotal,
 				})
 			end
+			-- BattlePass sets this hook to award pass XP for each finished quest.
+			if Economy.onQuestComplete then
+				Economy.onQuestComplete(player, quest)
+			end
 		end
 	end
 
@@ -419,6 +522,26 @@ function Economy.saveAll()
 	for player, data in playerData do
 		saveNow(player, data, false)
 	end
+end
+
+-- The Battle Pass part of one player's data: { xp, premium, claimed, equipped }.
+-- Server modules only. Returns nil for bots and players who are not loaded.
+function Economy.getPass(player)
+	local data = playerData[player]
+	if not data then
+		return nil
+	end
+	return data.pass
+end
+
+-- Save one player now (coins + pass together). force = true skips the throttle.
+-- Yields, so call it inside task.spawn. Safe to wrap in pcall.
+function Economy.savePlayer(player, force)
+	local data = playerData[player]
+	if not data then
+		return
+	end
+	saveNow(player, data, force == true)
 end
 
 -- The coin and quest part of the RoundState message for one player.
