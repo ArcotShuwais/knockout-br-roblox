@@ -623,41 +623,46 @@ layoutHud()
 -- The server owns all XP, claims, coin balance, ownership and equipping.
 -- ============================================================================
 
-local RBX_PANEL_BG = Color3.fromRGB(40, 40, 44)
-local RBX_PANEL_TRANSP = 0.06
-local RBX_CARD_BG = Color3.fromRGB(46, 46, 52)
-local RBX_TAB_TEXT_IDLE = Color3.fromRGB(206, 210, 218)
-local RBX_STROKE = Color3.fromRGB(255, 255, 255)
-local RBX_ACCENT = Color3.fromRGB(0, 162, 255)
-local RBX_FONT = Enum.Font.GothamMedium
-local RBX_FONT_BOLD = Enum.Font.GothamBold
+-- Neutral dark surfaces keep text crisp. Colour only appears in accents:
+-- header band, tab pill, strokes, tier badges, icon tiles and buttons.
+local UI = {
+	Panel = Color3.fromRGB(25, 27, 32),
+	Card = Color3.fromRGB(40, 43, 51),
+	CardLow = Color3.fromRGB(32, 34, 41),
+	Track = Color3.fromRGB(54, 57, 67),
+	Line = Color3.fromRGB(96, 101, 116),
+	Text = Color3.fromRGB(245, 246, 250),
+	TextSoft = Color3.fromRGB(178, 183, 196),
+	TextOff = Color3.fromRGB(140, 145, 158),
+	Gold = Color3.fromRGB(255, 190, 48),
+	Green = Color3.fromRGB(46, 210, 122),
+	Teal = Color3.fromRGB(38, 214, 208),
+	Font = Enum.Font.GothamMedium,
+	FontBold = Enum.Font.GothamBold,
+}
 
--- Per-panel colour themes in the Roblox tab style: warm gold for Battle Pass,
--- cool teal for the Cosmetics shop. Panel background is a near-white base so
--- the UIGradient wash tints it without breaking text contrast.
+-- Button looks per state: { background, text, enabled }
+UI.Buttons = {
+	claim = { Color3.fromRGB(0, 158, 84), Color3.fromRGB(255, 255, 255), true },
+	premium = { UI.Gold, Color3.fromRGB(44, 27, 0), true },
+	equip = { UI.Teal, Color3.fromRGB(0, 34, 38), true },
+	remove = { Color3.fromRGB(214, 62, 72), Color3.fromRGB(255, 255, 255), true },
+	locked = { Color3.fromRGB(58, 61, 71), Color3.fromRGB(164, 169, 182), false },
+	claimed = { Color3.fromRGB(28, 52, 42), Color3.fromRGB(104, 230, 158), false },
+	equipped = { Color3.fromRGB(20, 58, 62), Color3.fromRGB(110, 240, 234), false },
+}
+
 local PASS_THEME = {
-	panelBase = Color3.fromRGB(48, 42, 36),
-	accent = Color3.fromRGB(255, 178, 62),
-	accentDeep = Color3.fromRGB(122, 72, 16),
-	headerTop = Color3.fromRGB(150, 96, 28),
-	headerBottom = Color3.fromRGB(68, 46, 20),
-	tintTop = Color3.fromRGB(255, 238, 208),
-	tintBottom = Color3.fromRGB(255, 250, 240),
-	tabIdle = Color3.fromRGB(62, 50, 34),
-	activeText = Color3.fromRGB(36, 24, 6),
-	stroke = Color3.fromRGB(255, 196, 96),
+	accent = UI.Gold,
+	headerLeft = Color3.fromRGB(255, 208, 72),
+	headerRight = Color3.fromRGB(255, 142, 44),
+	onHeader = Color3.fromRGB(48, 28, 0),
 }
 local SHOP_THEME = {
-	panelBase = Color3.fromRGB(34, 46, 48),
-	accent = Color3.fromRGB(46, 214, 208),
-	accentDeep = Color3.fromRGB(12, 92, 100),
-	headerTop = Color3.fromRGB(16, 122, 128),
-	headerBottom = Color3.fromRGB(16, 52, 58),
-	tintTop = Color3.fromRGB(212, 248, 246),
-	tintBottom = Color3.fromRGB(240, 252, 251),
-	tabIdle = Color3.fromRGB(30, 58, 62),
-	activeText = Color3.fromRGB(6, 30, 34),
-	stroke = Color3.fromRGB(96, 232, 228),
+	accent = UI.Teal,
+	headerLeft = Color3.fromRGB(48, 226, 200),
+	headerRight = Color3.fromRGB(0, 156, 236),
+	onHeader = Color3.fromRGB(0, 32, 44),
 }
 
 local function addPixelCorner(guiObject, px)
@@ -669,108 +674,137 @@ end
 
 local function addLightStroke(guiObject, transparency, thickness, color)
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = color or RBX_STROKE
-	stroke.Transparency = transparency or 0.82
+	stroke.Color = color or UI.Line
+	stroke.Transparency = transparency or 0.5
 	stroke.Thickness = thickness or 1
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = guiObject
 	return stroke
 end
 
-local function makeRbxPanel(name, theme)
+local function addGradient(guiObject, from, to, rotation)
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(from, to)
+	gradient.Rotation = rotation or 0
+	gradient.Parent = guiObject
+	return gradient
+end
+
+local function makeRbxPanel(name, title, theme)
 	local panel = Instance.new("Frame")
 	panel.Name = name
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0.90, 0, 0.82, 0)
-	panel.BackgroundColor3 = theme.panelBase
-	panel.BackgroundTransparency = RBX_PANEL_TRANSP
+	panel.Size = UDim2.new(0.94, 0, 0.92, 0)
+	panel.BackgroundColor3 = UI.Panel
 	panel.BorderSizePixel = 0
+	panel.Active = true -- taps on the panel never reach the game behind it
 	panel.Visible = false
 	panel.ZIndex = 20
 	panel.Parent = screenGui
-	addPixelCorner(panel, 12)
-	local stroke = addLightStroke(panel, 0.35, 1.5, theme.stroke)
+	addPixelCorner(panel, 14)
+	addLightStroke(panel, 0.25, 2, theme.accent)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(960, 390)
+	limit.Parent = panel
 
-	-- Subtle colour wash over the dark translucent panel body.
-	local wash = Instance.new("UIGradient")
-	wash.Name = "PanelWash"
-	wash.Rotation = 90
-	wash.Color = ColorSequence.new(theme.tintTop, theme.tintBottom)
-	wash.Parent = panel
-
-	-- Coloured header band behind the tab row.
+	-- Bright header band: rounded on top, squared off at the bottom.
 	local header = Instance.new("Frame")
 	header.Name = "HeaderBand"
-	header.Position = UDim2.new(0, 0, 0, 0)
-	header.Size = UDim2.new(1, 0, 0, 45)
-	header.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	header.BackgroundTransparency = 0
+	header.Size = UDim2.new(1, 0, 0, 46)
+	header.BackgroundColor3 = COLOR_WHITE
 	header.BorderSizePixel = 0
 	header.ZIndex = 21
 	header.Parent = panel
-	addPixelCorner(header, 12)
-	local headerGrad = Instance.new("UIGradient")
-	headerGrad.Rotation = 90
-	headerGrad.Color = ColorSequence.new(theme.headerTop, theme.headerBottom)
-	headerGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.28),
-		NumberSequenceKeypoint.new(1, 0.1),
-	})
-	headerGrad.Parent = header
+	addPixelCorner(header, 14)
+	addGradient(header, theme.headerLeft, theme.headerRight)
+	local base = Instance.new("Frame")
+	base.Name = "HeaderBase"
+	base.Position = UDim2.new(0, 0, 0, 30)
+	base.Size = UDim2.new(1, 0, 0, 16)
+	base.BackgroundColor3 = COLOR_WHITE
+	base.BorderSizePixel = 0
+	base.ZIndex = 21
+	base.Parent = panel
+	addGradient(base, theme.headerLeft, theme.headerRight)
 
-	return panel, stroke
+	local titleLabel = newLabel(panel, "PanelTitle", title, 17, theme.onHeader, UDim2.new(0, 16, 0, 8), UDim2.fromOffset(110, 30), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	titleLabel.Font = UI.FontBold
+	titleLabel.ZIndex = 22
+	return panel
 end
 
 local function makeRbxTab(parent, name, text, posX, width, theme)
 	local tab = Instance.new("TextButton")
 	tab.Name = name
 	tab.Text = text
-	tab.Font = RBX_FONT
+	tab.Font = UI.FontBold
 	tab.TextSize = 14
-	tab.TextColor3 = RBX_TAB_TEXT_IDLE
-	tab.BackgroundColor3 = theme.tabIdle
 	tab.BorderSizePixel = 0
-	tab.Position = UDim2.new(0, posX, 0, 10)
+	tab.Position = UDim2.new(0, posX, 0, 8)
 	tab.Size = UDim2.fromOffset(width, 30)
 	tab.ZIndex = 22
 	tab.Parent = parent
-	addPixelCorner(tab, 8)
-	local tabStroke = addLightStroke(tab, 0.65, 1, theme.stroke)
-	tab:SetAttribute("TabTheme", 0)
-	return tab, tabStroke
+	addPixelCorner(tab, 15)
+	return tab
 end
 
 local function setTabActive(tab, active, theme)
-	tab.BackgroundColor3 = if active then theme.accent else theme.tabIdle
-	tab.TextColor3 = if active then theme.activeText else RBX_TAB_TEXT_IDLE
-	tab.Font = if active then RBX_FONT_BOLD else RBX_FONT
+	tab.BackgroundColor3 = if active then UI.Panel else COLOR_WHITE
+	tab.BackgroundTransparency = if active then 0 else 0.7
+	tab.TextColor3 = if active then theme.accent else theme.onHeader
 end
 
-local function makeRbxClose(parent, name, theme)
+local function makeRbxClose(parent, name)
 	local btn = Instance.new("TextButton")
 	btn.Name = name
 	btn.Text = "X"
-	btn.Font = RBX_FONT_BOLD
+	btn.Font = UI.FontBold
 	btn.TextSize = 15
 	btn.TextColor3 = COLOR_WHITE
-	btn.BackgroundColor3 = theme.accentDeep
+	btn.BackgroundColor3 = UI.Panel
 	btn.BorderSizePixel = 0
 	btn.AnchorPoint = Vector2.new(1, 0)
-	btn.Position = UDim2.new(1, -10, 0, 10)
-	btn.Size = UDim2.fromOffset(32, 30)
+	btn.Position = UDim2.new(1, -10, 0, 8)
+	btn.Size = UDim2.fromOffset(30, 30)
 	btn.ZIndex = 22
 	btn.Parent = parent
-	addPixelCorner(btn, 8)
-	addLightStroke(btn, 0.55, 1, theme.stroke)
+	addPixelCorner(btn, 15)
 	return btn
 end
 
-local function setTrackButton(button, text, enabled, color)
+-- Dark pill at the right side of a header (pass XP, coin balance).
+local function makeHeaderPill(parent, name, width, theme)
+	local pill = newLabel(parent, name, "", 13, theme.accent, UDim2.new(1, -48, 0, 8), UDim2.fromOffset(width, 30), Vector2.new(1, 0))
+	pill.Font = UI.FontBold
+	pill.BackgroundColor3 = UI.Panel
+	pill.BackgroundTransparency = 0
+	pill.ZIndex = 22
+	addPixelCorner(pill, 15)
+	return pill
+end
+
+-- style is a key of UI.Buttons. The click handlers read it back from "State".
+local function setTrackButton(button, text, style)
+	local look = UI.Buttons[style]
 	button.Text = text
-	button.Font = RBX_FONT
-	button.BackgroundColor3 = color or (if enabled then RBX_ACCENT else Color3.fromRGB(52, 52, 52))
-	button.TextColor3 = if enabled then COLOR_WHITE else Color3.fromRGB(170, 170, 170)
+	button.BackgroundColor3 = look[1]
+	button.TextColor3 = look[2]
+	button.AutoButtonColor = look[3]
+	button:SetAttribute("State", style)
+end
+
+local function makeActionButton(parent, name, textSize)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Text = ""
+	btn.Font = UI.FontBold
+	btn.TextSize = textSize
+	btn.BorderSizePixel = 0
+	btn.ZIndex = 25
+	btn.Parent = parent
+	addPixelCorner(btn, 8)
+	return btn
 end
 
 -- ============================================================================
@@ -849,7 +883,7 @@ passButton.Text = "PASS"
 passButton.Font = FONT
 passButton.TextSize = 20
 passButton.TextColor3 = COLOR_WHITE
-passButton.BackgroundColor3 = Color3.fromRGB(196, 124, 24)
+passButton.BackgroundColor3 = Color3.fromRGB(240, 150, 20)
 passButton.BorderSizePixel = 0
 passButton.AnchorPoint = Vector2.new(0, 0)
 passButton.Position = UDim2.new(0, 12, 0, 12)
@@ -858,67 +892,38 @@ passButton.Parent = screenGui
 addCorner(passButton, 0.5)
 layoutHud()
 
-local passPanel = makeRbxPanel("PassPanel", PASS_THEME)
-local passTabRewards = makeRbxTab(passPanel, "TabRewards", "Rewards", 12, 92, PASS_THEME)
-local passTabPremium = makeRbxTab(passPanel, "TabPremium", "Premium", 110, 92, PASS_THEME)
-local passClose = makeRbxClose(passPanel, "PassClose", PASS_THEME)
+local passPanel = makeRbxPanel("PassPanel", "Battle Pass", PASS_THEME)
+local passTabRewards = makeRbxTab(passPanel, "TabRewards", "Rewards", 128, 88, PASS_THEME)
+local passTabPremium = makeRbxTab(passPanel, "TabPremium", "Premium", 222, 88, PASS_THEME)
+local passClose = makeRbxClose(passPanel, "PassClose")
+local passXpLabel = makeHeaderPill(passPanel, "PassXp", 126, PASS_THEME)
 
+-- Solid coloured tile with a white glyph for each cosmetic, drawn in code (no
+-- uploaded assets). One colour per Type; a few named rewards get their own.
+UI.TileColors = {
+	Coins = Color3.fromRGB(255, 176, 32),
+	Title = Color3.fromRGB(56, 140, 255),
+	ShoveTrail = Color3.fromRGB(0, 180, 216),
+	DashTrail = Color3.fromRGB(122, 96, 255),
+	AbilitySkin = Color3.fromRGB(64, 176, 255),
+	ShoveSkin = Color3.fromRGB(236, 72, 78),
+	RingOutEffect = Color3.fromRGB(255, 84, 146),
+	Aura = Color3.fromRGB(172, 84, 255),
+	VictoryEmote = Color3.fromRGB(38, 192, 112),
+	VictoryPose = Color3.fromRGB(240, 128, 44),
+	title_unstoppable = Color3.fromRGB(255, 96, 56),
+	skin_slam_lava_ring = Color3.fromRGB(255, 98, 40),
+	ko_lightning_strike = Color3.fromRGB(240, 170, 0),
+	ko_black_hole = Color3.fromRGB(104, 66, 214),
+}
 
-local passXpLabel = newLabel(passPanel, "PassXp", "XP 0 / 3300 (0%)", 13, COLOR_SOFT, UDim2.new(0, 214, 0, 14), UDim2.new(1, -264, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Right)
-passXpLabel.Font = RBX_FONT
-passXpLabel.ZIndex = 22
-
-local passDivider = Instance.new("Frame")
-passDivider.Position = UDim2.new(0, 12, 0, 48)
-passDivider.Size = UDim2.new(1, -24, 0, 1)
-passDivider.BackgroundColor3 = PASS_THEME.accent
-passDivider.BackgroundTransparency = 0.55
-passDivider.BorderSizePixel = 0
-passDivider.ZIndex = 21
-passDivider.Parent = passPanel
-
--- Procedural 36x36 code-drawn icon badge for each Battle Pass reward (no uploaded assets).
-local function iconColorForReward(reward)
-	local id = tostring(reward and reward.Id or "")
-	local t = tostring(reward and reward.Type or "")
-	if t == "Coins" then
-		return Color3.fromRGB(255, 200, 60)
-	elseif t == "Title" then
-		return if id == "title_unstoppable" then Color3.fromRGB(255, 115, 70) else Color3.fromRGB(115, 205, 255)
-	elseif t == "ShoveTrail" then
-		return Color3.fromRGB(60, 225, 255)
-	elseif t == "DashTrail" then
-		return Color3.fromRGB(255, 235, 95)
-	elseif t == "AbilitySkin" then
-		return if id == "skin_slam_lava_ring" then Color3.fromRGB(255, 110, 45) else Color3.fromRGB(120, 215, 255)
-	elseif t == "ShoveSkin" then
-		return Color3.fromRGB(235, 80, 85)
-	elseif t == "RingOutEffect" then
-		if id == "ko_confetti_pop" then
-			return Color3.fromRGB(255, 115, 195)
-		elseif id == "ko_lightning_strike" then
-			return Color3.fromRGB(255, 230, 80)
-		else
-			return Color3.fromRGB(165, 95, 255)
-		end
-	elseif t == "Aura" then
-		return Color3.fromRGB(175, 110, 255)
-	elseif t == "VictoryEmote" then
-		return Color3.fromRGB(100, 220, 145)
-	elseif t == "VictoryPose" then
-		return Color3.fromRGB(225, 230, 245)
-	end
-	return Color3.fromRGB(150, 150, 165)
-end
-
-local function makeIconShape(parent, size, pos, rot, color, cornerPx, transp)
+local function makeIconShape(parent, w, h, x, y, rot, color, cornerPx)
 	local f = Instance.new("Frame")
-	f.Size = size
-	f.Position = pos
+	f.Size = UDim2.fromOffset(w, h)
+	f.Position = UDim2.fromScale(x, y)
 	f.AnchorPoint = Vector2.new(0.5, 0.5)
-	f.Rotation = rot or 0
+	f.Rotation = rot
 	f.BackgroundColor3 = color
-	f.BackgroundTransparency = transp or 0
 	f.BorderSizePixel = 0
 	f.ZIndex = 24
 	f.Parent = parent
@@ -928,98 +933,133 @@ local function makeIconShape(parent, size, pos, rot, color, cornerPx, transp)
 	return f
 end
 
-local function buildRewardIcon(parent, reward, pos, zIndex)
-	local accent = iconColorForReward(reward)
-	local badge = Instance.new("Frame")
-	badge.Name = "Icon_" .. tostring(reward.Id or reward.Type)
-	badge.Size = UDim2.fromOffset(36, 36)
-	badge.Position = pos
-	badge.AnchorPoint = Vector2.new(0.5, 0)
-	badge.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
-	badge.BorderSizePixel = 0
-	badge.ZIndex = zIndex or 23
-	badge.Parent = parent
-	addPixelCorner(badge, 9)
-	addLightStroke(badge, 0.65, 1)
-
-	local t = reward.Type
+-- Returns the 40x40 tile and a shade frame that mutes it while locked.
+local function buildRewardIcon(parent, reward, pos, scale)
 	local id = tostring(reward.Id or "")
-	if t == "Coins" then
-		local outer = makeIconShape(badge, UDim2.fromOffset(22, 22), UDim2.fromScale(0.5, 0.5), 0, accent, 11)
-		local inner = makeIconShape(outer, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(215, 150, 25), 7)
-		inner.ZIndex = 25
-		local lbl = newLabel(badge, "CoinC", "C", 11, Color3.fromRGB(255, 248, 210), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(14, 14), Vector2.new(0.5, 0.5))
-		lbl.Font = RBX_FONT_BOLD
-		lbl.ZIndex = 26
-	elseif t == "Title" then
-		makeIconShape(badge, UDim2.fromOffset(24, 12), UDim2.fromScale(0.5, 0.6), 0, accent, 4)
-		makeIconShape(badge, UDim2.fromOffset(6, 7), UDim2.fromScale(0.32, 0.34), -14, COLOR_GOLD, 1)
-		makeIconShape(badge, UDim2.fromOffset(6, 9), UDim2.fromScale(0.5, 0.30), 0, COLOR_GOLD, 1)
-		makeIconShape(badge, UDim2.fromOffset(6, 7), UDim2.fromScale(0.68, 0.34), 14, COLOR_GOLD, 1)
-	elseif t == "ShoveTrail" then
-		makeIconShape(badge, UDim2.fromOffset(20, 4), UDim2.fromScale(0.46, 0.33), -10, accent, 2)
-		makeIconShape(badge, UDim2.fromOffset(24, 4), UDim2.fromScale(0.52, 0.52), -10, Color3.fromRGB(210, 250, 255), 2)
-		makeIconShape(badge, UDim2.fromOffset(16, 4), UDim2.fromScale(0.48, 0.70), -10, accent, 2, 0.25)
-	elseif t == "DashTrail" then
-		makeIconShape(badge, UDim2.fromOffset(20, 5), UDim2.fromScale(0.44, 0.36), 28, accent, 2)
-		makeIconShape(badge, UDim2.fromOffset(18, 5), UDim2.fromScale(0.54, 0.58), -28, Color3.fromRGB(255, 255, 220), 2)
-		makeIconShape(badge, UDim2.fromOffset(6, 6), UDim2.fromScale(0.76, 0.32), 0, COLOR_WHITE, 3)
-	elseif t == "AbilitySkin" then
-		makeIconShape(badge, UDim2.fromOffset(20, 20), UDim2.fromScale(0.5, 0.5), 45, accent, 4)
-		makeIconShape(badge, UDim2.fromOffset(10, 10), UDim2.fromScale(0.5, 0.5), 45, COLOR_WHITE, 2)
-	elseif t == "ShoveSkin" then
-		makeIconShape(badge, UDim2.fromOffset(18, 15), UDim2.fromScale(0.48, 0.44), 0, accent, 6)
-		makeIconShape(badge, UDim2.fromOffset(18, 3), UDim2.fromScale(0.48, 0.44), 0, COLOR_WHITE, 1)
-		makeIconShape(badge, UDim2.fromOffset(11, 7), UDim2.fromScale(0.48, 0.72), 0, Color3.fromRGB(235, 235, 240), 2)
-		makeIconShape(badge, UDim2.fromOffset(8, 8), UDim2.fromScale(0.74, 0.48), 0, accent, 4)
-	elseif t == "RingOutEffect" then
-		if id == "ko_confetti_pop" then
-			makeIconShape(badge, UDim2.fromOffset(6, 6), UDim2.fromScale(0.32, 0.32), 20, Color3.fromRGB(255, 215, 70), 1)
-			makeIconShape(badge, UDim2.fromOffset(6, 6), UDim2.fromScale(0.68, 0.30), -18, Color3.fromRGB(90, 220, 255), 1)
-			makeIconShape(badge, UDim2.fromOffset(7, 7), UDim2.fromScale(0.50, 0.54), 45, Color3.fromRGB(255, 105, 185), 1)
-			makeIconShape(badge, UDim2.fromOffset(5, 5), UDim2.fromScale(0.30, 0.70), 10, Color3.fromRGB(115, 240, 150), 1)
-			makeIconShape(badge, UDim2.fromOffset(5, 5), UDim2.fromScale(0.70, 0.68), -30, Color3.fromRGB(255, 165, 70), 1)
-		elseif id == "ko_lightning_strike" then
-			makeIconShape(badge, UDim2.fromOffset(14, 5), UDim2.fromScale(0.54, 0.28), -35, accent, 1)
-			makeIconShape(badge, UDim2.fromOffset(14, 5), UDim2.fromScale(0.50, 0.48), 10, COLOR_WHITE, 1)
-			makeIconShape(badge, UDim2.fromOffset(15, 5), UDim2.fromScale(0.46, 0.70), -50, accent, 1)
-		else
-			local hole = makeIconShape(badge, UDim2.fromOffset(22, 22), UDim2.fromScale(0.5, 0.5), 0, accent, 11)
-			makeIconShape(hole, UDim2.fromOffset(12, 12), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(12, 8, 22), 6).ZIndex = 25
-		end
-	elseif t == "Aura" then
-		local ring = makeIconShape(badge, UDim2.fromOffset(24, 24), UDim2.fromScale(0.5, 0.5), 0, accent, 12, 0.15)
-		makeIconShape(ring, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(28, 28, 28), 7).ZIndex = 25
-		makeIconShape(badge, UDim2.fromOffset(5, 5), UDim2.fromScale(0.24, 0.24), 0, COLOR_WHITE, 3)
-		makeIconShape(badge, UDim2.fromOffset(4, 4), UDim2.fromScale(0.76, 0.72), 0, Color3.fromRGB(220, 190, 255), 2)
-	elseif t == "VictoryEmote" then
-		makeIconShape(badge, UDim2.fromOffset(10, 10), UDim2.fromScale(0.44, 0.30), 0, accent, 5)
-		makeIconShape(badge, UDim2.fromOffset(12, 12), UDim2.fromScale(0.44, 0.62), 0, accent, 4)
-		makeIconShape(badge, UDim2.fromOffset(4, 12), UDim2.fromScale(0.70, 0.42), 28, COLOR_WHITE, 2)
-	elseif t == "VictoryPose" then
-		makeIconShape(badge, UDim2.fromOffset(9, 9), UDim2.fromScale(0.42, 0.34), 0, accent, 5)
-		makeIconShape(badge, UDim2.fromOffset(4, 14), UDim2.fromScale(0.52, 0.58), -22, Color3.fromRGB(160, 165, 180), 2)
-		makeIconShape(badge, UDim2.fromOffset(5, 5), UDim2.fromScale(0.72, 0.72), 0, COLOR_WHITE, 3)
-		makeIconShape(badge, UDim2.fromOffset(4, 4), UDim2.fromScale(0.28, 0.74), 0, COLOR_WHITE, 2)
+	local t = reward.Type
+	local tint = UI.TileColors[id] or UI.TileColors[t] or UI.Line
+	local dark = tint:Lerp(Color3.new(0, 0, 0), 0.5)
+	local white = COLOR_WHITE
+
+	local badge = Instance.new("Frame")
+	badge.Name = "Icon_" .. id
+	badge.Size = UDim2.fromOffset(40, 40)
+	badge.Position = pos
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.BackgroundColor3 = tint
+	badge.BorderSizePixel = 0
+	badge.ZIndex = 23
+	badge.Parent = parent
+	addPixelCorner(badge, 10)
+	addGradient(badge, COLOR_WHITE, Color3.fromRGB(205, 205, 215), 90)
+	if scale and scale ~= 1 then
+		local uiScale = Instance.new("UIScale")
+		uiScale.Scale = scale
+		uiScale.Parent = badge
 	end
 
-	return badge
+	if t == "Coins" then
+		makeIconShape(badge, 26, 26, 0.5, 0.5, 0, white, 13)
+		makeIconShape(badge, 20, 20, 0.5, 0.5, 0, tint, 10)
+		makeIconShape(badge, 5, 12, 0.5, 0.5, 0, white, 2)
+	elseif t == "Title" then
+		-- Crown: three points on a band
+		for _, x in { 0.26, 0.5, 0.74 } do
+			makeIconShape(badge, 9, 9, x, 0.48, 45, white, 1)
+			makeIconShape(badge, 5, 5, x, 0.25, 0, white, 3)
+		end
+		makeIconShape(badge, 26, 9, 0.5, 0.63, 0, white, 2)
+		makeIconShape(badge, 26, 3, 0.5, 0.81, 0, white, 1)
+	elseif t == "ShoveTrail" then
+		-- Comet: a blast with streaks behind it
+		makeIconShape(badge, 14, 4, 0.36, 0.3, 0, white, 2)
+		makeIconShape(badge, 20, 4, 0.32, 0.5, 0, white, 2)
+		makeIconShape(badge, 14, 4, 0.36, 0.7, 0, white, 2)
+		makeIconShape(badge, 18, 18, 0.66, 0.5, 0, white, 9)
+		makeIconShape(badge, 8, 8, 0.69, 0.5, 0, tint, 4)
+	elseif t == "DashTrail" then
+		-- Double chevron
+		for _, x in { 0.36, 0.62 } do
+			makeIconShape(badge, 15, 5, x, 0.39, 45, white, 2)
+			makeIconShape(badge, 15, 5, x, 0.61, -45, white, 2)
+		end
+	elseif t == "AbilitySkin" then
+		makeIconShape(badge, 20, 20, 0.5, 0.5, 45, white, 3)
+		makeIconShape(badge, 10, 10, 0.5, 0.5, 45, tint, 2)
+	elseif t == "ShoveSkin" then
+		makeIconShape(badge, 20, 18, 0.47, 0.42, 0, white, 7)
+		makeIconShape(badge, 9, 9, 0.75, 0.48, 0, white, 4)
+		makeIconShape(badge, 20, 3, 0.47, 0.42, 0, dark, 1)
+		makeIconShape(badge, 15, 6, 0.47, 0.75, 0, white, 2)
+	elseif t == "RingOutEffect" then
+		if id == "ko_confetti_pop" then
+			makeIconShape(badge, 7, 7, 0.28, 0.3, 20, Color3.fromRGB(255, 232, 110), 1)
+			makeIconShape(badge, 7, 7, 0.7, 0.27, -18, white, 1)
+			makeIconShape(badge, 9, 9, 0.5, 0.52, 45, white, 1)
+			makeIconShape(badge, 6, 6, 0.27, 0.72, 10, white, 1)
+			makeIconShape(badge, 7, 7, 0.73, 0.7, -30, Color3.fromRGB(150, 240, 255), 1)
+		elseif id == "ko_lightning_strike" then
+			makeIconShape(badge, 6, 17, 0.55, 0.34, 28, white, 1)
+			makeIconShape(badge, 17, 5, 0.5, 0.5, 0, white, 1)
+			makeIconShape(badge, 6, 17, 0.45, 0.66, 28, white, 1)
+		elseif id == "ko_black_hole" then
+			makeIconShape(badge, 27, 27, 0.5, 0.5, 0, white, 14)
+			makeIconShape(badge, 18, 18, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 9)
+		else
+			-- Burst
+			for _, angle in { 0, 45, 90, 135 } do
+				makeIconShape(badge, 28, 4, 0.5, 0.5, angle, white, 2)
+			end
+			makeIconShape(badge, 12, 12, 0.5, 0.5, 0, white, 6)
+		end
+	elseif t == "Aura" then
+		makeIconShape(badge, 28, 28, 0.5, 0.5, 0, white, 14)
+		makeIconShape(badge, 21, 21, 0.5, 0.5, 0, tint, 11)
+		makeIconShape(badge, 10, 10, 0.5, 0.5, 0, white, 5)
+	elseif t == "VictoryEmote" then
+		-- Waving figure
+		makeIconShape(badge, 10, 10, 0.44, 0.28, 0, white, 5)
+		makeIconShape(badge, 13, 15, 0.44, 0.63, 0, white, 4)
+		makeIconShape(badge, 4, 15, 0.71, 0.42, 28, white, 2)
+	elseif t == "VictoryPose" then
+		-- Microphone
+		makeIconShape(badge, 13, 13, 0.4, 0.36, 0, white, 7)
+		makeIconShape(badge, 6, 18, 0.6, 0.62, -38, white, 2)
+	end
+
+	-- Shop trails and effects show their own colour as a dot on the tile.
+	if typeof(reward.Color) == "Color3" then
+		local dot = makeIconShape(badge, 13, 13, 0.93, 0.93, 0, reward.Color, 7)
+		dot.ZIndex = 26
+		addLightStroke(dot, 0, 2, UI.Card)
+	end
+
+	local shade = Instance.new("Frame")
+	shade.Name = "LockedShade"
+	shade.Size = UDim2.fromScale(1, 1)
+	shade.BackgroundColor3 = UI.CardLow
+	shade.BackgroundTransparency = 0.45
+	shade.BorderSizePixel = 0
+	shade.Visible = false
+	shade.ZIndex = 27
+	shade.Parent = badge
+	addPixelCorner(shade, 10)
+	return badge, shade
 end
 
 -- Rewards tab content: single horizontal track (Premium row on top, Free row below)
 local passRewardsPage = Instance.new("Frame")
 passRewardsPage.Name = "RewardsPage"
 passRewardsPage.Position = UDim2.new(0, 12, 0, 56)
-passRewardsPage.Size = UDim2.new(1, -24, 1, -66)
+passRewardsPage.Size = UDim2.new(1, -24, 1, -62)
 passRewardsPage.BackgroundTransparency = 1
 passRewardsPage.ZIndex = 21
 passRewardsPage.Parent = passPanel
 
 local passXpBar = Instance.new("Frame")
 passXpBar.Name = "PassXpBar"
-passXpBar.Position = UDim2.new(0, 0, 0, 0)
 passXpBar.Size = UDim2.new(1, 0, 0, 8)
-passXpBar.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+passXpBar.BackgroundColor3 = UI.Track
 passXpBar.BorderSizePixel = 0
 passXpBar.ZIndex = 21
 passXpBar.Parent = passRewardsPage
@@ -1027,186 +1067,142 @@ addPixelCorner(passXpBar, 4)
 local passXpFill = Instance.new("Frame")
 passXpFill.Name = "Fill"
 passXpFill.Size = UDim2.new(0, 0, 1, 0)
-passXpFill.BackgroundColor3 = COLOR_GOLD
+passXpFill.BackgroundColor3 = COLOR_WHITE
 passXpFill.BorderSizePixel = 0
 passXpFill.ZIndex = 22
 passXpFill.Parent = passXpBar
 addPixelCorner(passXpFill, 4)
+addGradient(passXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
 -- Pinned left rail labeling the Premium (top) and Free (bottom) rows
 local railWidth = 74
-local leftRail = Instance.new("Frame")
-leftRail.Name = "TrackRail"
-leftRail.Position = UDim2.new(0, 0, 0, 44)
-leftRail.Size = UDim2.new(0, railWidth, 1, -54)
-leftRail.BackgroundTransparency = 1
-leftRail.ZIndex = 22
-leftRail.Parent = passRewardsPage
+do
+	local rail = Instance.new("Frame")
+	rail.Name = "TrackRail"
+	rail.Position = UDim2.new(0, 0, 0, 48)
+	rail.Size = UDim2.new(0, railWidth, 1, -58)
+	rail.BackgroundTransparency = 1
+	rail.ZIndex = 22
+	rail.Parent = passRewardsPage
 
-local premRailTag = Instance.new("Frame")
-premRailTag.Name = "PremiumRail"
-premRailTag.Position = UDim2.new(0, 0, 0, 0)
-premRailTag.Size = UDim2.new(1, 0, 0.48, -4)
-premRailTag.BackgroundColor3 = Color3.fromRGB(92, 64, 22)
-premRailTag.BorderSizePixel = 0
-premRailTag.ZIndex = 22
-premRailTag.Parent = leftRail
-addPixelCorner(premRailTag, 8)
-addLightStroke(premRailTag, 0.5, 1, PASS_THEME.accent)
-local premRailLbl = newLabel(premRailTag, "Label", "Premium", 12, COLOR_GOLD, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
-premRailLbl.Font = RBX_FONT_BOLD
-premRailLbl.ZIndex = 23
+	local function railTag(name, text, yScale, yOffset, from, to, textColor)
+		local tag = Instance.new("Frame")
+		tag.Name = name
+		tag.Position = UDim2.new(0, 0, yScale, yOffset)
+		tag.Size = UDim2.new(1, 0, 0.5, -4)
+		tag.BackgroundColor3 = COLOR_WHITE
+		tag.BorderSizePixel = 0
+		tag.ZIndex = 22
+		tag.Parent = rail
+		addPixelCorner(tag, 10)
+		addGradient(tag, from, to, 90)
+		local label = newLabel(tag, "Label", text, 13, textColor, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
+		label.Font = UI.FontBold
+		label.ZIndex = 23
+	end
+	railTag("PremiumRail", "Premium", 0, 0, PASS_THEME.headerLeft, Color3.fromRGB(255, 160, 40), PASS_THEME.onHeader)
+	railTag("FreeRail", "Free", 0.5, 4, Color3.fromRGB(84, 226, 146), Color3.fromRGB(24, 184, 104), Color3.fromRGB(0, 40, 20))
+end
 
-local freeRailTag = Instance.new("Frame")
-freeRailTag.Name = "FreeRail"
-freeRailTag.Position = UDim2.new(0, 0, 0.52, 0)
-freeRailTag.Size = UDim2.new(1, 0, 0.48, -4)
-freeRailTag.BackgroundColor3 = Color3.fromRGB(24, 78, 48)
-freeRailTag.BorderSizePixel = 0
-freeRailTag.ZIndex = 22
-freeRailTag.Parent = leftRail
-addPixelCorner(freeRailTag, 8)
-addLightStroke(freeRailTag, 0.5, 1, Color3.fromRGB(110, 232, 155))
-local freeRailLbl = newLabel(freeRailTag, "Label", "Free", 12, Color3.fromRGB(150, 250, 185), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
-freeRailLbl.Font = RBX_FONT_BOLD
-freeRailLbl.ZIndex = 23
-
-local COL_W = 196
+local COL_W = 200
 local COL_GAP = 8
 local passScroll = Instance.new("ScrollingFrame")
 passScroll.Name = "PassTiers"
-passScroll.Position = UDim2.new(0, railWidth + 8, 0, 12)
-passScroll.Size = UDim2.new(1, -(railWidth + 8), 1, -12)
+passScroll.Position = UDim2.new(0, railWidth + 8, 0, 14)
+passScroll.Size = UDim2.new(1, -(railWidth + 8), 1, -14)
 passScroll.BackgroundTransparency = 1
 passScroll.BorderSizePixel = 0
 passScroll.ScrollingDirection = Enum.ScrollingDirection.X
-passScroll.ScrollBarThickness = 6
-passScroll.ScrollBarImageColor3 = Color3.fromRGB(160, 160, 160)
-passScroll.CanvasSize = UDim2.new(0, #BP.Tiers * (COL_W + COL_GAP) - COL_GAP, 0, 0)
+passScroll.ScrollBarThickness = 5
+passScroll.ScrollBarImageColor3 = PASS_THEME.accent
+passScroll.CanvasSize = UDim2.new(0, #BP.Tiers * (COL_W + COL_GAP) - COL_GAP + 2, 0, 0)
 passScroll.ZIndex = 21
 passScroll.Parent = passRewardsPage
 
-local function buildRewardCard(parent, name, track, list, yScale, heightOffset)
+-- Returns a table with the parts refreshPassUi restyles, or nil for an empty slot.
+local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
 	local card = Instance.new("Frame")
 	card.Name = name
-	card.Position = UDim2.new(0, 0, yScale, 0)
-	card.Size = UDim2.new(1, 0, 0.48, heightOffset)
+	card.Position = UDim2.new(0, 1, yScale, yOffset)
+	card.Size = UDim2.new(1, -2, 0.5, -4)
+	card.BackgroundColor3 = UI.Card
 	card.BorderSizePixel = 0
 	card.ZIndex = 22
 	card.Parent = parent
 	addPixelCorner(card, 10)
 
-	local hasRewards = list and #list > 0
-	if not hasRewards then
-		card.BackgroundColor3 = Color3.fromRGB(46, 46, 52)
-		card.BackgroundTransparency = 0.5
-		addLightStroke(card, 0.85, 1, if track == "Premium" then Color3.fromRGB(190, 150, 80) else Color3.fromRGB(120, 170, 140))
-		local emptyLbl = newLabel(card, "Empty", "—", 16, Color3.fromRGB(120, 120, 120), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
-		emptyLbl.Font = RBX_FONT
+	if not list or #list == 0 then
+		card.BackgroundColor3 = UI.CardLow
+		card.BackgroundTransparency = 0.4
+		addLightStroke(card, 0.75, 1)
+		local emptyLbl = newLabel(card, "Empty", "—", 16, UI.Line, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
+		emptyLbl.Font = UI.Font
 		emptyLbl.ZIndex = 23
-		local dummyBtn = Instance.new("TextButton")
-		dummyBtn.Name = name .. "Button"
-		dummyBtn.Visible = false
-		dummyBtn.Parent = card
-		return card, dummyBtn
+		return nil
 	end
 
-	local isPremiumCard = track == "Premium"
-	card.BackgroundColor3 = if isPremiumCard then Color3.fromRGB(84, 62, 24) else Color3.fromRGB(28, 74, 48)
-	card.BackgroundTransparency = 0.06
-	addLightStroke(card, 0.45, 1, if isPremiumCard then Color3.fromRGB(255, 196, 90) else Color3.fromRGB(110, 226, 152))
+	local stroke = addLightStroke(card, 0.3, 1, accent)
 
-	-- Side-by-side layout: icon badge(s) on the left, reward name + claim button on the right.
-	-- Fits cleanly on compact 705x338 landscape phones through full desktop with zero overlap.
-	local leftPad = 50
+	-- Icon tile(s) on the left, reward name + claim button on the right.
+	local shades = {}
 	if #list == 1 then
-		local icon = buildRewardIcon(card, list[1], UDim2.new(0, 26, 0.5, 0), 23)
-		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		local _, shade = buildRewardIcon(card, list[1], UDim2.new(0, 30, 0.5, 0))
+		shades[1] = shade
 	else
-		local i1 = buildRewardIcon(card, list[1], UDim2.new(0, 24, 0.5, -13), 23)
-		i1.AnchorPoint = Vector2.new(0.5, 0.5)
-		local s1 = Instance.new("UIScale")
-		s1.Scale = 0.62
-		s1.Parent = i1
-		local i2 = buildRewardIcon(card, list[2], UDim2.new(0, 24, 0.5, 13), 23)
-		i2.AnchorPoint = Vector2.new(0.5, 0.5)
-		local s2 = Instance.new("UIScale")
-		s2.Scale = 0.62
-		s2.Parent = i2
-		leftPad = 44
+		for i = 1, 2 do
+			local _, shade = buildRewardIcon(card, list[i], UDim2.new(0, 30, 0.5, if i == 1 then -14 else 14), 0.65)
+			shades[i] = shade
+		end
 	end
 
-	local nameLbl = newLabel(card, "RewardName", rewardNames(list), 11, if track == "Premium" then Color3.fromRGB(255, 228, 160) else Color3.fromRGB(214, 255, 232), UDim2.new(0, leftPad, 0, 4), UDim2.new(1, -(leftPad + 8), 1, -34), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-	nameLbl.Font = RBX_FONT
+	local nameLbl = newLabel(card, "RewardName", rewardNames(list), 12, UI.Text, UDim2.new(0, 60, 0, 5), UDim2.new(1, -68, 1, -39), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.Font
 	nameLbl.TextWrapped = true
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	nameLbl.TextYAlignment = Enum.TextYAlignment.Center
 	nameLbl.ZIndex = 23
 
-	local btn = Instance.new("TextButton")
-	btn.Name = name .. "Button"
-	btn.Text = ""
-	btn.Font = RBX_FONT
-	btn.TextSize = 12
-	btn.TextColor3 = COLOR_WHITE
-	btn.BackgroundColor3 = Color3.fromRGB(52, 52, 52)
-	btn.BorderSizePixel = 0
+	local btn = makeActionButton(card, name .. "Button", 13)
 	btn.AnchorPoint = Vector2.new(0, 1)
-	btn.Position = UDim2.new(0, leftPad, 1, -5)
-	btn.Size = UDim2.new(1, -(leftPad + 8), 0, 22)
-	btn.ZIndex = 25
-	btn.Parent = card
-	addPixelCorner(btn, 6)
-
-	return card, btn
+	btn.Position = UDim2.new(0, 60, 1, -7)
+	btn.Size = UDim2.new(1, -68, 0, 26)
+	return { card = card, stroke = stroke, shades = shades, name = nameLbl, button = btn, accent = accent }
 end
 
 local passRows = {}
 for index, tier in BP.Tiers do
 	local col = Instance.new("Frame")
 	col.Name = "Tier" .. tostring(tier.Tier)
-	col.Position = UDim2.new(0, (index - 1) * (COL_W + COL_GAP), 0, 0)
-	col.Size = UDim2.new(0, COL_W, 1, -10)
+	col.Position = UDim2.new(0, (index - 1) * (COL_W + COL_GAP), 0, 1)
+	col.Size = UDim2.new(0, COL_W, 1, -11)
 	col.BackgroundTransparency = 1
 	col.ZIndex = 22
 	col.Parent = passScroll
 
-	-- Tier number + total XP required header
-	local hdr = Instance.new("Frame")
-	hdr.Name = "Header"
-	hdr.Position = UDim2.new(0, 0, 0, 0)
-	hdr.Size = UDim2.new(1, 0, 0, 26)
-	hdr.BackgroundColor3 = RBX_CARD_BG
-	hdr.BackgroundTransparency = 0.08
-	hdr.BorderSizePixel = 0
-	hdr.ZIndex = 22
-	hdr.Parent = col
-	addPixelCorner(hdr, 7)
-	local hdrStroke = addLightStroke(hdr, 0.8, 1, Color3.fromRGB(170, 170, 180))
-
-	local tierLabel = newLabel(hdr, "TierLabel", "Tier " .. tostring(tier.Tier) .. "  •  " .. tostring(passThresholds[tier.Tier] or 0) .. " XP", 12, COLOR_GOLD, UDim2.fromScale(0.5, 0.5), UDim2.new(1, -8, 1, 0), Vector2.new(0.5, 0.5))
-	tierLabel.Font = RBX_FONT_BOLD
-	tierLabel.ZIndex = 23
+	-- Tier badge + total XP required
+	local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 13, UI.TextOff, UDim2.new(0, 1, 0, 0), UDim2.fromOffset(66, 26), Vector2.new(0, 0))
+	badge.Font = UI.FontBold
+	badge.BackgroundTransparency = 0
+	badge.ZIndex = 23
+	addPixelCorner(badge, 13)
+	local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 12, UI.TextOff, UDim2.new(0, 76, 0, 0), UDim2.new(1, -80, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	xpLabel.Font = UI.FontBold
+	xpLabel.ZIndex = 23
 
 	-- Body container aligned with the pinned left rail
 	local body = Instance.new("Frame")
 	body.Name = "Cards"
-	body.Position = UDim2.new(0, 0, 0, 32)
-	body.Size = UDim2.new(1, 0, 1, -32)
+	body.Position = UDim2.new(0, 0, 0, 33)
+	body.Size = UDim2.new(1, 0, 1, -33)
 	body.BackgroundTransparency = 1
 	body.ZIndex = 22
 	body.Parent = col
 
-	local _, premButton = buildRewardCard(body, "PremiumCard", "Premium", tier.Premium, 0, -3)
-	local _, freeButton = buildRewardCard(body, "FreeCard", "Free", tier.Free, 0.52, -3)
-
 	passRows[index] = {
 		tier = tier,
-		header = hdr,
-		headerStroke = hdrStroke,
-		tierLabel = tierLabel,
-		freeButton = freeButton,
-		premButton = premButton,
+		badge = badge,
+		xpLabel = xpLabel,
+		Premium = buildRewardCard(body, "PremiumCard", tier.Premium, 0, 0, UI.Gold),
+		Free = buildRewardCard(body, "FreeCard", tier.Free, 0.5, 4, UI.Green),
 	}
 end
 
@@ -1215,60 +1211,56 @@ local passPremiumPage = Instance.new("Frame")
 passPremiumPage.Name = "PremiumPage"
 passPremiumPage.Position = UDim2.new(0, 12, 0, 58)
 passPremiumPage.Size = UDim2.new(1, -24, 1, -70)
-passPremiumPage.BackgroundColor3 = Color3.fromRGB(78, 58, 24)
-passPremiumPage.BackgroundTransparency = 0.05
+passPremiumPage.BackgroundColor3 = UI.Card
 passPremiumPage.BorderSizePixel = 0
 passPremiumPage.Visible = false
 passPremiumPage.ZIndex = 21
 passPremiumPage.Parent = passPanel
-addPixelCorner(passPremiumPage, 10)
-addLightStroke(passPremiumPage, 0.5, 1, PASS_THEME.accent)
-local premPageWash = Instance.new("UIGradient")
-premPageWash.Rotation = 90
-premPageWash.Color = ColorSequence.new(Color3.fromRGB(255, 240, 214), Color3.fromRGB(255, 250, 240))
-premPageWash.Parent = passPremiumPage
+addPixelCorner(passPremiumPage, 12)
+addLightStroke(passPremiumPage, 0.3, 1, UI.Gold)
 
-local premTitle = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass", 20, COLOR_GOLD, UDim2.new(0, 18, 0, 12), UDim2.new(1, -36, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-premTitle.Font = RBX_FONT_BOLD
-premTitle.ZIndex = 22
+do
+	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass", 21, UI.Gold, UDim2.new(0, 18, 0, 12), UDim2.new(1, -36, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	title.Font = UI.FontBold
+	title.ZIndex = 22
 
-local premPriceLabel = newLabel(passPremiumPage, "PremPrice", tostring(passInfo.premiumPrice) .. " Robux", 15, COLOR_GAIN, UDim2.new(0, 18, 0, 40), UDim2.new(1, -36, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-premPriceLabel.Font = RBX_FONT_BOLD
-premPriceLabel.ZIndex = 22
+	local desc = newLabel(
+		passPremiumPage,
+		"PremDesc",
+		"Unlocks the whole Premium row across all 10 tiers: coins, trails, ability skins, ring-out effects, a title, an aura, an emote and a pose.",
+		13,
+		UI.TextSoft,
+		UDim2.new(0, 18, 0, 42),
+		UDim2.new(1, -36, 0, 34),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	desc.Font = UI.Font
+	desc.TextWrapped = true
+	desc.TextYAlignment = Enum.TextYAlignment.Top
+	desc.ZIndex = 22
 
-local premDesc = newLabel(
-	passPremiumPage,
-	"PremDesc",
-	"Unlocks the entire Premium track across all 10 tiers: coins, shove & dash trails, ability skins, ring-out effects, titles, Galaxy Pulse aura, Wave emote, and Mic Drop pose.",
-	13,
-	COLOR_SOFT,
-	UDim2.new(0, 18, 0, 64),
-	UDim2.new(1, -36, 1, -124),
-	Vector2.new(0, 0),
-	Enum.TextXAlignment.Left
-)
-premDesc.Font = RBX_FONT
-premDesc.TextWrapped = true
-premDesc.TextYAlignment = Enum.TextYAlignment.Top
-premDesc.ZIndex = 22
+	-- One tile per kind of reward in the Premium row.
+	local shown = {}
+	local x = 38
+	for _, tier in BP.Tiers do
+		for _, reward in tier.Premium or {} do
+			if not shown[reward.Type] then
+				shown[reward.Type] = true
+				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 0.5, 10))
+				x += 50
+			end
+		end
+	end
+end
 
-local premBuyButton = Instance.new("TextButton")
-premBuyButton.Name = "PremBuyButton"
-premBuyButton.Text = "Coming soon"
-premBuyButton.Font = RBX_FONT_BOLD
-premBuyButton.TextSize = 14
-premBuyButton.TextColor3 = COLOR_WHITE
-premBuyButton.BackgroundColor3 = Color3.fromRGB(52, 52, 52)
-premBuyButton.BorderSizePixel = 0
+local premBuyButton = makeActionButton(passPremiumPage, "PremBuyButton", 16)
 premBuyButton.AnchorPoint = Vector2.new(0, 1)
 premBuyButton.Position = UDim2.new(0, 18, 1, -14)
-premBuyButton.Size = UDim2.fromOffset(210, 36)
-premBuyButton.ZIndex = 22
-premBuyButton.Parent = passPremiumPage
-addPixelCorner(premBuyButton, 8)
+premBuyButton.Size = UDim2.fromOffset(230, 42)
 
-local premStatusLabel = newLabel(passPremiumPage, "PremStatus", "", 12, COLOR_SOFT, UDim2.new(0, 240, 1, -46), UDim2.new(1, -258, 0, 30), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-premStatusLabel.Font = RBX_FONT
+local premStatusLabel = newLabel(passPremiumPage, "PremStatus", "", 12, UI.TextSoft, UDim2.new(0, 262, 1, -56), UDim2.new(1, -280, 0, 42), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+premStatusLabel.Font = UI.Font
 premStatusLabel.TextWrapped = true
 premStatusLabel.ZIndex = 22
 
@@ -1299,78 +1291,64 @@ local function hasUnclaimed(tierNumber, track, list, claimed)
 	return false
 end
 
+-- One card: which button it shows and how bright it is.
+local function refreshRewardCard(card, reached, trackOpen, soon, unclaimed)
+	if not card then
+		return
+	end
+	local claimable = reached and trackOpen and unclaimed
+	if soon then
+		setTrackButton(card.button, "Soon", "locked")
+	elseif not reached then
+		setTrackButton(card.button, "Locked", "locked")
+	elseif not trackOpen then
+		setTrackButton(card.button, "Buy", "premium")
+	elseif unclaimed then
+		setTrackButton(card.button, "Claim", "claim")
+	else
+		setTrackButton(card.button, "Claimed", "claimed")
+	end
+	card.card.BackgroundColor3 = if reached then UI.Card else UI.CardLow
+	card.stroke.Color = if reached then card.accent else UI.Line
+	card.stroke.Transparency = if claimable then 0 elseif reached then 0.45 else 0.6
+	card.stroke.Thickness = if claimable then 2 else 1
+	card.name.TextColor3 = if reached then UI.Text else UI.TextOff
+	for _, shade in card.shades do
+		shade.Visible = not reached
+	end
+end
+
 local function refreshPassUi()
 	local xp = math.floor(tonumber(passInfo.xp) or 0)
 	local maxXp = passThresholds[#BP.Tiers] or 0
 	local percent = if maxXp > 0 then math.clamp(xp / maxXp, 0, 1) else 0
-	passXpLabel.Text = string.format("XP %d / %d (%d%%)", xp, maxXp, math.floor(percent * 100))
+	passXpLabel.Text = string.format("%d / %d XP", xp, maxXp)
 	passXpFill.Size = UDim2.new(percent, 0, 1, 0)
+	passXpFill.Visible = percent > 0
 
 	local price = math.floor(tonumber(passInfo.premiumPrice) or BP.PremiumPriceRobux or 249)
-	premPriceLabel.Text = tostring(price) .. " Robux"
 	if passInfo.premium then
-		setTrackButton(premBuyButton, "Owned", false, Color3.fromRGB(48, 120, 74))
-		premBuyButton.TextColor3 = COLOR_WHITE
+		setTrackButton(premBuyButton, "Owned", "claimed")
 		premStatusLabel.Text = "Premium unlocked! Claim reached tiers in Rewards."
 	elseif passInfo.premiumActive then
-		setTrackButton(premBuyButton, "Buy for " .. tostring(price) .. " Robux", true, Color3.fromRGB(214, 138, 34))
-		premBuyButton.TextColor3 = Color3.fromRGB(40, 24, 4)
+		setTrackButton(premBuyButton, "Buy for " .. tostring(price) .. " Robux", "premium")
 		premStatusLabel.Text = "Opens the Roblox purchase prompt."
 	else
-		setTrackButton(premBuyButton, "Coming soon", false, Color3.fromRGB(52, 52, 52))
-		premStatusLabel.Text = "GamePass ID not configured yet (PremiumGamePassId = 0)."
+		setTrackButton(premBuyButton, "Coming soon", "locked")
+		premStatusLabel.Text = "Not for sale yet."
 	end
 
 	local claimed = passInfo.claimed or {}
+	local soon = not passInfo.premiumActive and not passInfo.premium
 	for _, row in passRows do
 		local tier = row.tier
 		local number = tier.Tier
 		local reached = xp >= (passThresholds[number] or math.huge)
-		if row.header then
-			if reached then
-				row.header.BackgroundColor3 = Color3.fromRGB(122, 84, 28)
-				row.header.BackgroundTransparency = 0.04
-				if row.headerStroke then
-					row.headerStroke.Color = PASS_THEME.accent
-					row.headerStroke.Transparency = 0.35
-				end
-				row.tierLabel.TextColor3 = Color3.fromRGB(255, 236, 180)
-			else
-				row.header.BackgroundColor3 = Color3.fromRGB(70, 66, 62)
-				row.header.BackgroundTransparency = 0.12
-				if row.headerStroke then
-					row.headerStroke.Color = Color3.fromRGB(170, 160, 150)
-					row.headerStroke.Transparency = 0.75
-				end
-				row.tierLabel.TextColor3 = Color3.fromRGB(214, 206, 196)
-			end
-		end
-
-		-- Free track
-		if #(tier.Free or {}) == 0 then
-			setTrackButton(row.freeButton, "-", false, Color3.fromRGB(48, 48, 48))
-		elseif not reached then
-			setTrackButton(row.freeButton, "Locked", false, Color3.fromRGB(48, 48, 48))
-		elseif hasUnclaimed(number, "Free", tier.Free, claimed) then
-			setTrackButton(row.freeButton, "Claim", true, Color3.fromRGB(46, 170, 100))
-		else
-			setTrackButton(row.freeButton, "Claimed", false, Color3.fromRGB(48, 48, 48))
-		end
-
-		-- Premium track
-		if #(tier.Premium or {}) == 0 then
-			setTrackButton(row.premButton, "-", false, Color3.fromRGB(48, 48, 48))
-		elseif not passInfo.premiumActive and not passInfo.premium then
-			setTrackButton(row.premButton, "Soon", false, Color3.fromRGB(48, 48, 48))
-		elseif not passInfo.premium then
-			setTrackButton(row.premButton, "Buy", true, Color3.fromRGB(0, 162, 255))
-		elseif not reached then
-			setTrackButton(row.premButton, "Locked", false, Color3.fromRGB(48, 48, 48))
-		elseif hasUnclaimed(number, "Premium", tier.Premium, claimed) then
-			setTrackButton(row.premButton, "Claim", true, Color3.fromRGB(235, 165, 45))
-		else
-			setTrackButton(row.premButton, "Claimed", false, Color3.fromRGB(48, 48, 48))
-		end
+		row.badge.BackgroundColor3 = if reached then UI.Gold else UI.Track
+		row.badge.TextColor3 = if reached then PASS_THEME.onHeader else UI.TextSoft
+		row.xpLabel.TextColor3 = if reached then UI.Gold else UI.TextOff
+		refreshRewardCard(row.Free, reached, true, false, hasUnclaimed(number, "Free", tier.Free, claimed))
+		refreshRewardCard(row.Premium, reached, passInfo.premium, soon, hasUnclaimed(number, "Premium", tier.Premium, claimed))
 	end
 
 	-- Equipped title, shown under the coin pill (checks Battle Pass and Shop).
@@ -1386,18 +1364,19 @@ premBuyButton.Activated:Connect(function()
 end)
 
 for _, row in passRows do
-	row.freeButton.Activated:Connect(function()
-		if row.freeButton.Text == "Claim" then
-			passAction:FireServer("claim", row.tier.Tier, "Free")
+	for _, track in { "Free", "Premium" } do
+		local card = row[track]
+		if card then
+			card.button.Activated:Connect(function()
+				local state = card.button:GetAttribute("State")
+				if state == "claim" then
+					passAction:FireServer("claim", row.tier.Tier, track)
+				elseif state == "premium" then
+					passAction:FireServer("buyPremium")
+				end
+			end)
 		end
-	end)
-	row.premButton.Activated:Connect(function()
-		if row.premButton.Text == "Claim" then
-			passAction:FireServer("claim", row.tier.Tier, "Premium")
-		elseif row.premButton.Text == "Buy" then
-			passAction:FireServer("buyPremium")
-		end
-	end)
+	end
 end
 
 passPanel:GetPropertyChangedSignal("Visible"):Connect(function()
@@ -1444,7 +1423,7 @@ shopButton.Text = "SHOP"
 shopButton.Font = FONT
 shopButton.TextSize = 20
 shopButton.TextColor3 = COLOR_WHITE
-shopButton.BackgroundColor3 = Color3.fromRGB(16, 132, 138)
+shopButton.BackgroundColor3 = Color3.fromRGB(0, 164, 176)
 shopButton.BorderSizePixel = 0
 shopButton.AnchorPoint = Vector2.new(0, 0)
 shopButton.Position = UDim2.new(0, 12, 0, 54)
@@ -1453,23 +1432,13 @@ shopButton.Parent = screenGui
 addCorner(shopButton, 0.5)
 layoutHud()
 
-shopPanel = makeRbxPanel("ShopPanel", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabShop", "Shop", 12, 84, SHOP_THEME)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 102, 84, SHOP_THEME)
-local shopClose = makeRbxClose(shopPanel, "ShopClose", SHOP_THEME)
+shopPanel = makeRbxPanel("ShopPanel", "Cosmetics", SHOP_THEME)
+local shopTabShop = makeRbxTab(shopPanel, "TabShop", "Shop", 128, 76, SHOP_THEME)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 210, 76, SHOP_THEME)
+local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
-local shopCoinsLabel = newLabel(shopPanel, "ShopCoins", "Coins: 0", 14, COLOR_GAIN, UDim2.new(0, 198, 0, 14), UDim2.new(1, -248, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Right)
-shopCoinsLabel.Font = RBX_FONT_BOLD
-shopCoinsLabel.ZIndex = 22
-
-local shopDivider = Instance.new("Frame")
-shopDivider.Position = UDim2.new(0, 12, 0, 48)
-shopDivider.Size = UDim2.new(1, -24, 0, 1)
-shopDivider.BackgroundColor3 = SHOP_THEME.accent
-shopDivider.BackgroundTransparency = 0.55
-shopDivider.BorderSizePixel = 0
-shopDivider.ZIndex = 21
-shopDivider.Parent = shopPanel
+local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
+shopCoinsLabel.TextColor3 = UI.Gold
 
 -- Shop tab content
 local shopScroll = Instance.new("ScrollingFrame")
@@ -1478,9 +1447,10 @@ shopScroll.Position = UDim2.new(0, 12, 0, 58)
 shopScroll.Size = UDim2.new(1, -24, 1, -68)
 shopScroll.BackgroundTransparency = 1
 shopScroll.BorderSizePixel = 0
-shopScroll.ScrollBarThickness = 6
-shopScroll.ScrollBarImageColor3 = Color3.fromRGB(160, 160, 160)
-shopScroll.CanvasSize = UDim2.new(0, 0, 0, #SHOP_ITEMS * 64)
+shopScroll.ScrollBarThickness = 5
+shopScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+shopScroll.CanvasSize = UDim2.new()
+shopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 shopScroll.ZIndex = 21
 shopScroll.Parent = shopPanel
 
@@ -1491,8 +1461,8 @@ equipScroll.Position = UDim2.new(0, 12, 0, 58)
 equipScroll.Size = UDim2.new(1, -24, 1, -68)
 equipScroll.BackgroundTransparency = 1
 equipScroll.BorderSizePixel = 0
-equipScroll.ScrollBarThickness = 6
-equipScroll.ScrollBarImageColor3 = Color3.fromRGB(160, 160, 160)
+equipScroll.ScrollBarThickness = 5
+equipScroll.ScrollBarImageColor3 = SHOP_THEME.accent
 equipScroll.Visible = false
 equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
@@ -1551,57 +1521,66 @@ local shopTypeLabels = {
 	VictoryPose = "Victory pose",
 }
 
+do
+	-- Catalog grid: 4 cards per row on phones and desktop.
+	local grid = Instance.new("UIGridLayout")
+	grid.CellPadding = UDim2.fromOffset(8, 8)
+	grid.CellSize = UDim2.new(0.25, -9, 0, 148)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = shopScroll
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 2)
+	pad.PaddingTop = UDim.new(0, 2)
+	pad.PaddingBottom = UDim.new(0, 4)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = shopScroll
+end
+
 local shopRows = {}
 for index, item in SHOP_ITEMS do
-	local row = Instance.new("Frame")
-	row.Name = "Item_" .. tostring(item.Id)
-	row.Position = UDim2.new(0, 0, 0, (index - 1) * 64)
-	row.Size = UDim2.new(1, -8, 0, 58)
-	row.BackgroundColor3 = Color3.fromRGB(30, 62, 64)
-	row.BackgroundTransparency = 0.06
-	row.BorderSizePixel = 0
-	row.ZIndex = 22
-	row.Parent = shopScroll
-	addPixelCorner(row, 10)
-	addLightStroke(row, 0.72, 1, SHOP_THEME.stroke)
+	local card = Instance.new("Frame")
+	card.Name = "Item_" .. tostring(item.Id)
+	card.LayoutOrder = index
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = shopScroll
+	addPixelCorner(card, 10)
+	local stroke = addLightStroke(card, 0.6, 1)
 
-	local swatch = Instance.new("Frame")
-	swatch.Name = "Swatch"
-	swatch.Position = UDim2.new(0, 12, 0.5, 0)
-	swatch.AnchorPoint = Vector2.new(0, 0.5)
-	swatch.Size = UDim2.fromOffset(22, 22)
-	swatch.BackgroundColor3 = item.Color or COLOR_GOLD
-	swatch.BorderSizePixel = 0
-	swatch.ZIndex = 23
-	swatch.Parent = row
-	addCorner(swatch, 0.5)
+	buildRewardIcon(card, item, UDim2.new(0.5, 0, 0, 34), 1.15)
 
-	local typeLbl = newLabel(row, "TypeLabel", shopTypeLabels[item.Type] or tostring(item.Type), 11, COLOR_SOFT, UDim2.new(0, 44, 0, 8), UDim2.new(1, -168, 0, 16), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-	typeLbl.Font = RBX_FONT
+	local nameLbl = newLabel(card, "NameLabel", tostring(item.Name), 14, UI.Text, UDim2.new(0, 6, 0, 64), UDim2.new(1, -12, 0, 18), Vector2.new(0, 0))
+	nameLbl.Font = UI.FontBold
+	nameLbl.TextScaled = true
+	nameLbl.ZIndex = 23
+	local nameLimit = Instance.new("UITextSizeConstraint")
+	nameLimit.MaxTextSize = 14
+	nameLimit.MinTextSize = 10
+	nameLimit.Parent = nameLbl
+
+	local typeLbl = newLabel(card, "TypeLabel", shopTypeLabels[item.Type] or tostring(item.Type), 11, UI.TextSoft, UDim2.new(0, 6, 0, 84), UDim2.new(1, -12, 0, 14), Vector2.new(0, 0))
+	typeLbl.Font = UI.Font
 	typeLbl.ZIndex = 23
 
-	local nameLbl = newLabel(row, "NameLabel", tostring(item.Name), 16, COLOR_WHITE, UDim2.new(0, 44, 0, 26), UDim2.new(1, -168, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-	nameLbl.Font = RBX_FONT_BOLD
-	nameLbl.ZIndex = 23
+	local actionBtn = makeActionButton(card, "ActionButton", 14)
+	actionBtn.AnchorPoint = Vector2.new(0.5, 1)
+	actionBtn.Position = UDim2.new(0.5, 0, 1, -8)
+	actionBtn.Size = UDim2.new(1, -16, 0, 32)
 
-	local actionBtn = Instance.new("TextButton")
-	actionBtn.Name = "ActionButton"
-	actionBtn.Text = tostring(item.Price) .. " coins"
-	actionBtn.Font = RBX_FONT
-	actionBtn.TextSize = 13
-	actionBtn.TextColor3 = COLOR_WHITE
-	actionBtn.BackgroundColor3 = Color3.fromRGB(52, 52, 52)
-	actionBtn.BorderSizePixel = 0
-	actionBtn.AnchorPoint = Vector2.new(1, 0.5)
-	actionBtn.Position = UDim2.new(1, -10, 0.5, 0)
-	actionBtn.Size = UDim2.fromOffset(108, 32)
-	actionBtn.ZIndex = 23
-	actionBtn.Parent = row
-	addPixelCorner(actionBtn, 8)
+	-- Small coin beside the price; hidden once the item is owned.
+	local coin = makeIconShape(actionBtn, 16, 16, 0.5, 0.5, 0, UI.Gold, 8)
+	coin.Position = UDim2.new(0.5, -22, 0.5, 0)
+	coin.ZIndex = 26
+	addLightStroke(coin, 0, 1, Color3.fromRGB(120, 74, 0))
+	local mark = makeIconShape(coin, 3, 8, 0.5, 0.5, 0, Color3.fromRGB(140, 88, 0), 1)
+	mark.ZIndex = 27
 
 	shopRows[index] = {
 		item = item,
 		button = actionBtn,
+		stroke = stroke,
+		coin = coin,
 	}
 end
 
@@ -1621,7 +1600,7 @@ local function collectOwnedByType()
 			Id = itemId,
 			Type = itemType,
 			Name = name,
-			Color = color or COLOR_GOLD,
+			Color = color,
 			Source = source,
 		})
 	end
@@ -1631,7 +1610,7 @@ local function collectOwnedByType()
 		for _, track in { "Free", "Premium" } do
 			for idx, reward in tier[track] or {} do
 				if reward.Type ~= "Coins" and claimed[rewardKey(tier.Tier, track, idx, reward)] == true then
-					addItem(reward.Type, reward.Id, reward.Name, COLOR_GOLD, "Pass")
+					addItem(reward.Type, reward.Id, reward.Name, nil, "Pass")
 				end
 			end
 		end
@@ -1668,89 +1647,67 @@ local function rebuildEquipTab()
 			header.ZIndex = 22
 			header.Parent = equipScroll
 
-			local titleLbl = newLabel(header, "GroupTitle", cosmeticGroupTitles[itemType] or itemType, 13, COLOR_SOFT, UDim2.new(0, 4, 0, 4), UDim2.new(1, -110, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-			titleLbl.Font = RBX_FONT_BOLD
+			local titleLbl = newLabel(header, "GroupTitle", cosmeticGroupTitles[itemType] or itemType, 14, UI.Text, UDim2.new(0, 4, 0, 4), UDim2.new(1, -110, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+			titleLbl.Font = UI.FontBold
 			titleLbl.ZIndex = 23
 
-			local hasEq = equipped[itemType] ~= nil
-			local unequipBtn = Instance.new("TextButton")
-			unequipBtn.Name = "Unequip_" .. itemType
-			unequipBtn.Text = "Unequip"
-			unequipBtn.Font = RBX_FONT
-			unequipBtn.TextSize = 12
-			unequipBtn.AnchorPoint = Vector2.new(1, 0.5)
-			unequipBtn.Position = UDim2.new(1, 0, 0.5, 0)
-			unequipBtn.Size = UDim2.fromOffset(82, 24)
-			unequipBtn.BorderSizePixel = 0
-			unequipBtn.ZIndex = 23
-			unequipBtn.Parent = header
-			addPixelCorner(unequipBtn, 6)
-			setTrackButton(unequipBtn, "Unequip", hasEq, if hasEq then Color3.fromRGB(165, 65, 70) else Color3.fromRGB(45, 45, 45))
-			if hasEq then
+			if equipped[itemType] ~= nil then
+				local unequipBtn = makeActionButton(header, "Unequip_" .. itemType, 12)
+				unequipBtn.AnchorPoint = Vector2.new(1, 0.5)
+				unequipBtn.Position = UDim2.new(1, 0, 0.5, 0)
+				unequipBtn.Size = UDim2.fromOffset(82, 24)
+				setTrackButton(unequipBtn, "Unequip", "remove")
 				unequipBtn.Activated:Connect(function()
 					shopAction:FireServer("unequip", itemType)
 				end)
 			end
-			y += 32
+			y += 34
 
 			for _, item in list do
 				local isEq = equipped[itemType] == item.Id
 				local row = Instance.new("Frame")
 				row.Name = "Owned_" .. item.Id
-				row.Position = UDim2.new(0, 0, 0, y)
-				row.Size = UDim2.new(1, -8, 0, 46)
-				row.BackgroundColor3 = if isEq then Color3.fromRGB(24, 86, 86) else Color3.fromRGB(30, 62, 64)
-				row.BackgroundTransparency = 0.06
+				row.Position = UDim2.new(0, 2, 0, y)
+				row.Size = UDim2.new(1, -10, 0, 54)
+				row.BackgroundColor3 = UI.Card
 				row.BorderSizePixel = 0
 				row.ZIndex = 22
 				row.Parent = equipScroll
-				addPixelCorner(row, 8)
-				addLightStroke(row, if isEq then 0.2 else 0.72, 1, SHOP_THEME.stroke)
+				addPixelCorner(row, 10)
+				addLightStroke(row, if isEq then 0 else 0.6, if isEq then 2 else 1, if isEq then UI.Teal else UI.Line)
 
-				local swatch = Instance.new("Frame")
-				swatch.Position = UDim2.new(0, 10, 0.5, 0)
-				swatch.AnchorPoint = Vector2.new(0, 0.5)
-				swatch.Size = UDim2.fromOffset(18, 18)
-				swatch.BackgroundColor3 = item.Color
-				swatch.BorderSizePixel = 0
-				swatch.ZIndex = 23
-				swatch.Parent = row
-				addCorner(swatch, 0.5)
+				buildRewardIcon(row, item, UDim2.new(0, 30, 0.5, 0))
 
-				local nameLbl = newLabel(row, "NameLabel", tostring(item.Name) .. "  (" .. item.Source .. ")", 14, COLOR_WHITE, UDim2.new(0, 38, 0.5, 0), UDim2.new(1, -150, 0, 22), Vector2.new(0, 0.5), Enum.TextXAlignment.Left)
-				nameLbl.Font = RBX_FONT
+				local nameLbl = newLabel(row, "NameLabel", tostring(item.Name), 14, UI.Text, UDim2.new(0, 60, 0, 9), UDim2.new(1, -172, 0, 18), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+				nameLbl.Font = UI.FontBold
+				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				nameLbl.ZIndex = 23
+				local sourceLbl = newLabel(row, "SourceLabel", if item.Source == "Pass" then "Battle Pass" else "Shop", 11, if item.Source == "Pass" then UI.Gold else UI.Teal, UDim2.new(0, 60, 0, 28), UDim2.new(1, -172, 0, 15), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+				sourceLbl.Font = UI.Font
+				sourceLbl.ZIndex = 23
 
-				local eqBtn = Instance.new("TextButton")
-				eqBtn.Name = "EquipBtn"
-				eqBtn.Font = RBX_FONT
-				eqBtn.TextSize = 12
+				local eqBtn = makeActionButton(row, "EquipBtn", 13)
 				eqBtn.AnchorPoint = Vector2.new(1, 0.5)
 				eqBtn.Position = UDim2.new(1, -10, 0.5, 0)
-				eqBtn.Size = UDim2.fromOffset(92, 28)
-				eqBtn.BorderSizePixel = 0
-				eqBtn.ZIndex = 23
-				eqBtn.Parent = row
-				addPixelCorner(eqBtn, 6)
+				eqBtn.Size = UDim2.fromOffset(96, 32)
 				if isEq then
-					setTrackButton(eqBtn, "Equipped", false, Color3.fromRGB(48, 120, 74))
-					eqBtn.TextColor3 = COLOR_WHITE
+					setTrackButton(eqBtn, "Equipped", "equipped")
 				else
-					setTrackButton(eqBtn, "Equip", true, SHOP_THEME.accentDeep)
+					setTrackButton(eqBtn, "Equip", "equip")
 					eqBtn.Activated:Connect(function()
 						shopAction:FireServer("equip", item.Id)
 					end)
 				end
 
-				y += 52
+				y += 62
 			end
 			y += 8
 		end
 	end
 
 	if y == 0 then
-		local emptyLbl = newLabel(equipScroll, "EmptyLabel", "No cosmetics owned yet. Claim Battle Pass rewards or buy items in the Shop tab!", 14, COLOR_SOFT, UDim2.new(0, 12, 0, 24), UDim2.new(1, -24, 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Center)
-		emptyLbl.Font = RBX_FONT
+		local emptyLbl = newLabel(equipScroll, "EmptyLabel", "No cosmetics owned yet. Claim Battle Pass rewards or buy items in the Shop tab!", 14, UI.TextSoft, UDim2.new(0, 12, 0, 24), UDim2.new(1, -24, 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+		emptyLbl.Font = UI.Font
 		emptyLbl.TextWrapped = true
 		emptyLbl.ZIndex = 22
 		y = 80
@@ -1767,18 +1724,20 @@ refreshShopUi = function()
 
 	for _, row in shopRows do
 		local item = row.item
-		local isOwned = owned[item.Id] == true
 		local isEquipped = equipped[item.Type] == item.Id
+		local isOwned = isEquipped or owned[item.Id] == true
 		if isEquipped then
-			setTrackButton(row.button, "Equipped", false, Color3.fromRGB(48, 120, 74))
-			row.button.TextColor3 = COLOR_WHITE
+			setTrackButton(row.button, "Equipped", "equipped")
 		elseif isOwned then
-			setTrackButton(row.button, "Equip", true, SHOP_THEME.accentDeep)
-		elseif coins >= (item.Price or 0) then
-			setTrackButton(row.button, tostring(item.Price) .. " coins", true, Color3.fromRGB(196, 124, 24))
+			setTrackButton(row.button, "Equip", "equip")
 		else
-			setTrackButton(row.button, tostring(item.Price) .. " coins", false, Color3.fromRGB(48, 48, 48))
+			-- Leading spaces leave room for the coin.
+			setTrackButton(row.button, "     " .. tostring(item.Price), if coins >= (item.Price or 0) then "claim" else "locked")
 		end
+		row.coin.Visible = not isOwned
+		row.stroke.Color = if isEquipped then UI.Teal else UI.Line
+		row.stroke.Transparency = if isEquipped then 0 else 0.6
+		row.stroke.Thickness = if isEquipped then 2 else 1
 	end
 
 	rebuildEquipTab()
@@ -1786,10 +1745,10 @@ end
 
 for _, row in shopRows do
 	row.button.Activated:Connect(function()
-		local txt = row.button.Text
-		if txt == "Equip" then
+		local state = row.button:GetAttribute("State")
+		if state == "equip" then
 			shopAction:FireServer("equip", row.item.Id)
-		elseif row.button.BackgroundColor3 ~= Color3.fromRGB(48, 48, 48) and string.find(txt, "coins", 1, true) then
+		elseif state == "claim" then
 			shopAction:FireServer("buy", row.item.Id)
 		end
 	end)
