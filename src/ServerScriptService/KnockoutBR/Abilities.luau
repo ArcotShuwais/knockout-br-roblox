@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - Abilities (ModuleScript)
+	SHOVE OFF! - Abilities (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.Abilities
 
 	The four Power Orb abilities. A fighter holds at most ONE ability at a time
