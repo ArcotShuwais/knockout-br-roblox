@@ -453,7 +453,7 @@ return Config
         <Properties>
           <string name="Name">Abilities</string>
           <string name="Source"><![CDATA[--[[
-	Knockout BR - Abilities (ModuleScript)
+	SHOVE OFF! - Abilities (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.Abilities
 
 	The four Power Orb abilities. A fighter holds at most ONE ability at a time
@@ -4163,7 +4163,7 @@ return RoundManager
         <Properties>
           <string name="Name">ShoveService</string>
           <string name="Source"><![CDATA[--[[
-	Knockout BR - ShoveService (ModuleScript)
+	SHOVE OFF! - ShoveService (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.ShoveService
 
 	The basic SHOVE attack, plus the shared "knockback toolbox" that the
