@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - Arena (ModuleScript)
+	SHOVE OFF! - Arena (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.Arena
 
 	Builds the floating arena, runs the ring crumble cycle, and resets the
