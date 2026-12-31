@@ -15,9 +15,9 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Shop (the **SHOP** button) | 5 tabs: **Cosmetics**, **Equip**, **Bundles**, **Pass** and **Buy Coins**. The coin balance sits in the header of every tab. |
 | Coin shop (Shop → **Cosmetics** tab) | 11 items for 50–130 coins, plus a rare top shelf at 500, 1000 and 2000 coins. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
-| Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins; IDs still `0` placeholders, section 13). |
+| Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. |
-| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos. 12 are uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
+| Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs). 12 are uploaded to Roblox and wired in `Config.ItemIcons` (section 9). `ko_black_hole.png` is in the folder; Black Hole keeps its drawn icon until Kitler uploads that PNG and adds its asset ID. |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
 
@@ -383,7 +383,7 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other) and **Buy Coins** (Robux Developer Product coin packs). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
 
-**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Items without an entry keep their code-drawn tile.
+**Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Items without an entry keep their code-drawn tile. All 13 logos are in `assets/logos/`; Black Hole (`ko_black_hole.png`) is the only one not uploaded yet, so once Kitler uploads that PNG and adds `ko_black_hole = "rbxassetid://..."` to `Config.ItemIcons`, it uses its imported image too.
 
 | Item | Kind | Coins |
 | --- | --- | --- |
@@ -485,13 +485,14 @@ Not tested yet:
 
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.
-- Coin packs: the 3 Developer Product IDs are still `0` placeholders (section 13).
+- Coin packs: the 3 Developer Product IDs are wired in `Config.Robux` (section 13), but no purchase with real Robux has been tested.
+- Black Hole ring-out: its logo `assets/logos/ko_black_hole.png` is saved in the repo, but it is not uploaded yet, so the item still shows the code-drawn icon.
 
 ---
 
 ## 13. Robux shop (Bundles and Buy Coins)
 
-The **SHOP** panel has a **Bundles** tab and a **Buy Coins** tab. Every ID is in `Config.Robux`. The 3 bundle GamePasses are real and wired. The 3 coin pack Developer Product IDs are still placeholders (`0`) until Kitler creates them in the Creator Hub; with an ID of `0` the button says **Coming soon** and does nothing. Nothing in this shop is time-limited.
+The **SHOP** panel has a **Bundles** tab and a **Buy Coins** tab. Every ID is in `Config.Robux`. All 3 bundle GamePasses and all 3 coin pack Developer Products are real and wired. With an ID of `0` the button says **Coming soon** and does nothing. Nothing in this shop is time-limited.
 
 ### Creator Hub items
 
@@ -503,13 +504,15 @@ The **SHOP** panel has a **Bundles** tab and a **Buy Coins** tab. Every ID is in
 | Deluxe Bundle | 399 | `BundleDeluxeGamePassId = 2135991222` | Victory Flex pose, Gold Burst Trail, Ice Shatter Ring-Out, +600 coins once |
 | Ultimate Bundle | 799 | `BundleUltimateGamePassId = 2136300584` | Champion Cheer pose, Crimson Blast Trail, Lightning Strike ring-out, Unstoppable title, +1500 coins once |
 
-**Developer Products (repeatable coin packs) — create these and paste their IDs into `Config.Robux` in `src/ReplicatedStorage/KnockoutBR/Shared/Config.luau`:**
+**Developer Products (repeatable coin packs) — created and wired in `Config.Robux`:**
 
-| Product name in Creator Hub | Robux | Coins added | Config line to paste the ID into |
+| Product name in Creator Hub | Robux | Coins added | Config line |
 | --- | --- | --- | --- |
-| 300 Coins | 49 | 300 | `CoinPack300ProductId = 0` |
-| 800 Coins | 99 | 800 | `CoinPack800ProductId = 0` |
-| 2,000 Coins | 199 | 2,000 | `CoinPack2000ProductId = 0` |
+| 300 Coins | 49 | 300 | `CoinPack300ProductId = 3757517068` |
+| 800 Coins | 99 | 800 | `CoinPack800ProductId = 3757517825` |
+| 2,000 Coins | 199 | 2,000 | `CoinPack2000ProductId = 3757518785` |
+
+`ProcessReceipt` maps each ProductId to its pack, so product 3757517068 grants 300 coins, 3757517825 grants 800 coins and 3757518785 grants 2000 coins.
 
 If you set a different Robux price in the Creator Hub, change the matching `RobuxPrice` in that bundle or coin pack too: it is only the text on the button, the real price comes from Roblox.
 

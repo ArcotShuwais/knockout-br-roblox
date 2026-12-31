@@ -622,9 +622,8 @@ Config.Poses = {
 -- ============================================================================
 -- ROBUX SHOP (Bundles = one-time GamePasses, Buy Coins = Developer Products)
 --
--- The three bundle GamePasses are REAL (created by Kitler in the Creator Hub).
--- The three coin pack Developer Product IDs are still PLACEHOLDERS (0 = not
--- for sale yet): create them in the Creator Hub and paste their real IDs here.
+-- The three bundle GamePasses and the three coin pack Developer Products are
+-- REAL (created by Kitler in the Creator Hub) and wired below.
 -- With an ID of 0 the matching button says "Coming soon" and does nothing.
 -- Nothing is time-limited: every bundle unlocks permanent cosmetics and a
 -- one-time coin bonus, and every coin pack adds its coins for good.
@@ -635,17 +634,17 @@ Config.Poses = {
 --     BundleDeluxeGamePassId   = 2135991222 - "Deluxe Bundle"   (399 Robux, +600 coins)
 --     BundleUltimateGamePassId = 2136300584 - "Ultimate Bundle" (799 Robux, +1500 coins)
 --   Developer Products (repeatable, add coins):
---     CoinPack300ProductId  = 0     - "300 Coins"   (49 Robux)
---     CoinPack800ProductId  = 0     - "800 Coins"   (99 Robux)
---     CoinPack2000ProductId = 0     - "2,000 Coins" (199 Robux)
+--     CoinPack300ProductId  = 3757517068 - "300 Coins"   (49 Robux)
+--     CoinPack800ProductId  = 3757517825 - "800 Coins"   (99 Robux)
+--     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
 	BundleDeluxeGamePassId = 2135991222,
 	BundleUltimateGamePassId = 2136300584,
-	CoinPack300ProductId = 0,
-	CoinPack800ProductId = 0,
-	CoinPack2000ProductId = 0,
+	CoinPack300ProductId = 3757517068,
+	CoinPack800ProductId = 3757517825,
+	CoinPack2000ProductId = 3757518785,
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
