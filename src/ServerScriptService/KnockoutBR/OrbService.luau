@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - OrbService (ModuleScript)
+	SHOVE OFF! - OrbService (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.OrbService
 
 	Power Orbs: glowing pedestals on the inner rings of the arena (rings 1-3).
@@ -8,6 +8,7 @@
 
 	* Reset: build every pedestal and orb again (start of a round).
 	* Start: watch for fighters (players AND bots) touching an orb, bob the orbs.
+	  A fighter can grab an orb only while standing on the floor and not stunned.
 	* onRingDrop: when a ring crumbles, the pedestals on that ring fall too.
 	* Clear: remove everything (no players online).
 
@@ -28,6 +29,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
 local Arena = require(script.Parent:WaitForChild("Arena"))
+local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
 local O = Config.Orbs
 
@@ -98,6 +100,21 @@ local function makeFall(part, lifetime)
 	part.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 6, -20, (math.random() - 0.5) * 6)
 	part.AssemblyAngularVelocity = Vector3.new((math.random() - 0.5) * 2, 0, (math.random() - 0.5) * 2)
 	Debris:AddItem(part, lifetime)
+end
+
+-- Can this fighter grab an orb right now? Only while standing on the floor and
+-- not stunned. A hit-stunned or launched fighter (PlatformStand is true during
+-- shoves and ability motion) and a fighter still in the air after a shove are
+-- not allowed to scoop up an orb. The check runs on the server.
+local function canGrabOrb(fighter)
+	if ShoveService.isStunned(fighter) then
+		return false
+	end
+	local humanoid = fighter.humanoid
+	if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+		return false
+	end
+	return humanoid.FloorMaterial ~= Enum.Material.Air -- Air = feet are not on the floor
 end
 
 -- ============================================================================
@@ -180,10 +197,11 @@ function OrbService.start(fighterList, pickupCallback)
 		end
 
 		-- Pickup check: any standing fighter that touches an active orb.
+		-- Grounded and not stunned only (see canGrabOrb).
 		for _, entry in orbs do
 			if entry.active then
 				for _, fighter in fighters do
-					if fighter.alive and fighter.root and fighter.root.Parent then
+					if fighter.alive and fighter.root and fighter.root.Parent and canGrabOrb(fighter) then
 						local offset = fighter.root.Position - entry.base
 						local flat = Vector3.new(offset.X, 0, offset.Z)
 						if flat.Magnitude <= O.PickupRadius and math.abs(offset.Y) <= O.PickupHeight then
