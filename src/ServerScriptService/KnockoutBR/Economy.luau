@@ -69,6 +69,8 @@ local DEFAULT_SAVE = {
 	-- out. Stored in the SAME record as coins so crediting coins and marking
 	-- the receipt happen in one atomic save.
 	receipts = {},
+	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
+	bundleGrants = {},
 }
 
 local function isBadNumber(n, tooBig)
@@ -149,6 +151,7 @@ local function toSaveRecord(value)
 		record.passEquipped = cleanMap(value.passEquipped)
 		record.shopOwned = cleanKeys(value.shopOwned)
 		record.receipts = cleanKeys(value.receipts)
+		record.bundleGrants = cleanKeys(value.bundleGrants)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -280,6 +283,7 @@ local function newData()
 		-- Shop owned cosmetic IDs (see ShopService.luau).
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
+		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
 	}
 	fillQuests(data)
 	return data
@@ -348,6 +352,9 @@ local function loadCoins(player, data)
 	for _, id in record.receipts do
 		data.receipts[id] = true
 	end
+	for _, id in record.bundleGrants do
+		data.bundleGrants[id] = true
+	end
 	data.loaded = true
 end
 
@@ -381,7 +388,12 @@ local function saveNow(player, data, force)
 		table.insert(receipts, id)
 	end
 	table.sort(receipts)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ",") }, "|")
+	local bundleGrants = {}
+	for id in data.bundleGrants do
+		table.insert(bundleGrants, id)
+	end
+	table.sort(bundleGrants)
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ","), table.concat(bundleGrants, ",") }, "|")
 	if signature == data.lastSavedSig then
 		return true -- nothing new to write
 	end
@@ -396,6 +408,7 @@ local function saveNow(player, data, force)
 		passEquipped = cleanMap(data.pass.equipped),
 		shopOwned = owned,
 		receipts = receipts,
+		bundleGrants = bundleGrants,
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -538,6 +551,60 @@ local function addCoinsTo(player, data, amount, reason)
 			reason = reason,
 		})
 	end
+end
+
+-- Pay the one-time coin bonus of a GamePass bundle. The bundle Id flag and the
+-- coins are written in ONE save, so a rejoin or a second purchase event never
+-- pays twice. Returns true only when the coins are durably saved (or were
+-- already granted before). Yields, so call it inside a pcall.
+function Economy.grantBundleBonus(player, bundleId, coins)
+	if not player or type(bundleId) ~= "string" or #bundleId == 0 or #bundleId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed then
+		return false
+	end
+	if data.bundleGrants[bundleId] then
+		return true -- bonus already paid and saved
+	end
+	coins = math.floor(tonumber(coins) or 0)
+	if coins <= 0 then
+		return false
+	end
+	if not getStore() then
+		return false -- no DataStore: never grant coins we cannot record
+	end
+
+	data.bundleGrants[bundleId] = true
+	data.coinsTotal += coins
+	data.coinsRound += coins
+	local ok = saveNow(player, data, true)
+	if ok then
+		if gameFx then
+			gameFx:FireClient(player, {
+				kind = "Coins",
+				amount = coins,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "bundle",
+			})
+		end
+		return true
+	end
+
+	-- Save failed: undo, so a later retry pays out once and only once.
+	data.bundleGrants[bundleId] = nil
+	data.coinsTotal -= coins
+	data.coinsRound -= coins
+	return false
 end
 
 -- Add coins to a real player. Ignored for bots, players who left, and bad amounts.

@@ -11,11 +11,11 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Arena | 12 crumbling rings + core, 320 studs across. A ring drops every 13.2 s after a 3 s red warning. |
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
 | 4 abilities (from Power Orbs) | **Dash Strike** (fly 34 studs through rivals), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). |
-| Coins and quests | 5 per ring-out, 25 per win, 2 per orb, plus 3 active quests. |
+| Coins and quests | 2 per ring-out, 10 per win, 1 per orb, plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
 | Shop (the **SHOP** button) | 5 tabs: **Cosmetics**, **Equip**, **Bundles**, **Pass** and **Buy Coins**. The coin balance sits in the header of every tab. |
-| Coin shop (Shop → **Cosmetics** tab) | 3 titles, 3 shove trails, 2 dash trails, 5 ring-out effects and 4 poses for 50–130 coins. |
+| Coin shop (Shop → **Cosmetics** tab) | 11 items for 50–130 coins, plus a rare top shelf at 500, 1000 and 2000 coins. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
-| Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles and 3 repeatable Developer Product coin packs. IDs are placeholders (`0`) until Kitler creates them (section 13). |
+| Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins; IDs still `0` placeholders, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. |
 | Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos. Import them in Studio's Asset Manager, then paste each asset ID into `Config` as the item icon (section 9). |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
@@ -182,7 +182,7 @@ What to check, in order:
 | ~13 s | That ring drops into the void with a thud and a small shake. The next ring gets its warning ~10 s later, and so on every 13.2 s. When ring 3 drops, the orbs on it fall too. |
 | when you fall | The screen shows "KNOCKED OUT!" and you hear a falling whoosh. The camera then follows the fight until the next round. |
 | last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. A real winner gets 25 coins and quest progress toward `ROUND WINS`. |
-| earn coins | Grab an orb (2 coins), knock out a rival (5 coins) or win a round (25 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
+| earn coins | Grab an orb (1 coin), knock out a rival (2 coins) or win a round (10 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
 | finish a quest | When a quest line reaches its goal (for example `KNOCK OUTS 3/3`), a toast shows `QUEST DONE! +30 COINS`, the reward is added, and that line is swapped for a new quest with 0 progress. |
 | +3 s | Arena and orbs reset, new bots, **ROUND 2** countdown. `+N THIS ROUND` goes back to 0. Quests and quest progress carry over to the next round; the `COINS` total never goes down. |
 
@@ -285,7 +285,7 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | Crumbles per round | `Crumble.Interval` (13.2 s, keep 12–15), `Crumble.WarningTime` (3 s) |
 | Arena size | `Arena.CoreRadius`, `Arena.RingCount`, `Arena.TileDepth` — keep `CoreRadius + RingCount * TileDepth == TotalRadius` (the game checks this on start) |
 | Fighter count | `Round.Fighters` (12) |
-| Coins per elimination / round win / orb | `Coins.Elimination` (5), `Coins.RoundWin` (25), `Coins.OrbPickup` (2) |
+| Coins per elimination / round win / orb | `Coins.Elimination` (2), `Coins.RoundWin` (10), `Coins.OrbPickup` (1) |
 | Coin save throttle / DataStore name | `Coins.SaveMinInterval` (6 s between round-end saves), `Coins.DataStoreName` (`"KnockoutBR_Coins_v1"`; change it to start everyone from zero). The default save record `DEFAULT_SAVE = { coins = 0 }` is at the top of `Economy.luau`. |
 | Quests active at once | `Quests.ActiveCount` (3). Keep it at or below the number of quests in the pool. |
 | Quest pool and rewards | `Quests.Pool` — `Knockouts3` (knock out 3 → 30), `Knockouts6` (6 → 60), `Wins1` (win 1 round → 40), `Wins2` (win 2 rounds → 90), `Orbs5` (grab 5 orbs → 20), `Orbs10` (10 → 45). Add or edit entries freely; `label` is the HUD text and `kind` must be `Eliminations`, `RoundWins` or `OrbPickups`. |
@@ -350,9 +350,9 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 | Event (server side) | Coins | Quest kind it moves | Config key |
 | --- | --- | --- | --- |
-| Your hit causes a ring-out (within `Round.KillCreditWindow`) | 5 | `Eliminations` | `Coins.Elimination` |
-| You win the round (last one standing) | 25 | `RoundWins` | `Coins.RoundWin` |
-| You grab a Power Orb | 2 | `OrbPickups` | `Coins.OrbPickup` |
+| Your hit causes a ring-out (within `Round.KillCreditWindow`) | 2 | `Eliminations` | `Coins.Elimination` |
+| You win the round (last one standing) | 10 | `RoundWins` | `Coins.RoundWin` |
+| You grab a Power Orb | 1 | `OrbPickups` | `Coins.OrbPickup` |
 | You finish a quest | its `reward` | – | `Quests.Pool[i].reward` |
 
 - The HUD shows `COINS <session total>` and `+<n> THIS ROUND` in a small pill under the top bar. Every gain plays the `Coin` sound, and a short `+N` popup floats up beside the pill.
@@ -368,7 +368,7 @@ How the numbers fit together, so rounds stay 2–3 minutes:
 
 **Saving (DataStoreService)**
 
-- One DataStore, `Coins.DataStoreName` (`KnockoutBR_Coins_v1`), one key per player: `u_<UserId>`, value = one table per player: `{ coins, passXp, passClaimed, passPremium, passEquipped, shopOwned, receipts }`. `receipts` is the list of paid Developer Product purchase IDs. Missing fields become 0 / false / empty. A plain number from an older build is still read as the coin total.
+- One DataStore, `Coins.DataStoreName` (`KnockoutBR_Coins_v1`), one key per player: `u_<UserId>`, value = one table per player: `{ coins, passXp, passClaimed, passPremium, passEquipped, shopOwned, receipts, bundleGrants }`. `receipts` is the list of paid Developer Product purchase IDs and `bundleGrants` is the list of bundle Ids whose one-time coin bonus was already paid. Missing fields become 0 / false / empty. A plain number from an older build is still read as the coin total.
 - Default save record: `DEFAULT_SAVE` (all zero / empty) in `Economy.luau`. It is used when the DataStore has no entry for a player (new player), when a load fails, and when API access is off in Studio. The game runs normally on it.
 - Load: on join `GetAsync` runs inside `pcall` up to 3 times, with a 1 s then 2 s wait between tries. The per-player `loaded` flag becomes true only after a `GetAsync` call actually succeeded (a missing key is a success: a brand new player gets a fresh record). If all 3 tries fail the player is marked not loaded: the record is never saved or overwritten on leave, by the auto-save loop or in `BindToClose`, the player cannot spend or earn coins, quests, pass XP, shop items or receipts, and after a short plain notice the player is kicked with `Could not load your data, please rejoin.`
 - Save: at round end (all players, throttled to one write per player per `Coins.SaveMinInterval` = 6 s), on `PlayerRemoving` (final, not throttled; waits up to 5 s for a load that is still running so it cannot overwrite saved coins with 0), and on server shutdown through `game:BindToClose` (every online player, not throttled, with a short wait of up to 12 s so the writes can finish). A write is skipped when nothing changed. Shop and pass actions also save about 2 s later.
@@ -396,6 +396,12 @@ The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five
 | Victory Flex | Pose (podium) | 80 |
 | Champion Cheer | Pose (podium) | 100 |
 | Winner's Bow | Pose (podium) | 120 |
+| Gilded Legend | Title (rare top shelf) | 500 |
+| Lava Shove Trail | Shove trail (rare top shelf) | 1000 |
+| Royal Eclipse Ring-Out | Ring-out effect (rare top shelf) | 2000 |
+| Legend Pose | Pose, podium (rare top shelf) | 2000 |
+
+The four rare top-shelf items are sold only in the coin shop and never appear in the Battle Pass. Match pay is small (2 / 10 / 1) so a round pays about 12–20 coins; quest rewards and Battle Pass coin rewards are unchanged.
 
 - The server checks the price and ownership, takes the coins, equips the item and saves.
 - The **Equip** tab lists everything you own from the shop, the Battle Pass and Robux bundles, grouped by kind. One item per kind can be equipped; **Unequip** clears it.
@@ -468,39 +474,40 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 
 Not tested yet:
 
-- The 5-tab Shop (Cosmetics, Equip, Bundles, Pass, Buy Coins), the per-item icons, the poses, the Robux tabs and the DataStore load-failure kick were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
+- The 5-tab Shop (Cosmetics, Equip, Bundles, Pass, Buy Coins), the per-item icons, the poses, the Robux tabs, the bundle coin bonus, the rare coin-shop shelf and the DataStore load-failure kick were written on 1 January 2027 as code only and have not been opened in Studio yet. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
 - The data load-failure path: it needs a real DataStore failure to try (for example turn on `Enable Studio Access to API Services` off, or a temporary bad DataStore name in a test copy).
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
-- Real Robux purchases: all bundle and coin pack IDs are still `0` (section 13).
+- Real Robux purchases: the 3 bundle GamePass IDs are wired (real IDs); the 3 coin pack Developer Product IDs are still `0` placeholders (section 13). Bundle coin bonuses and real bundle purchases have not been tested yet.
 
 ---
 
 ## 13. Robux shop (Bundles and Buy Coins)
 
-The **SHOP** panel has a **Bundles** tab and a **Buy Coins** tab. Every ID is in `Config.Robux` and is a placeholder (`0`) until it is created in the Roblox Creator Hub. With an ID of `0` the button says **Coming soon** and does nothing. Nothing in this shop is time-limited.
+The **SHOP** panel has a **Bundles** tab and a **Buy Coins** tab. Every ID is in `Config.Robux`. The 3 bundle GamePasses are real and wired. The 3 coin pack Developer Product IDs are still placeholders (`0`) until Kitler creates them in the Creator Hub; with an ID of `0` the button says **Coming soon** and does nothing. Nothing in this shop is time-limited.
 
-### What Kitler must create in the Creator Hub
+### Creator Hub items
 
-**GamePasses (one-time purchase)** — create each one, then paste its ID into the named line at the top of `Config.Robux` in `src/ReplicatedStorage/KnockoutBR/Shared/Config.luau`:
+**GamePasses (one-time purchase) — already created and wired in `Config.Robux`:**
 
-| Pass name in Creator Hub | Robux | Config line to paste the ID into | Permanently unlocks |
+| Pass name in Creator Hub | Robux | Config line | Unlocks |
 | --- | --- | --- | --- |
-| Starter Bundle | 199 | `BundleStarterGamePassId = 0` | Hero Stance pose, Neon Cyan Shove Blast Trail, Confetti Pop ring-out |
-| Deluxe Bundle | 399 | `BundleDeluxeGamePassId = 0` | Victory Flex pose, Gold Burst Trail, Ice Shatter Ring-Out |
-| Ultimate Bundle | 799 | `BundleUltimateGamePassId = 0` | Champion Cheer pose, Crimson Blast Trail, Lightning Strike ring-out, Unstoppable title |
+| Starter Bundle | 199 | `BundleStarterGamePassId = 2135975296` | Hero Stance pose, Neon Cyan Shove Blast Trail, Confetti Pop ring-out, +250 coins once |
+| Deluxe Bundle | 399 | `BundleDeluxeGamePassId = 2135991222` | Victory Flex pose, Gold Burst Trail, Ice Shatter Ring-Out, +600 coins once |
+| Ultimate Bundle | 799 | `BundleUltimateGamePassId = 2136300584` | Champion Cheer pose, Crimson Blast Trail, Lightning Strike ring-out, Unstoppable title, +1500 coins once |
 
-**Developer Products (repeatable coin packs)** — create each one, then paste its ID into the named line in the same place:
+**Developer Products (repeatable coin packs) — create these and paste their IDs into `Config.Robux` in `src/ReplicatedStorage/KnockoutBR/Shared/Config.luau`:**
 
 | Product name in Creator Hub | Robux | Coins added | Config line to paste the ID into |
 | --- | --- | --- | --- |
-| 500 Coins | 49 | 500 | `CoinPack500ProductId = 0` |
-| 1,200 Coins | 99 | 1,200 | `CoinPack1200ProductId = 0` |
-| 3,000 Coins | 199 | 3,000 | `CoinPack3000ProductId = 0` |
+| 300 Coins | 49 | 300 | `CoinPack300ProductId = 0` |
+| 800 Coins | 99 | 800 | `CoinPack800ProductId = 0` |
+| 2,000 Coins | 199 | 2,000 | `CoinPack2000ProductId = 0` |
 
 If you set a different Robux price in the Creator Hub, change the matching `RobuxPrice` in that bundle or coin pack too: it is only the text on the button, the real price comes from Roblox.
 
 ### How it works (server, `RobuxService.luau`)
 
 - **Bundles:** the **Bundles** tab shows each of the 3 bundles with its logo tile (code-drawn icon until the `assets/logos/` PNG is imported and its asset ID is added to `Config`), what it unlocks by item name, the Robux price, and **Owned** once bought. On join each non-zero bundle GamePass ID is checked with `UserOwnsGamePassAsync` (the same way the Premium pass is checked). An owned bundle puts its cosmetic Ids into the player's `shopOwned` list, so they show up in the **Equip** tab and work exactly like bought items. `PromptGamePassPurchaseFinished` unlocks a bundle right after a purchase. The **Bundles** tab shows **Owned** instead of the price.
+- **Bundle coin bonus:** each bundle has a `CoinBonus` (250 / 600 / 1500). `Economy.grantBundleBonus` pays it once per player: the granted flag (`bundleGrants[bundleId]` in the player's save record) and the coins are written in one save, so a rejoin or a second `PromptGamePassPurchaseFinished` never pays twice. A player who already owns the pass at join and was never paid gets the bonus on join.
 - **Buy Coins:** tapping a pack calls `PromptProductPurchase`. `ProcessReceipt` pays the coins through `Economy.grantPurchase`, which adds the coins and records the `PurchaseId` in the player's DataStore record (`receipts`) and saves ONCE. Only after that save succeeds does the server return `PurchaseGranted`; if the save fails nothing is credited and it returns `NotProcessedYet`, so Roblox retries the receipt later. A receipt that is already recorded pays nothing and is granted again safely, so coins can never be doubled or lost.
 - No time-limited boosts, no subscriptions, no premium currency to spend: packs add coins and bundles add permanent cosmetics.

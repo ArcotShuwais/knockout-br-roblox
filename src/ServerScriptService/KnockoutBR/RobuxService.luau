@@ -74,14 +74,21 @@ local function grantBundleCosmetics(player, bundle)
 	return changed
 end
 
--- Remember that the player owns this bundle, grant its cosmetics and save.
+-- Remember that the player owns this bundle, grant its cosmetics and pay its
+-- one-time coin bonus. Safe to call again: cosmetics are skipped when owned and
+-- Economy.grantBundleBonus never pays the same bundle twice.
 local function unlockBundle(player, bundle)
 	ownedBundles[player] = ownedBundles[player] or {}
-	if ownedBundles[player][bundle.Id] then
-		return
-	end
 	ownedBundles[player][bundle.Id] = true
-	if grantBundleCosmetics(player, bundle) then
+	local changed = grantBundleCosmetics(player, bundle)
+	local bonus = math.floor(tonumber(bundle.CoinBonus) or 0)
+	local bonusSaved = true
+	if bonus > 0 then
+		local ok, granted = pcall(Economy.grantBundleBonus, player, bundle.Id, bonus)
+		bonusSaved = ok and granted == true
+	end
+	if changed and (not bonusSaved or bonus <= 0) then
+		-- No coin bonus (or its save failed): save the cosmetics on their own.
 		local ok, err = pcall(Economy.savePlayer, player, true)
 		if not ok then
 			warn("[SHOVE OFF!] Bundle save skipped for " .. player.Name .. ": " .. tostring(err))

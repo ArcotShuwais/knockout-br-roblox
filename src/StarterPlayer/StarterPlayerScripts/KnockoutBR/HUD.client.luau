@@ -904,6 +904,10 @@ local passXpLabel = makeHeaderPill(passPanel, "PassXp", 126, PASS_THEME)
 -- glyph (shape), both drawn in code. Never one generic glyph for several items.
 -- Format: [itemId] = { colour, glyph, text }
 UI.TileColors = {
+	-- Coin packs (Buy Coins tab): big coin tiles, one colour each.
+	coins_300 = { Color3.fromRGB(250, 190, 50), "coin", "300" },
+	coins_800 = { Color3.fromRGB(60, 200, 200), "coin", "800" },
+	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
 	coins_30 = { Color3.fromRGB(255, 140, 60), "coin", "30" },
@@ -919,10 +923,12 @@ UI.TileColors = {
 	title_brawler = { Color3.fromRGB(30, 170, 150), "fist" },
 	title_ring_king = { Color3.fromRGB(150, 90, 240), "crown_ring" },
 	title_unstoppable = { Color3.fromRGB(255, 96, 56), "crown_flame" },
+	title_gilded_legend = { Color3.fromRGB(226, 168, 20), "crown_gem" },
 	-- Shove trails
 	trail_shove_neon_cyan = { Color3.fromRGB(0, 190, 230), "comet" },
 	trail_shove_crimson = { Color3.fromRGB(215, 45, 70), "slash" },
 	trail_shove_gold = { Color3.fromRGB(240, 180, 30), "goldstar" },
+	trail_shove_lava = { Color3.fromRGB(255, 84, 20), "lava" },
 	-- Dash trails
 	trail_dash_electric_spark = { Color3.fromRGB(255, 230, 90), "chevron2" },
 	trail_dash_emerald = { Color3.fromRGB(40, 190, 120), "chevron3" },
@@ -932,11 +938,13 @@ UI.TileColors = {
 	ko_lightning_strike = { Color3.fromRGB(250, 165, 0), "bolt" },
 	ko_starburst = { Color3.fromRGB(255, 120, 80), "starburst" },
 	ko_black_hole = { Color3.fromRGB(105, 65, 215), "hole" },
+	ko_royal_eclipse = { Color3.fromRGB(70, 90, 220), "eclipse" },
 	-- Poses
 	pose_idle_hero = { Color3.fromRGB(70, 175, 220), "pose_idle" },
 	pose_victory_flex = { Color3.fromRGB(230, 95, 45), "pose_flex" },
 	pose_victory_cheer = { Color3.fromRGB(255, 145, 200), "pose_cheer" },
 	pose_victory_bow = { Color3.fromRGB(130, 115, 235), "pose_bow" },
+	pose_victory_legend = { Color3.fromRGB(205, 65, 235), "pose_legend" },
 	-- Older / unused types keep a simple type default
 	Title = Color3.fromRGB(56, 140, 255),
 	ShoveTrail = Color3.fromRGB(0, 180, 216),
@@ -1081,6 +1089,36 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(12, 24, 0.32, 0.5, 18, white, 2)
 		s(14, 28, 0.56, 0.48, -8, white, 2)
 		s(10, 20, 0.78, 0.56, -22, white, 2)
+	elseif glyph == "crown_gem" then
+		-- Crown with a diamond gem and a double band
+		for _, x in { 0.24, 0.76 } do
+			s(9, 9, x, 0.46, 45, white, 1)
+		end
+		s(12, 12, 0.5, 0.28, 45, white, 2)
+		s(6, 6, 0.5, 0.28, 45, tint, 1)
+		s(28, 10, 0.5, 0.64, 0, white, 2)
+		s(24, 3, 0.5, 0.84, 0, white, 1)
+	elseif glyph == "lava" then
+		-- Wavy lava flow: three flame bars of different height
+		s(24, 5, 0.5, 0.32, -10, white, 3)
+		s(28, 5, 0.5, 0.52, 8, white, 3)
+		s(22, 5, 0.5, 0.72, -8, white, 3)
+		s(6, 6, 0.82, 0.22, 45, white, 1)
+		s(5, 5, 0.18, 0.82, 45, white, 1)
+	elseif glyph == "eclipse" then
+		-- Royal eclipse: a crescent moon ring around a dark core
+		s(30, 30, 0.5, 0.5, 0, white, 15)
+		s(22, 22, 0.5, 0.5, 0, tint, 11)
+		s(16, 16, 0.44, 0.46, 0, white, 8)
+		s(13, 13, 0.58, 0.54, 0, tint, 7)
+	elseif glyph == "pose_legend" then
+		-- Figure with one fist raised and a spark above it
+		s(10, 10, 0.42, 0.3, 0, white, 5)
+		s(12, 15, 0.42, 0.64, 0, white, 4)
+		s(4, 18, 0.72, 0.38, -20, white, 2)
+		s(7, 7, 0.8, 0.16, 45, white, 1)
+		s(4, 12, 0.4, 0.86, 12, white, 2)
+		s(4, 12, 0.58, 0.86, -12, white, 2)
 	elseif glyph == "bolt" then
 		s(6, 17, 0.55, 0.34, 28, white, 1)
 		s(17, 5, 0.5, 0.5, 0, white, 1)
@@ -1845,6 +1883,9 @@ for index, bundle in ROBUX.Bundles or {} do
 	local names = {}
 	for _, item in items do
 		table.insert(names, tostring(item.Name or item.Id))
+	end
+	if (tonumber(bundle.CoinBonus) or 0) > 0 then
+		table.insert(names, "+" .. tostring(math.floor(bundle.CoinBonus)) .. " Coins bonus (once)")
 	end
 	local itemsLbl = newLabel(card, "BundleItems", table.concat(names, "  •  "), 12, UI.TextSoft, UDim2.fromOffset(nameX, 38), UDim2.new(1, -(nameX + 190), 0, 48), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	itemsLbl.Font = UI.Font

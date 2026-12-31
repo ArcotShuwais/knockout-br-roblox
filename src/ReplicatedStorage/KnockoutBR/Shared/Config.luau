@@ -229,9 +229,11 @@ Config.Abilities = {
 -- and coins last for the session only.
 -- ============================================================================
 Config.Coins = {
-	Elimination = 5, -- coins when your hit causes a ring-out (within KillCreditWindow)
-	RoundWin = 25, -- bonus coins for winning the round (last one standing)
-	OrbPickup = 2, -- coins for each Power Orb you grab
+	-- Match pay is kept small so coins matter next to the rare shop shelf
+	-- (500 / 1000 / 2000). A good round pays roughly 12-20 coins.
+	Elimination = 2, -- coins when your hit causes a ring-out (within KillCreditWindow)
+	RoundWin = 10, -- bonus coins for winning the round (last one standing)
+	OrbPickup = 1, -- coins for each Power Orb you grab
 	SaveMinInterval = 6, -- seconds between round-end saves, so DataStore is not spammed
 	DataStoreName = "KnockoutBR_Coins_v1", -- DataStore name (change it to start from zero)
 }
@@ -436,6 +438,11 @@ Config.Shop = {
 		{ Id = "trail_dash_emerald", Type = "DashTrail", Name = "Emerald Dash Trail", Price = 90, Color = Color3.fromRGB(90, 235, 160) },
 		{ Id = "ko_starburst", Type = "RingOutEffect", Name = "Starburst Ring-Out", Price = 110, Color = Color3.fromRGB(255, 235, 120) },
 		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 130, Color = Color3.fromRGB(130, 225, 255) },
+		-- Top shelf: rare coin-shop items (never in the Battle Pass).
+		{ Id = "title_gilded_legend", Type = "Title", Name = "Gilded Legend", Price = 500 },
+		{ Id = "trail_shove_lava", Type = "ShoveTrail", Name = "Lava Shove Trail", Price = 1000, Color = Color3.fromRGB(255, 110, 30) },
+		{ Id = "ko_royal_eclipse", Type = "RingOutEffect", Name = "Royal Eclipse Ring-Out", Price = 2000, Color = Color3.fromRGB(70, 90, 220) },
+		{ Id = "pose_victory_legend", Type = "Pose", Name = "Legend Pose", Price = 2000 },
 		{ Id = "pose_idle_hero", Type = "Pose", Name = "Hero Stance", Price = 60 },
 		{ Id = "pose_victory_flex", Type = "Pose", Name = "Victory Flex", Price = 80 },
 		{ Id = "pose_victory_cheer", Type = "Pose", Name = "Champion Cheer", Price = 100 },
@@ -506,44 +513,61 @@ Config.Poses = {
 			["Left Shoulder"] = { 26, 0, 16 },
 		},
 	},
+	pose_victory_legend = {
+		idle = {
+			["Right Shoulder"] = { 0, 0, -18 },
+			["Left Shoulder"] = { 0, 0, 18 },
+		},
+		podium = {
+			["Right Shoulder"] = { 0, 0, -168 },
+			["Left Shoulder"] = { 0, 0, 168 },
+			["Right Hip"] = { 0, 0, 16 },
+			["Left Hip"] = { 0, 0, -16 },
+			["Waist"] = { 0, 0, 0 },
+			["Neck"] = { -18, 0, 0 },
+		},
+	},
 }
 
 -- ============================================================================
 -- ROBUX SHOP (Bundles = one-time GamePasses, Buy Coins = Developer Products)
 --
--- EVERY ID BELOW IS A PLACEHOLDER (0 = not for sale yet). Kitler must create
--- the passes and products in the Roblox Creator Hub and paste their real IDs
--- here. With an ID of 0 the matching button says "Coming soon" and does
--- nothing. Nothing is time-limited: every bundle unlocks permanent cosmetics,
--- and every coin pack adds its coins for good.
+-- The three bundle GamePasses are REAL (created by Kitler in the Creator Hub).
+-- The three coin pack Developer Product IDs are still PLACEHOLDERS (0 = not
+-- for sale yet): create them in the Creator Hub and paste their real IDs here.
+-- With an ID of 0 the matching button says "Coming soon" and does nothing.
+-- Nothing is time-limited: every bundle unlocks permanent cosmetics and a
+-- one-time coin bonus, and every coin pack adds its coins for good.
 --
--- Create these in the Creator Hub (see README section 13):
---   GamePasses (one-time purchase, unlock a fixed set of cosmetics):
---     BundleStarterGamePassId = 0   - "Starter Bundle"   (199 Robux)
---     BundleDeluxeGamePassId  = 0   - "Deluxe Bundle"    (399 Robux)
---     BundleUltimateGamePassId = 0  - "Ultimate Bundle"  (799 Robux)
+-- Creator Hub items (see README section 13):
+--   GamePasses (one-time purchase, cosmetics + one-time coin bonus):
+--     BundleStarterGamePassId  = 2135975296 - "Starter Bundle"  (199 Robux, +250 coins)
+--     BundleDeluxeGamePassId   = 2135991222 - "Deluxe Bundle"   (399 Robux, +600 coins)
+--     BundleUltimateGamePassId = 2136300584 - "Ultimate Bundle" (799 Robux, +1500 coins)
 --   Developer Products (repeatable, add coins):
---     CoinPack500ProductId  = 0     - "500 Coins"        (49 Robux)
---     CoinPack1200ProductId = 0     - "1,200 Coins"      (99 Robux)
---     CoinPack3000ProductId = 0     - "3,000 Coins"      (199 Robux)
+--     CoinPack300ProductId  = 0     - "300 Coins"   (49 Robux)
+--     CoinPack800ProductId  = 0     - "800 Coins"   (99 Robux)
+--     CoinPack2000ProductId = 0     - "2,000 Coins" (199 Robux)
 -- ============================================================================
 Config.Robux = {
-	BundleStarterGamePassId = 0,
-	BundleDeluxeGamePassId = 0,
-	BundleUltimateGamePassId = 0,
-	CoinPack500ProductId = 0,
-	CoinPack1200ProductId = 0,
-	CoinPack3000ProductId = 0,
+	BundleStarterGamePassId = 2135975296,
+	BundleDeluxeGamePassId = 2135991222,
+	BundleUltimateGamePassId = 2136300584,
+	CoinPack300ProductId = 0,
+	CoinPack800ProductId = 0,
+	CoinPack2000ProductId = 0,
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
-	-- equipped from the Equip tab like any other cosmetic. RobuxPrice is only a
+	-- equipped from the Equip tab like any other cosmetic. CoinBonus is paid ONCE
+	-- per player and recorded in the player's save record. RobuxPrice is only a
 	-- label for the button: keep it equal to the price set in the Creator Hub.
 	Bundles = {
 		{
 			Id = "bundle_starter",
 			Name = "Starter Bundle",
 			RobuxPrice = 199,
+			CoinBonus = 250,
 			Items = {
 				{ Type = "Pose", Id = "pose_idle_hero", Name = "Hero Stance" },
 				{ Type = "ShoveTrail", Id = "trail_shove_neon_cyan", Name = "Neon Cyan Shove Blast Trail" },
@@ -554,6 +578,7 @@ Config.Robux = {
 			Id = "bundle_deluxe",
 			Name = "Deluxe Bundle",
 			RobuxPrice = 399,
+			CoinBonus = 600,
 			Items = {
 				{ Type = "Pose", Id = "pose_victory_flex", Name = "Victory Flex" },
 				{ Type = "ShoveTrail", Id = "trail_shove_gold", Name = "Gold Burst Trail" },
@@ -564,6 +589,7 @@ Config.Robux = {
 			Id = "bundle_ultimate",
 			Name = "Ultimate Bundle",
 			RobuxPrice = 799,
+			CoinBonus = 1500,
 			Items = {
 				{ Type = "Pose", Id = "pose_victory_cheer", Name = "Champion Cheer" },
 				{ Type = "ShoveTrail", Id = "trail_shove_crimson", Name = "Crimson Blast Trail" },
@@ -577,22 +603,22 @@ Config.Robux = {
 	-- player record before the receipt is granted, and each PurchaseId is
 	-- recorded in the same save so a receipt can never pay twice.
 	CoinPacks = {
-		{ Id = "coins_500", Name = "500 Coins", Coins = 500, RobuxPrice = 49 },
-		{ Id = "coins_1200", Name = "1,200 Coins", Coins = 1200, RobuxPrice = 99 },
-		{ Id = "coins_3000", Name = "3,000 Coins", Coins = 3000, RobuxPrice = 199 },
+		{ Id = "coins_300", Name = "300 Coins", Coins = 300, RobuxPrice = 49 },
+		{ Id = "coins_800", Name = "800 Coins", Coins = 800, RobuxPrice = 99 },
+		{ Id = "coins_2000", Name = "2,000 Coins", Coins = 2000, RobuxPrice = 199 },
 	},
 }
 
--- Link each bundle and coin pack to its placeholder ID above, so Kitler only
--- ever edits the six ID lines at the top of Config.Robux.
+-- Link each bundle and coin pack to the ID fields at the top of Config.Robux,
+-- so Kitler only ever edits those six ID lines.
 do
 	local R = Config.Robux
 	R.Bundles[1].GamePassId = R.BundleStarterGamePassId
 	R.Bundles[2].GamePassId = R.BundleDeluxeGamePassId
 	R.Bundles[3].GamePassId = R.BundleUltimateGamePassId
-	R.CoinPacks[1].ProductId = R.CoinPack500ProductId
-	R.CoinPacks[2].ProductId = R.CoinPack1200ProductId
-	R.CoinPacks[3].ProductId = R.CoinPack3000ProductId
+	R.CoinPacks[1].ProductId = R.CoinPack300ProductId
+	R.CoinPacks[2].ProductId = R.CoinPack800ProductId
+	R.CoinPacks[3].ProductId = R.CoinPack2000ProductId
 end
 
 return Config
