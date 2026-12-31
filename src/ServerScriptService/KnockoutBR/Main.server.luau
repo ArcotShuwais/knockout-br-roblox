@@ -1,5 +1,5 @@
 --[[
-	Knockout BR - Main (Script, server only)
+	SHOVE OFF! - Main (Script, server only)
 	Location: ServerScriptService.KnockoutBR.Main
 
 	The server entry point. It:
@@ -69,6 +69,8 @@ local Remotes = {
 	RequestAbility = makeRemoteEvent(remotesFolder, "RequestAbility"), -- phone -> server: "I tapped my Power Orb ability"
 	RoundState = makeRemoteEvent(remotesFolder, "RoundState"), -- server -> phone: timer, alive count, state
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
+	PassAction = makeRemoteEvent(remotesFolder, "PassAction"), -- phone -> server: claim a Battle Pass reward ("claim", tier, track) or ("buyPremium")
+	PassState = makeRemoteEvent(remotesFolder, "PassState"), -- server -> phone: pass XP, claimed keys, premium flag, equipped rewards
 }
 
 -- ============================================================================
@@ -79,4 +81,4 @@ Arena.init()
 RoundManager.init(Remotes)
 RoundManager.start()
 
-print("[KnockoutBR] Server ready. Phase 1: core fun loop.")
+print("[SHOVE OFF!] Server ready. Phase 1: core fun loop.")
