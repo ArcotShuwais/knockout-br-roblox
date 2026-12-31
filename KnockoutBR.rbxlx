@@ -15,7 +15,7 @@
           <Properties>
             <string name="Name">Config</string>
             <string name="Source"><![CDATA[--[[
-	Knockout BR - Shared Config (ModuleScript)
+	SHOVE OFF! - Shared Config (ModuleScript)
 	Location: ReplicatedStorage.KnockoutBR.Shared.Config
 
 	Every number that changes how the game FEELS lives in this one file.
@@ -26,6 +26,11 @@
 ]]
 
 local Config = {}
+
+-- The game name players see (HUD banner) and logs use. It is one value to
+-- change. Internal names stay "KnockoutBR" (folders, modules, the DataStore
+-- name and the place file) so nothing breaks.
+Config.GameName = "SHOVE OFF!"
 
 -- ============================================================================
 -- ARENA
@@ -379,6 +384,54 @@ Config.Sounds = {
 	-- Coin and quest cues (same public assets, higher pitch)
 	Coin = { id = "rbxassetid://9125646918", volume = 0.75, pitch = 1.7 }, -- short bright coin chime
 	QuestDone = { id = "rbxassetid://1836473422", volume = 0.7, pitch = 1.3 }, -- short quest complete sting
+}
+
+-- ============================================================================
+-- BATTLE PASS
+-- Season 1: SHOVE OFF!
+--
+-- Progress is one XP total per player, saved in the same DataStore record as
+-- coins (see Economy.luau). Tier 1 needs XPRequired XP; each later tier needs
+-- its own XPRequired MORE XP on top of the tiers before it (so the whole pass
+-- is the sum of every XPRequired = 3300 XP). Claimed reward keys and the
+-- equipped cosmetic per reward Type are saved too. Every claim is checked on
+-- the server.
+--
+-- Two IDs to fill in later (both 0 = not for sale yet):
+--   PremiumGamePassId  - the "Season 1 Premium Pass" GamePass (about 399 Robux)
+--   TierSkipProductId  - optional Developer Product for a tier skip (reserved)
+-- With PremiumGamePassId = 0 nobody owns Premium and the panel shows the
+-- Premium track as "SOON". With a real ID the pass checks ownership on join
+-- and listens to PromptGamePassPurchaseFinished.
+-- ============================================================================
+Config.BattlePass = {
+	SeasonId = "S1",
+	SeasonName = "Season 1: Shove Off!",
+	PremiumGamePassId = 0, -- placeholder, real GamePass ID comes later (~399 Robux)
+	PremiumPriceRobux = 399,
+	TierSkipProductId = 0,
+
+	-- Pass XP for real players only (server-granted).
+	-- 20 per knockout, 100 per win, 40 per finished quest: a good round is about
+	-- 150-250 XP, so the full 3300 XP pass takes roughly 15-25 good rounds.
+	XP = {
+		Knockout = 20, -- per ring-out you get credit for
+		RoundWin = 100, -- for winning the round (last one standing)
+		Quest = 40, -- for each finished quest
+	},
+
+	Tiers = {
+		{ Tier = 1, XPRequired = 100, Free = { { Type = "Coins", Id = "coins_25", Amount = 25, Name = "25 Coins" } }, Premium = { { Type = "ShoveTrail", Id = "trail_shove_neon_cyan", Name = "Neon Cyan Shove Blast Trail" } } },
+		{ Tier = 2, XPRequired = 150, Free = { { Type = "Title", Id = "title_rookie", Name = "Rookie" } }, Premium = { { Type = "Coins", Id = "coins_100", Amount = 100, Name = "100 Coins" }, { Type = "DashTrail", Id = "trail_dash_electric_spark", Name = "Electric Spark Dash Trail" } } },
+		{ Tier = 3, XPRequired = 200, Free = { { Type = "Coins", Id = "coins_30", Amount = 30, Name = "30 Coins" } }, Premium = { { Type = "RingOutEffect", Id = "ko_confetti_pop", Name = "Confetti Pop" } } },
+		{ Tier = 4, XPRequired = 250, Free = {}, Premium = { { Type = "Coins", Id = "coins_150", Amount = 150, Name = "150 Coins" }, { Type = "VictoryEmote", Id = "emote_wave", Name = "Wave Victory Emote" } } },
+		{ Tier = 5, XPRequired = 300, Free = { { Type = "Coins", Id = "coins_50", Amount = 50, Name = "50 Coins" } }, Premium = { { Type = "RingOutEffect", Id = "ko_lightning_strike", Name = "Lightning Strike" } } },
+		{ Tier = 6, XPRequired = 350, Free = {}, Premium = { { Type = "AbilitySkin", Id = "skin_dash_frostbite", Ability = "DashStrike", Name = "Frostbite Dash Strike Trail" } } },
+		{ Tier = 7, XPRequired = 400, Free = { { Type = "Coins", Id = "coins_50", Amount = 50, Name = "50 Coins" } }, Premium = { { Type = "Coins", Id = "coins_200", Amount = 200, Name = "200 Coins" }, { Type = "Title", Id = "title_unstoppable", Name = "Unstoppable" } } },
+		{ Tier = 8, XPRequired = 450, Free = {}, Premium = { { Type = "AbilitySkin", Id = "skin_slam_lava_ring", Ability = "GroundSlam", Name = "Lava Ring Ground Slam" } } },
+		{ Tier = 9, XPRequired = 500, Free = { { Type = "Coins", Id = "coins_75", Amount = 75, Name = "75 Coins" } }, Premium = { { Type = "VictoryPose", Id = "pose_mic_drop", Name = "Mic Drop" } } },
+		{ Tier = 10, XPRequired = 600, Free = { { Type = "ShoveSkin", Id = "skin_shove_striped_glove", Name = "Striped Glove" } }, Premium = { { Type = "Aura", Id = "aura_galaxy_pulse", Name = "Galaxy Pulse Aura" }, { Type = "RingOutEffect", Id = "ko_black_hole", Name = "Black Hole Ring-Out" } } },
+	},
 }
 
 return Config
