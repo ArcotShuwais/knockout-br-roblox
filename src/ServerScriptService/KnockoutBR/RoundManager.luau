@@ -377,6 +377,33 @@ local function canRevive(player)
 		and Arena.getReviveSpot() ~= nil
 end
 
+-- The shield is on from the first moment. Its 2 seconds only start counting when
+-- Roblox's purchase window is gone, because it covers the screen until then.
+local function giveReviveShield(player, fighter)
+	local cfg = Config.Actions.Revive
+	local shield = Instance.new("ForceField")
+	shield.Name = "ReviveShield"
+	shield.Parent = fighter.character
+	local function countDown()
+		fighter.shieldUntil = os.clock() + cfg.ShieldTime
+		Debris:AddItem(shield, cfg.ShieldTime)
+	end
+	if not RobuxService.isPromptOpen(player) then
+		countDown() -- an armed revive: that window closed long ago
+		return
+	end
+	local deadline = os.clock() + cfg.MaxWindowWait
+	fighter.shieldUntil = deadline + cfg.ShieldTime
+	task.spawn(function()
+		while RobuxService.isPromptOpen(player) and os.clock() < deadline do
+			task.wait(0.1)
+		end
+		if shield.Parent and shield.Parent == fighter.character then
+			countDown()
+		end
+	end)
+end
+
 -- Put a knocked-out player (or one who joined mid-round) back into the running
 -- round with a short shield. done(true) once they stand on the floor. Yields.
 local function revive(player, done)
@@ -420,12 +447,7 @@ local function revive(player, done)
 		table.insert(fighters, fighter)
 		fighterByPlayer[player] = fighter
 	end
-	local shieldTime = Config.Actions.Revive.ShieldTime
-	fighter.shieldUntil = os.clock() + shieldTime
-	local shield = Instance.new("ForceField")
-	shield.Name = "ReviveShield"
-	shield.Parent = fighter.character
-	Debris:AddItem(shield, shieldTime)
+	giveReviveShield(player, fighter)
 	unfreezeFighter(fighter)
 	sendFx({ kind = "ActionFx", fx = "revive", position = spot.Position - Vector3.new(0, 4, 0), radius = 9 })
 	done(true)
@@ -532,6 +554,22 @@ end
 -- Eliminations and round end
 -- ============================================================================
 
+-- A knockout changed the boards: send them once, a second later, so a burst of
+-- knockouts is one message. No DataStore is read here.
+local leaderboardQueued = false
+local function sendLeaderboardsSoon()
+	if leaderboardQueued then
+		return
+	end
+	leaderboardQueued = true
+	task.delay(1, function()
+		leaderboardQueued = false
+		if Remotes and Remotes.LeaderboardState then
+			Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
+		end
+	end)
+end
+
 eliminate = function(fighter, now)
 	if not fighter.alive then
 		return
@@ -550,6 +588,7 @@ eliminate = function(fighter, now)
 			Economy.addCoins(credit.player, Config.Coins.Elimination, "elimination")
 			Economy.addProgress(credit.player, "Eliminations", 1)
 			Economy.recordKO(credit.player)
+			sendLeaderboardsSoon()
 			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
 		end
 	end

@@ -3372,6 +3372,24 @@ local function findSpectateTarget()
 	return bestRoot
 end
 
+-- On arrival in the lobby, point the camera once at the arena, the pad and the
+-- leaderboard. Before, it kept whatever direction you were knocked out in.
+function UI.faceLobby(character)
+	task.spawn(function()
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local deadline = os.clock() + 1
+		while root and (root.Position - Config.Lobby.Center).Magnitude > 25 and os.clock() < deadline do
+			task.wait() -- the teleport has not arrived yet
+		end
+		local camera = Workspace.CurrentCamera
+		if root and camera and not spectating and character:GetAttribute("InLobby") == true then
+			local head = root.Position + Vector3.new(0, 1.5, 0)
+			local look = Config.Lobby.ArriveLook.Unit
+			camera.CFrame = CFrame.lookAt(head - look * 12.5, head)
+		end
+	end)
+end
+
 local function setSpectating(value)
 	if spectating == value then
 		return
@@ -3395,6 +3413,7 @@ local function setSpectating(value)
 				camera.CameraSubject = humanoid
 			end
 		end
+		UI.faceLobby(player.Character)
 	end
 end
 
@@ -3433,7 +3452,21 @@ RunService:BindToRenderStep("KnockoutBR_Spectate", Enum.RenderPriority.Camera.Va
 end)
 
 -- When we get a fresh character, make sure the normal camera follows it again.
+local function watchLobby(character)
+	character:GetAttributeChangedSignal("InLobby"):Connect(function()
+		if character:GetAttribute("InLobby") == true then
+			UI.faceLobby(character)
+		end
+	end)
+	if character:GetAttribute("InLobby") == true then
+		UI.faceLobby(character)
+	end
+end
+if player.Character then
+	watchLobby(player.Character)
+end
 player.CharacterAdded:Connect(function(character)
+	watchLobby(character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and not spectating then
 		local camera = Workspace.CurrentCamera
@@ -3607,7 +3640,7 @@ local function renderLeaderboardColumn(column, rows)
 	if empty then
 		empty.Visible = #rows == 0
 	end
-	for i = 1, 10 do
+	for i = 1, 10 do -- the front board has only 8 rows
 		local rowFrame = column:FindFirstChild("Row_" .. i)
 		if rowFrame then
 			local entry = rows[i]
@@ -3620,7 +3653,7 @@ local function renderLeaderboardColumn(column, rows)
 					else Color3.fromRGB(22, 28, 62)
 				local nameLbl = rowFrame:FindFirstChild("PlayerName")
 				if nameLbl then
-					nameLbl.Text = if isMe then (tostring(entry.name) .. " (YOU)") else tostring(entry.name)
+					nameLbl.Text = if isMe and not nameLbl.TextScaled then (tostring(entry.name) .. " (YOU)") else tostring(entry.name)
 					nameLbl.TextColor3 = if isMe then COLOR_GOLD else Color3.fromRGB(240, 244, 255)
 				end
 				local valLbl = rowFrame:FindFirstChild("Value")
@@ -3638,14 +3671,15 @@ end
 local function refreshLobbyLeaderboard()
 	local ko = Workspace:FindFirstChild("KnockoutBR")
 	local lobby = ko and ko:FindFirstChild("Lobby")
-	local board = lobby and lobby:FindFirstChild("LeaderboardBoard")
-	local gui = board and board:FindFirstChild("LeaderboardGui")
-	local root = gui and gui:FindFirstChild("Root")
-	if not root then
-		return
+	for _, boardName in { "LeaderboardBoard", "LeaderboardFront" } do
+		local board = lobby and lobby:FindFirstChild(boardName)
+		local gui = board and board:FindFirstChild("LeaderboardGui")
+		local root = gui and gui:FindFirstChild("Root")
+		if root then
+			renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
+			renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
+		end
 	end
-	renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
-	renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
 end
 
 leaderboardStateEvent.OnClientEvent:Connect(function(payload)

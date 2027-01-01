@@ -101,6 +101,10 @@ Config.Lobby = {
 	PadOffset = Vector3.new(-10, 0.14, 11), -- front-left corner of the lobby, facing the arena
 	PadRadius = 3.4,
 	PadCooldown = 1.5, -- seconds before the same player can trigger the pad again
+	BoardOffset = Vector3.new(-13.5, 11.6, -15.5), -- leaderboard in the front corner away from the pad
+	BoardTurn = Vector3.new(1, 0, -0.42), -- direction that board faces (straight against ArriveLook)
+	BoardSize = Vector3.new(15, 11.7, 0.7),
+	ArriveLook = Vector3.new(-1, 0, 0.42), -- where the camera points when you arrive: arena, pad and board in view
 	WalkSpeed = 16,
 	JumpPower = 50,
 	JumpHeight = 7.2,
@@ -902,7 +906,9 @@ Config.Actions = {
 	HeldGap = 1.5, -- seconds between two held actions, so every banner can be read
 
 	Revive = {
-		ShieldTime = 2, -- seconds nobody can knock the revived player
+		ShieldTime = 2, -- seconds nobody can knock the revived player, counted from when
+		                -- Roblox's purchase window closes (the shield is already on before that)
+		MaxWindowWait = 8, -- the 2 seconds start after this long even if the window never reports closing
 		Timeout = 5, -- seconds the round waits for a revive that is on its way
 	},
 	Nuke = {

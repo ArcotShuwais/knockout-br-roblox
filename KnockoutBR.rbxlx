@@ -117,6 +117,10 @@ Config.Lobby = {
 	PadOffset = Vector3.new(-10, 0.14, 11), -- front-left corner of the lobby, facing the arena
 	PadRadius = 3.4,
 	PadCooldown = 1.5, -- seconds before the same player can trigger the pad again
+	BoardOffset = Vector3.new(-13.5, 11.6, -15.5), -- leaderboard in the front corner away from the pad
+	BoardTurn = Vector3.new(1, 0, -0.42), -- direction that board faces (straight against ArriveLook)
+	BoardSize = Vector3.new(15, 11.7, 0.7),
+	ArriveLook = Vector3.new(-1, 0, 0.42), -- where the camera points when you arrive: arena, pad and board in view
 	WalkSpeed = 16,
 	JumpPower = 50,
 	JumpHeight = 7.2,
@@ -918,7 +922,9 @@ Config.Actions = {
 	HeldGap = 1.5, -- seconds between two held actions, so every banner can be read
 
 	Revive = {
-		ShieldTime = 2, -- seconds nobody can knock the revived player
+		ShieldTime = 2, -- seconds nobody can knock the revived player, counted from when
+		                -- Roblox's purchase window closes (the shield is already on before that)
+		MaxWindowWait = 8, -- the 2 seconds start after this long even if the window never reports closing
 		Timeout = 5, -- seconds the round waits for a revive that is on its way
 	},
 	Nuke = {
@@ -2733,133 +2739,175 @@ local function buildLobby()
 	padText.TextSize = 16
 	padText.Parent = pill
 
-	-- Leaderboard board mounted along the north edge of the lobby (facing inward
-	-- toward the platform so the arena view at -X stays completely clear).
-	-- Rows are populated by HUD.client.luau from the server's LeaderboardState event.
-	local boardPos = center + Vector3.new(-1, 6.4, -halfZ + 0.9)
-	local board = makePart("LeaderboardBoard", Vector3.new(21, 10.6, 0.7), CFrame.new(boardPos), Enum.Material.SmoothPlastic, Color3.fromRGB(16, 20, 46), false, 0)
-	makePart("BoardPostL", Vector3.new(0.8, 1.3, 0.8), CFrame.new(center + Vector3.new(-9.5, 0.65, -halfZ + 0.9)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
-	makePart("BoardPostR", Vector3.new(0.8, 1.3, 0.8), CFrame.new(center + Vector3.new(7.5, 0.65, -halfZ + 0.9)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
-	makePart("BoardTrimTop", Vector3.new(21.4, 0.3, 0.85), CFrame.new(boardPos + Vector3.new(0, 5.4, 0)), Enum.Material.Neon, Color3.fromRGB(255, 214, 80), false, 0)
-	makePart("BoardTrimBot", Vector3.new(21.4, 0.3, 0.85), CFrame.new(boardPos + Vector3.new(0, -5.4, 0)), Enum.Material.Neon, cyanTrim, false, 0)
-	makePart("BoardTrimL", Vector3.new(0.3, 10.9, 0.85), CFrame.new(boardPos + Vector3.new(-10.55, 0, 0)), Enum.Material.Neon, cyanTrim, false, 0)
-	makePart("BoardTrimR", Vector3.new(0.3, 10.9, 0.85), CFrame.new(boardPos + Vector3.new(10.55, 0, 0)), Enum.Material.Neon, violetTrim, false, 0)
-
-	local bGui = Instance.new("SurfaceGui")
-	bGui.Name = "LeaderboardGui"
-	bGui.Face = Enum.NormalId.Back -- +Z face points inward toward the lobby
-	bGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	bGui.PixelsPerStud = 36
-	bGui.LightInfluence = 0
-	bGui.Parent = board
-
-	local bg = Instance.new("Frame")
-	bg.Name = "Root"
-	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(14, 18, 42)
-	bg.BorderSizePixel = 0
-	bg.Parent = bGui
-
-	local title = Instance.new("TextLabel")
-	title.Name = "Title"
-	title.Size = UDim2.new(1, 0, 0, 50)
-	title.BackgroundColor3 = Color3.fromRGB(24, 30, 68)
-	title.BorderSizePixel = 0
-	title.Font = Enum.Font.GothamBlack
-	title.Text = "LEADERBOARD"
-	title.TextColor3 = Color3.fromRGB(255, 220, 95)
-	title.TextSize = 30
-	title.Parent = bg
-
-	local function makeColumn(colName, headerText, headerColor, posX)
-		local col = Instance.new("Frame")
-		col.Name = colName
-		col.Position = UDim2.new(posX, 10, 0, 58)
-		col.Size = UDim2.new(0.5, -16, 1, -68)
-		col.BackgroundColor3 = Color3.fromRGB(20, 25, 58)
-		col.BorderSizePixel = 0
-		col.Parent = bg
-		local colCorner = Instance.new("UICorner")
-		colCorner.CornerRadius = UDim.new(0, 8)
-		colCorner.Parent = col
-
-		local hdr = Instance.new("TextLabel")
-		hdr.Name = "Header"
-		hdr.Size = UDim2.new(1, 0, 0, 32)
-		hdr.BackgroundTransparency = 1
-		hdr.Font = Enum.Font.GothamBlack
-		hdr.Text = headerText
-		hdr.TextColor3 = headerColor
-		hdr.TextSize = 20
-		hdr.Parent = col
-
-		local empty = Instance.new("TextLabel")
-		empty.Name = "Empty"
-		empty.Position = UDim2.fromOffset(10, 44)
-		empty.Size = UDim2.new(1, -20, 0, 60)
-		empty.BackgroundTransparency = 1
-		empty.Font = Enum.Font.GothamBold
-		empty.Text = if colName == "WinsColumn" then "No wins yet" else "No KOs yet"
-		empty.TextColor3 = Color3.fromRGB(165, 175, 215)
-		empty.TextSize = 18
-		empty.Visible = true
-		empty.Parent = col
-
-		for i = 1, 10 do
-			local row = Instance.new("Frame")
-			row.Name = "Row_" .. i
-			row.Position = UDim2.fromOffset(8, 36 + (i - 1) * 27)
-			row.Size = UDim2.new(1, -16, 0, 24)
-			row.BackgroundColor3 = if i % 2 == 0 then Color3.fromRGB(26, 32, 70) else Color3.fromRGB(22, 28, 62)
-			row.BorderSizePixel = 0
-			row.Visible = false
-			row.Parent = col
-			local rc = Instance.new("UICorner")
-			rc.CornerRadius = UDim.new(0, 5)
-			rc.Parent = row
-
-			local rank = Instance.new("TextLabel")
-			rank.Name = "Rank"
-			rank.Position = UDim2.fromOffset(6, 0)
-			rank.Size = UDim2.fromOffset(38, 24)
-			rank.BackgroundTransparency = 1
-			rank.Font = Enum.Font.GothamBlack
-			rank.Text = "#" .. i
-			rank.TextColor3 = headerColor
-			rank.TextSize = 15
-			rank.TextXAlignment = Enum.TextXAlignment.Left
-			rank.Parent = row
-
-			local nm = Instance.new("TextLabel")
-			nm.Name = "PlayerName"
-			nm.Position = UDim2.fromOffset(44, 0)
-			nm.Size = UDim2.new(1, -102, 1, 0)
-			nm.BackgroundTransparency = 1
-			nm.Font = Enum.Font.GothamBold
-			nm.Text = ""
-			nm.TextColor3 = Color3.fromRGB(240, 244, 255)
-			nm.TextSize = 15
-			nm.TextXAlignment = Enum.TextXAlignment.Left
-			nm.TextTruncate = Enum.TextTruncate.AtEnd
-			nm.Parent = row
-
-			local val = Instance.new("TextLabel")
-			val.Name = "Value"
-			val.AnchorPoint = Vector2.new(1, 0)
-			val.Position = UDim2.new(1, -8, 0, 0)
-			val.Size = UDim2.fromOffset(52, 24)
-			val.BackgroundTransparency = 1
-			val.Font = Enum.Font.GothamBlack
-			val.Text = "0"
-			val.TextColor3 = Color3.fromRGB(255, 255, 255)
-			val.TextSize = 16
-			val.TextXAlignment = Enum.TextXAlignment.Right
-			val.Parent = row
+	-- Two leaderboards with the same data. HUD.client.luau fills the rows from the
+	-- server's LeaderboardState event; nothing here runs per frame.
+	local function makeBoard(opts)
+		local w, h, cf = opts.size.X, opts.size.Y, opts.cframe
+		local postColor = Color3.fromRGB(48, 52, 108)
+		local board = makePart(opts.name, opts.size, cf, Enum.Material.SmoothPlastic, Color3.fromRGB(16, 20, 46), false, 0)
+		for _, x in opts.postX do
+			local foot = cf * Vector3.new(x, -h / 2, 0)
+			makePart("BoardPost", Vector3.new(0.8, foot.Y, 0.8), CFrame.new(foot.X, foot.Y / 2, foot.Z) * cf.Rotation, Enum.Material.SmoothPlastic, postColor, false, 0)
 		end
+		makePart("BoardTrimTop", Vector3.new(w + 0.4, 0.3, 0.85), cf * CFrame.new(0, h / 2 + 0.1, 0), Enum.Material.Neon, Color3.fromRGB(255, 214, 80), false, 0)
+		makePart("BoardTrimBot", Vector3.new(w + 0.4, 0.3, 0.85), cf * CFrame.new(0, -h / 2 - 0.1, 0), Enum.Material.Neon, cyanTrim, false, 0)
+		makePart("BoardTrimL", Vector3.new(0.3, h + 0.3, 0.85), cf * CFrame.new(-w / 2 - 0.05, 0, 0), Enum.Material.Neon, cyanTrim, false, 0)
+		makePart("BoardTrimR", Vector3.new(0.3, h + 0.3, 0.85), cf * CFrame.new(w / 2 + 0.05, 0, 0), Enum.Material.Neon, violetTrim, false, 0)
+
+		local bGui = Instance.new("SurfaceGui")
+		bGui.Name = "LeaderboardGui"
+		bGui.Face = Enum.NormalId.Back -- the +Z face
+		bGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		bGui.PixelsPerStud = 36
+		bGui.LightInfluence = 0
+		bGui.MaxDistance = opts.maxDistance or 0 -- 0 = no limit
+		bGui.Parent = board
+
+		local bg = Instance.new("Frame")
+		bg.Name = "Root"
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = Color3.fromRGB(14, 18, 42)
+		bg.BorderSizePixel = 0
+		bg.Parent = bGui
+
+		if opts.titleHeight > 0 then
+			local title = Instance.new("TextLabel")
+			title.Name = "Title"
+			title.Size = UDim2.new(1, 0, 0, opts.titleHeight)
+			title.BackgroundColor3 = Color3.fromRGB(24, 30, 68)
+			title.BorderSizePixel = 0
+			title.Font = Enum.Font.GothamBlack
+			title.Text = "LEADERBOARD"
+			title.TextColor3 = Color3.fromRGB(255, 220, 95)
+			title.TextSize = 30
+			title.Parent = bg
+		end
+
+		local rowH, textSize = opts.rowHeight, opts.textSize
+		local function makeColumn(colName, headerText, headerColor, posX)
+			local col = Instance.new("Frame")
+			col.Name = colName
+			col.Position = UDim2.new(posX, if posX == 0 then opts.margin else opts.margin / 2, 0, opts.titleHeight + 8)
+			col.Size = UDim2.new(0.5, -opts.margin * 1.5, 1, -opts.titleHeight - 16)
+			col.BackgroundColor3 = Color3.fromRGB(20, 25, 58)
+			col.BorderSizePixel = 0
+			col.Parent = bg
+			local colCorner = Instance.new("UICorner")
+			colCorner.CornerRadius = UDim.new(0, 8)
+			colCorner.Parent = col
+
+			local hdr = Instance.new("TextLabel")
+			hdr.Name = "Header"
+			hdr.Size = UDim2.new(1, 0, 0, opts.headerHeight)
+			hdr.BackgroundTransparency = 1
+			hdr.Font = Enum.Font.GothamBlack
+			hdr.Text = headerText
+			hdr.TextColor3 = headerColor
+			hdr.TextSize = opts.headerText
+			hdr.Parent = col
+
+			local empty = Instance.new("TextLabel")
+			empty.Name = "Empty"
+			empty.Position = UDim2.fromOffset(10, opts.headerHeight + 12)
+			empty.Size = UDim2.new(1, -20, 0, 60)
+			empty.BackgroundTransparency = 1
+			empty.Font = Enum.Font.GothamBold
+			empty.Text = if colName == "WinsColumn" then "No wins yet" else "No KOs yet"
+			empty.TextColor3 = Color3.fromRGB(165, 175, 215)
+			empty.TextSize = textSize + 3
+			empty.Visible = true
+			empty.Parent = col
+
+			for i = 1, opts.rows do
+				local row = Instance.new("Frame")
+				row.Name = "Row_" .. i
+				row.Position = UDim2.fromOffset(opts.rowInset, opts.headerHeight + 4 + (i - 1) * (rowH + 3))
+				row.Size = UDim2.new(1, -opts.rowInset * 2, 0, rowH)
+				row.BackgroundColor3 = if i % 2 == 0 then Color3.fromRGB(26, 32, 70) else Color3.fromRGB(22, 28, 62)
+				row.BorderSizePixel = 0
+				row.Visible = false
+				row.Parent = col
+				local rc = Instance.new("UICorner")
+				rc.CornerRadius = UDim.new(0, 5)
+				rc.Parent = row
+
+				local rank = Instance.new("TextLabel")
+				rank.Name = "Rank"
+				rank.Position = UDim2.fromOffset(6, 0)
+				rank.Size = UDim2.new(0, opts.rankWidth, 1, 0)
+				rank.BackgroundTransparency = 1
+				rank.Font = Enum.Font.GothamBlack
+				rank.Text = if opts.fitNames then tostring(i) else "#" .. i
+				rank.TextColor3 = headerColor
+				rank.TextSize = textSize
+				rank.TextXAlignment = Enum.TextXAlignment.Left
+				rank.Parent = row
+
+				local nm = Instance.new("TextLabel")
+				nm.Name = "PlayerName"
+				nm.Position = UDim2.fromOffset(opts.rankWidth + 6, 0)
+				nm.Size = UDim2.new(1, -opts.rankWidth - opts.valueWidth - 12, 1, 0)
+				nm.BackgroundTransparency = 1
+				nm.Font = Enum.Font.GothamBold
+				nm.Text = ""
+				nm.TextColor3 = Color3.fromRGB(240, 244, 255)
+				nm.TextSize = textSize
+				nm.TextXAlignment = Enum.TextXAlignment.Left
+				if opts.fitNames then
+					-- A long name gets smaller instead of losing its end.
+					nm.Font = Enum.Font.SourceSansBold -- narrow, so most names keep full size
+					nm.TextScaled = true
+					local limit = Instance.new("UITextSizeConstraint")
+					limit.MaxTextSize = textSize
+					limit.MinTextSize = 8
+					limit.Parent = nm
+				else
+					nm.TextTruncate = Enum.TextTruncate.AtEnd
+				end
+				nm.Parent = row
+
+				local val = Instance.new("TextLabel")
+				val.Name = "Value"
+				val.AnchorPoint = Vector2.new(1, 0)
+				val.Position = UDim2.new(1, -8, 0, 0)
+				val.Size = UDim2.new(0, opts.valueWidth, 1, 0)
+				val.BackgroundTransparency = 1
+				val.Font = Enum.Font.GothamBlack
+				val.Text = "0"
+				val.TextColor3 = Color3.fromRGB(255, 255, 255)
+				val.TextSize = if opts.fitNames then 25 else textSize + 1
+				val.TextXAlignment = Enum.TextXAlignment.Right
+				val.Parent = row
+			end
+		end
+
+		makeColumn("WinsColumn", "TOP WINS", Color3.fromRGB(255, 214, 80), 0)
+		makeColumn("KOsColumn", "TOP KOs", Color3.fromRGB(64, 225, 255), 0.5)
 	end
 
-	makeColumn("WinsColumn", "TOP WINS", Color3.fromRGB(255, 214, 80), 0)
-	makeColumn("KOsColumn", "TOP KOs", Color3.fromRGB(64, 225, 255), 0.5)
+	-- The first board: on the north edge, facing inward.
+	makeBoard({
+		name = "LeaderboardBoard",
+		size = Vector3.new(21, 10.6, 0.7),
+		cframe = CFrame.new(center + Vector3.new(-1, 6.4, -halfZ + 0.9)),
+		postX = { -8.5, 8.5 },
+		rows = 10, rowHeight = 24, rowInset = 8, textSize = 15, rankWidth = 38, valueWidth = 52,
+		titleHeight = 50, headerHeight = 32, headerText = 20, margin = 10.5,
+	})
+
+	-- The second board: in the front corner, facing the seats and the spot where
+	-- knocked-out players arrive. Fewer, bigger rows, so a phone can read it.
+	local frontPos = center + L.BoardOffset
+	makeBoard({
+		name = "LeaderboardFront",
+		size = L.BoardSize,
+		-- The rows are on the +Z face, and lookAt aims -Z, so aim away from the viewer.
+		cframe = CFrame.lookAt(frontPos, frontPos - L.BoardTurn),
+		postX = { -L.BoardSize.X / 2 + 1, L.BoardSize.X / 2 - 1 },
+		rows = 8, rowHeight = 41, rowInset = 4, textSize = 31, rankWidth = 24, valueWidth = 66,
+		titleHeight = 0, headerHeight = 46, headerText = 34, margin = 6, fitNames = true,
+		maxDistance = 90, -- not drawn for players in the arena
+	})
 end
 
 -- The centre core is one big solid cylinder. It is treated as ring 0.
@@ -7001,6 +7049,7 @@ local packById = {}
 local packByProductId = {}
 local actionById = {}
 local actionByProductId = {}
+local promptOpen = {} -- [Player] = true while a Developer Product window is on their screen
 
 for _, bundle in Robux.Bundles or {} do
 	bundleById[bundle.Id] = bundle
@@ -7100,14 +7149,27 @@ function RobuxService.promptBundle(player, bundleId)
 	end)
 end
 
+local function promptProduct(player, productId)
+	promptOpen[player] = true
+	local ok = pcall(function()
+		MarketplaceService:PromptProductPurchase(player, productId)
+	end)
+	if not ok then
+		promptOpen[player] = nil
+	end
+end
+
+-- Is Roblox's purchase window (also the "Purchase completed" page) still open?
+function RobuxService.isPromptOpen(player)
+	return promptOpen[player] == true
+end
+
 function RobuxService.promptCoinPack(player, packId)
 	local pack = packById[packId]
 	if not pack or not pack.ProductId or pack.ProductId == 0 then
 		return
 	end
-	pcall(function()
-		MarketplaceService:PromptProductPurchase(player, pack.ProductId)
-	end)
+	promptProduct(player, pack.ProductId)
 end
 
 function RobuxService.promptAction(player, actionId)
@@ -7115,9 +7177,7 @@ function RobuxService.promptAction(player, actionId)
 	if not action or not action.ProductId or action.ProductId == 0 then
 		return
 	end
-	pcall(function()
-		MarketplaceService:PromptProductPurchase(player, action.ProductId)
-	end)
+	promptProduct(player, action.ProductId)
 end
 
 local function handleReceipt(receiptInfo)
@@ -7151,6 +7211,16 @@ function RobuxService.start()
 		MarketplaceService.ProcessReceipt = handleReceipt
 	end)
 
+	-- Fires when the window closes, bought or not.
+	pcall(function()
+		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId)
+			local player = Players:GetPlayerByUserId(userId)
+			if player then
+				promptOpen[player] = nil
+			end
+		end)
+	end)
+
 	pcall(function()
 		MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, gamePassId, wasPurchased)
 			if not wasPurchased then
@@ -7181,6 +7251,7 @@ function RobuxService.start()
 	Players.PlayerAdded:Connect(setupPlayer)
 	Players.PlayerRemoving:Connect(function(player)
 		ownedBundles[player] = nil
+		promptOpen[player] = nil
 	end)
 end
 
@@ -7570,6 +7641,33 @@ local function canRevive(player)
 		and Arena.getReviveSpot() ~= nil
 end
 
+-- The shield is on from the first moment. Its 2 seconds only start counting when
+-- Roblox's purchase window is gone, because it covers the screen until then.
+local function giveReviveShield(player, fighter)
+	local cfg = Config.Actions.Revive
+	local shield = Instance.new("ForceField")
+	shield.Name = "ReviveShield"
+	shield.Parent = fighter.character
+	local function countDown()
+		fighter.shieldUntil = os.clock() + cfg.ShieldTime
+		Debris:AddItem(shield, cfg.ShieldTime)
+	end
+	if not RobuxService.isPromptOpen(player) then
+		countDown() -- an armed revive: that window closed long ago
+		return
+	end
+	local deadline = os.clock() + cfg.MaxWindowWait
+	fighter.shieldUntil = deadline + cfg.ShieldTime
+	task.spawn(function()
+		while RobuxService.isPromptOpen(player) and os.clock() < deadline do
+			task.wait(0.1)
+		end
+		if shield.Parent and shield.Parent == fighter.character then
+			countDown()
+		end
+	end)
+end
+
 -- Put a knocked-out player (or one who joined mid-round) back into the running
 -- round with a short shield. done(true) once they stand on the floor. Yields.
 local function revive(player, done)
@@ -7613,12 +7711,7 @@ local function revive(player, done)
 		table.insert(fighters, fighter)
 		fighterByPlayer[player] = fighter
 	end
-	local shieldTime = Config.Actions.Revive.ShieldTime
-	fighter.shieldUntil = os.clock() + shieldTime
-	local shield = Instance.new("ForceField")
-	shield.Name = "ReviveShield"
-	shield.Parent = fighter.character
-	Debris:AddItem(shield, shieldTime)
+	giveReviveShield(player, fighter)
 	unfreezeFighter(fighter)
 	sendFx({ kind = "ActionFx", fx = "revive", position = spot.Position - Vector3.new(0, 4, 0), radius = 9 })
 	done(true)
@@ -7725,6 +7818,22 @@ end
 -- Eliminations and round end
 -- ============================================================================
 
+-- A knockout changed the boards: send them once, a second later, so a burst of
+-- knockouts is one message. No DataStore is read here.
+local leaderboardQueued = false
+local function sendLeaderboardsSoon()
+	if leaderboardQueued then
+		return
+	end
+	leaderboardQueued = true
+	task.delay(1, function()
+		leaderboardQueued = false
+		if Remotes and Remotes.LeaderboardState then
+			Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
+		end
+	end)
+end
+
 eliminate = function(fighter, now)
 	if not fighter.alive then
 		return
@@ -7743,6 +7852,7 @@ eliminate = function(fighter, now)
 			Economy.addCoins(credit.player, Config.Coins.Elimination, "elimination")
 			Economy.addProgress(credit.player, "Eliminations", 1)
 			Economy.recordKO(credit.player)
+			sendLeaderboardsSoon()
 			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
 		end
 	end
@@ -14047,6 +14157,24 @@ local function findSpectateTarget()
 	return bestRoot
 end
 
+-- On arrival in the lobby, point the camera once at the arena, the pad and the
+-- leaderboard. Before, it kept whatever direction you were knocked out in.
+function UI.faceLobby(character)
+	task.spawn(function()
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local deadline = os.clock() + 1
+		while root and (root.Position - Config.Lobby.Center).Magnitude > 25 and os.clock() < deadline do
+			task.wait() -- the teleport has not arrived yet
+		end
+		local camera = Workspace.CurrentCamera
+		if root and camera and not spectating and character:GetAttribute("InLobby") == true then
+			local head = root.Position + Vector3.new(0, 1.5, 0)
+			local look = Config.Lobby.ArriveLook.Unit
+			camera.CFrame = CFrame.lookAt(head - look * 12.5, head)
+		end
+	end)
+end
+
 local function setSpectating(value)
 	if spectating == value then
 		return
@@ -14070,6 +14198,7 @@ local function setSpectating(value)
 				camera.CameraSubject = humanoid
 			end
 		end
+		UI.faceLobby(player.Character)
 	end
 end
 
@@ -14108,7 +14237,21 @@ RunService:BindToRenderStep("KnockoutBR_Spectate", Enum.RenderPriority.Camera.Va
 end)
 
 -- When we get a fresh character, make sure the normal camera follows it again.
+local function watchLobby(character)
+	character:GetAttributeChangedSignal("InLobby"):Connect(function()
+		if character:GetAttribute("InLobby") == true then
+			UI.faceLobby(character)
+		end
+	end)
+	if character:GetAttribute("InLobby") == true then
+		UI.faceLobby(character)
+	end
+end
+if player.Character then
+	watchLobby(player.Character)
+end
 player.CharacterAdded:Connect(function(character)
+	watchLobby(character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and not spectating then
 		local camera = Workspace.CurrentCamera
@@ -14282,7 +14425,7 @@ local function renderLeaderboardColumn(column, rows)
 	if empty then
 		empty.Visible = #rows == 0
 	end
-	for i = 1, 10 do
+	for i = 1, 10 do -- the front board has only 8 rows
 		local rowFrame = column:FindFirstChild("Row_" .. i)
 		if rowFrame then
 			local entry = rows[i]
@@ -14295,7 +14438,7 @@ local function renderLeaderboardColumn(column, rows)
 					else Color3.fromRGB(22, 28, 62)
 				local nameLbl = rowFrame:FindFirstChild("PlayerName")
 				if nameLbl then
-					nameLbl.Text = if isMe then (tostring(entry.name) .. " (YOU)") else tostring(entry.name)
+					nameLbl.Text = if isMe and not nameLbl.TextScaled then (tostring(entry.name) .. " (YOU)") else tostring(entry.name)
 					nameLbl.TextColor3 = if isMe then COLOR_GOLD else Color3.fromRGB(240, 244, 255)
 				end
 				local valLbl = rowFrame:FindFirstChild("Value")
@@ -14313,14 +14456,15 @@ end
 local function refreshLobbyLeaderboard()
 	local ko = Workspace:FindFirstChild("KnockoutBR")
 	local lobby = ko and ko:FindFirstChild("Lobby")
-	local board = lobby and lobby:FindFirstChild("LeaderboardBoard")
-	local gui = board and board:FindFirstChild("LeaderboardGui")
-	local root = gui and gui:FindFirstChild("Root")
-	if not root then
-		return
+	for _, boardName in { "LeaderboardBoard", "LeaderboardFront" } do
+		local board = lobby and lobby:FindFirstChild(boardName)
+		local gui = board and board:FindFirstChild("LeaderboardGui")
+		local root = gui and gui:FindFirstChild("Root")
+		if root then
+			renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
+			renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
+		end
 	end
-	renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
-	renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
 end
 
 leaderboardStateEvent.OnClientEvent:Connect(function(payload)

@@ -50,6 +50,7 @@ local packById = {}
 local packByProductId = {}
 local actionById = {}
 local actionByProductId = {}
+local promptOpen = {} -- [Player] = true while a Developer Product window is on their screen
 
 for _, bundle in Robux.Bundles or {} do
 	bundleById[bundle.Id] = bundle
@@ -149,14 +150,27 @@ function RobuxService.promptBundle(player, bundleId)
 	end)
 end
 
+local function promptProduct(player, productId)
+	promptOpen[player] = true
+	local ok = pcall(function()
+		MarketplaceService:PromptProductPurchase(player, productId)
+	end)
+	if not ok then
+		promptOpen[player] = nil
+	end
+end
+
+-- Is Roblox's purchase window (also the "Purchase completed" page) still open?
+function RobuxService.isPromptOpen(player)
+	return promptOpen[player] == true
+end
+
 function RobuxService.promptCoinPack(player, packId)
 	local pack = packById[packId]
 	if not pack or not pack.ProductId or pack.ProductId == 0 then
 		return
 	end
-	pcall(function()
-		MarketplaceService:PromptProductPurchase(player, pack.ProductId)
-	end)
+	promptProduct(player, pack.ProductId)
 end
 
 function RobuxService.promptAction(player, actionId)
@@ -164,9 +178,7 @@ function RobuxService.promptAction(player, actionId)
 	if not action or not action.ProductId or action.ProductId == 0 then
 		return
 	end
-	pcall(function()
-		MarketplaceService:PromptProductPurchase(player, action.ProductId)
-	end)
+	promptProduct(player, action.ProductId)
 end
 
 local function handleReceipt(receiptInfo)
@@ -200,6 +212,16 @@ function RobuxService.start()
 		MarketplaceService.ProcessReceipt = handleReceipt
 	end)
 
+	-- Fires when the window closes, bought or not.
+	pcall(function()
+		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId)
+			local player = Players:GetPlayerByUserId(userId)
+			if player then
+				promptOpen[player] = nil
+			end
+		end)
+	end)
+
 	pcall(function()
 		MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, gamePassId, wasPurchased)
 			if not wasPurchased then
@@ -230,6 +252,7 @@ function RobuxService.start()
 	Players.PlayerAdded:Connect(setupPlayer)
 	Players.PlayerRemoving:Connect(function(player)
 		ownedBundles[player] = nil
+		promptOpen[player] = nil
 	end)
 end
 
