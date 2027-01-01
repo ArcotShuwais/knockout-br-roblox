@@ -61,6 +61,20 @@ local boosts = {
 		whyNot = "YOU ALREADY HAVE THE TOP TIER",
 		kept = "TIER SKIP SAVED for a later season",
 	},
+	alltiers = {
+		apply = function(_, data)
+			return BattlePass.skipAllTiers(data.pass)
+		end,
+		done = function(player)
+			BattlePass.sendState(player)
+			banner(player, "alltiers", string.format("ALL %d TIERS UNLOCKED! Claim them in PASS", BattlePass.getTier(player)))
+		end,
+		canUse = function(player)
+			return BattlePass.canSkipTier(player)
+		end,
+		whyNot = "All tiers unlocked",
+		kept = "SKIP ALL TIERS SAVED for a later season",
+	},
 	streak = {
 		apply = Economy.restoreStreak,
 		done = function(player)

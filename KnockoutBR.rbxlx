@@ -833,7 +833,7 @@ Config.Poses = {
 --   Developer Products (repeatable, Chaos Actions): the five Action... lines below.
 --     See README section 14.
 --   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
---     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
+--     Search for PLACEHOLDER to find the five Boost... lines. See README section 15.
 --   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
 --     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
 --   GamePass (one-time, VIP Status): PLACEHOLDER, not created yet.
@@ -858,6 +858,7 @@ Config.Robux = {
 	-- Boosts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
 	-- While an ID is 0 its button says "Coming soon".
 	BoostTierSkipProductId = 0, -- PLACEHOLDER - "Skip 1 Battle Pass Tier" (49 Robux)
+	BoostSkipAllTiersProductId = 0, -- PLACEHOLDER - "Skip All Tiers" (399 Robux)
 	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
 	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
 	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
@@ -941,6 +942,7 @@ Config.Robux = {
 	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
 	Boosts = {
 		{ Id = "tier", Title = "Skip 1 Pass Tier", RobuxPrice = 49, Color = Color3.fromRGB(255, 190, 50), Info = "Unlock your next Battle Pass tier right now." },
+		{ Id = "alltiers", Title = "Skip All Tiers", RobuxPrice = 399, Color = Color3.fromRGB(255, 165, 35), Info = "Unlock every remaining Battle Pass tier right now." },
 		{ Id = "streak", Title = "Streak Saver", RobuxPrice = 29, Color = Color3.fromRGB(255, 130, 60), Info = "Missed a day? Get your login streak back." },
 		{ Id = "quests", Title = "Quest Reroll", RobuxPrice = 19, Color = Color3.fromRGB(90, 170, 255), Info = "Swap your 3 daily quests for 3 new ones." },
 		{ Id = "coins2x", Title = "2x Coins Server Boost", RobuxPrice = 99, Color = Color3.fromRGB(255, 215, 70), Info = "Everyone here earns 2x coins for 15 minutes." },
@@ -1049,9 +1051,10 @@ do
 	R.Actions[4].ProductId = R.ActionMegaTornadoProductId
 	R.Actions[5].ProductId = R.ActionCollapseRingProductId
 	R.Boosts[1].ProductId = R.BoostTierSkipProductId
-	R.Boosts[2].ProductId = R.BoostStreakSaverProductId
-	R.Boosts[3].ProductId = R.BoostQuestRerollProductId
-	R.Boosts[4].ProductId = R.BoostDoubleCoinsProductId
+	R.Boosts[2].ProductId = R.BoostSkipAllTiersProductId
+	R.Boosts[3].ProductId = R.BoostStreakSaverProductId
+	R.Boosts[4].ProductId = R.BoostQuestRerollProductId
+	R.Boosts[5].ProductId = R.BoostDoubleCoinsProductId
 	R.Gifts[1].ProductId = R.GiftPremiumProductId
 	R.Gifts[2].ProductId = R.GiftStarterProductId
 	R.Gifts[3].ProductId = R.GiftDeluxeProductId
@@ -4260,6 +4263,22 @@ function BattlePass.skipTier(pass)
 	end
 end
 
+-- Skip All Tiers (BoostService): add exactly the XP needed to reach the top
+-- tier, without the Premium bonus. Claims and Premium are never touched.
+-- Returns an undo function, or nil when already at the top tier.
+function BattlePass.skipAllTiers(pass)
+	local top = #BP.Tiers
+	local goal = thresholds[top]
+	if not goal or pass.xp >= goal then
+		return nil
+	end
+	local amount = goal - pass.xp
+	pass.xp += amount
+	return function()
+		pass.xp -= amount
+	end
+end
+
 -- ============================================================================
 -- Claiming and rewards
 -- ============================================================================
@@ -4633,6 +4652,20 @@ local boosts = {
 		end,
 		whyNot = "YOU ALREADY HAVE THE TOP TIER",
 		kept = "TIER SKIP SAVED for a later season",
+	},
+	alltiers = {
+		apply = function(_, data)
+			return BattlePass.skipAllTiers(data.pass)
+		end,
+		done = function(player)
+			BattlePass.sendState(player)
+			banner(player, "alltiers", string.format("ALL %d TIERS UNLOCKED! Claim them in PASS", BattlePass.getTier(player)))
+		end,
+		canUse = function(player)
+			return BattlePass.canSkipTier(player)
+		end,
+		whyNot = "All tiers unlocked",
+		kept = "SKIP ALL TIERS SAVED for a later season",
 	},
 	streak = {
 		apply = Economy.restoreStreak,
@@ -13569,6 +13602,7 @@ UI.TileColors = {
 	action_tornado = { Color3.fromRGB(30, 165, 150), "funnel" },
 	action_collapse = { Color3.fromRGB(220, 55, 75), "ringbreak" },
 	action_tier = { Color3.fromRGB(245, 170, 30), "tierup" },
+	action_alltiers = { Color3.fromRGB(250, 150, 30), "tierup" },
 	action_streak = { Color3.fromRGB(240, 105, 45), "flame" },
 	action_quests = { Color3.fromRGB(65, 140, 245), "checklist" },
 	action_coins2x = { Color3.fromRGB(235, 175, 30), "double" },
@@ -14903,6 +14937,8 @@ end
 function UI.boostBlocked(id)
 	if id == "tier" then
 		return if passInfo.xp >= (UI.PassThresholds[#BP.Tiers] or math.huge) then "Top tier" else nil
+	elseif id == "alltiers" then
+		return if passInfo.xp >= (UI.PassThresholds[#BP.Tiers] or math.huge) then "All tiers unlocked" else nil
 	elseif id == "streak" then
 		return if not player:GetAttribute("BrokenStreak") then "Not needed" else nil
 	end

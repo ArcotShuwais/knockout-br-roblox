@@ -482,6 +482,22 @@ function BattlePass.skipTier(pass)
 	end
 end
 
+-- Skip All Tiers (BoostService): add exactly the XP needed to reach the top
+-- tier, without the Premium bonus. Claims and Premium are never touched.
+-- Returns an undo function, or nil when already at the top tier.
+function BattlePass.skipAllTiers(pass)
+	local top = #BP.Tiers
+	local goal = thresholds[top]
+	if not goal or pass.xp >= goal then
+		return nil
+	end
+	local amount = goal - pass.xp
+	pass.xp += amount
+	return function()
+		pass.xp -= amount
+	end
+end
+
 -- ============================================================================
 -- Claiming and rewards
 -- ============================================================================

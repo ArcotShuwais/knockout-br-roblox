@@ -817,7 +817,7 @@ Config.Poses = {
 --   Developer Products (repeatable, Chaos Actions): the five Action... lines below.
 --     See README section 14.
 --   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
---     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
+--     Search for PLACEHOLDER to find the five Boost... lines. See README section 15.
 --   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
 --     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
 --   GamePass (one-time, VIP Status): PLACEHOLDER, not created yet.
@@ -842,6 +842,7 @@ Config.Robux = {
 	-- Boosts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
 	-- While an ID is 0 its button says "Coming soon".
 	BoostTierSkipProductId = 0, -- PLACEHOLDER - "Skip 1 Battle Pass Tier" (49 Robux)
+	BoostSkipAllTiersProductId = 0, -- PLACEHOLDER - "Skip All Tiers" (399 Robux)
 	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
 	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
 	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
@@ -925,6 +926,7 @@ Config.Robux = {
 	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
 	Boosts = {
 		{ Id = "tier", Title = "Skip 1 Pass Tier", RobuxPrice = 49, Color = Color3.fromRGB(255, 190, 50), Info = "Unlock your next Battle Pass tier right now." },
+		{ Id = "alltiers", Title = "Skip All Tiers", RobuxPrice = 399, Color = Color3.fromRGB(255, 165, 35), Info = "Unlock every remaining Battle Pass tier right now." },
 		{ Id = "streak", Title = "Streak Saver", RobuxPrice = 29, Color = Color3.fromRGB(255, 130, 60), Info = "Missed a day? Get your login streak back." },
 		{ Id = "quests", Title = "Quest Reroll", RobuxPrice = 19, Color = Color3.fromRGB(90, 170, 255), Info = "Swap your 3 daily quests for 3 new ones." },
 		{ Id = "coins2x", Title = "2x Coins Server Boost", RobuxPrice = 99, Color = Color3.fromRGB(255, 215, 70), Info = "Everyone here earns 2x coins for 15 minutes." },
@@ -1033,9 +1035,10 @@ do
 	R.Actions[4].ProductId = R.ActionMegaTornadoProductId
 	R.Actions[5].ProductId = R.ActionCollapseRingProductId
 	R.Boosts[1].ProductId = R.BoostTierSkipProductId
-	R.Boosts[2].ProductId = R.BoostStreakSaverProductId
-	R.Boosts[3].ProductId = R.BoostQuestRerollProductId
-	R.Boosts[4].ProductId = R.BoostDoubleCoinsProductId
+	R.Boosts[2].ProductId = R.BoostSkipAllTiersProductId
+	R.Boosts[3].ProductId = R.BoostStreakSaverProductId
+	R.Boosts[4].ProductId = R.BoostQuestRerollProductId
+	R.Boosts[5].ProductId = R.BoostDoubleCoinsProductId
 	R.Gifts[1].ProductId = R.GiftPremiumProductId
 	R.Gifts[2].ProductId = R.GiftStarterProductId
 	R.Gifts[3].ProductId = R.GiftDeluxeProductId

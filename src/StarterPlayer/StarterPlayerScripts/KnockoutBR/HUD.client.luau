@@ -1123,6 +1123,7 @@ UI.TileColors = {
 	action_tornado = { Color3.fromRGB(30, 165, 150), "funnel" },
 	action_collapse = { Color3.fromRGB(220, 55, 75), "ringbreak" },
 	action_tier = { Color3.fromRGB(245, 170, 30), "tierup" },
+	action_alltiers = { Color3.fromRGB(250, 150, 30), "tierup" },
 	action_streak = { Color3.fromRGB(240, 105, 45), "flame" },
 	action_quests = { Color3.fromRGB(65, 140, 245), "checklist" },
 	action_coins2x = { Color3.fromRGB(235, 175, 30), "double" },
@@ -2457,6 +2458,8 @@ end
 function UI.boostBlocked(id)
 	if id == "tier" then
 		return if passInfo.xp >= (UI.PassThresholds[#BP.Tiers] or math.huge) then "Top tier" else nil
+	elseif id == "alltiers" then
+		return if passInfo.xp >= (UI.PassThresholds[#BP.Tiers] or math.huge) then "All tiers unlocked" else nil
 	elseif id == "streak" then
 		return if not player:GetAttribute("BrokenStreak") then "Not needed" else nil
 	end
