@@ -83,6 +83,7 @@ local gameFx = nil -- RemoteEvent, set by init
 local dailyStateEvent = nil -- RemoteEvent, set by init
 local playerData = {} -- [Player] = data (see newData)
 local firstWinLock = {} -- [Player] = true while saving first-win bonus
+local pendingSaves = {} -- [Player] = true while a debounced quest/reward save is waiting
 local runningSaves = {} -- threads of leaver saves that are still running
 local topWinsCache = {} -- { { userId = n, name = s, value = n }, ... }
 local topKOsCache = {}
@@ -612,7 +613,6 @@ local function saveNow(player, data, force)
 		return true -- nothing new to write
 	end
 
-	data.lastSavedAt = now
 	-- Coins, pass fields, shop ownership, paid receipts, stats and daily retention
 	-- all go out together in one atomic record.
 	local record = {
@@ -631,34 +631,74 @@ local function saveNow(player, data, force)
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
 		dailyQuests = cleanDailyQuests(data.dailyQuests),
 	}
-	-- SetAsync is inside pcall.
+	-- SetAsync is inside pcall. Only stamp lastSavedAt/lastSavedSig after success,
+	-- so a failed save retries promptly on the next cycle.
 	local ok = pcall(function()
 		dataStore:SetAsync(keyFor(player), record)
 	end)
 	if ok then
+		data.lastSavedAt = now
 		data.lastSavedSig = signature
 		-- Mirror lifetime wins/KOs to OrderedDataStores for the global lobby board.
-		-- Never blocks or fails the main save record.
+		-- Never blocks or fails the main save record; only mark mirrored if every
+		-- required write succeeded so transient blips retry on the next save.
 		local statsSig = tostring(record.wins) .. ":" .. tostring(record.kos)
 		if statsSig ~= data.lastSavedStatsSig and player.UserId > 0 then
-			data.lastSavedStatsSig = statsSig
 			local wStore, kStore = getOrderedStores()
 			local uidKey = tostring(player.UserId)
-			if wStore and record.wins > 0 then
-				pcall(function()
-					wStore:SetAsync(uidKey, record.wins)
-				end)
+			local allStatsOk = true
+			if record.wins > 0 then
+				if wStore then
+					local wOk = pcall(function()
+						wStore:SetAsync(uidKey, record.wins)
+					end)
+					if not wOk then
+						allStatsOk = false
+					end
+				else
+					allStatsOk = false
+				end
 			end
-			if kStore and record.kos > 0 then
-				pcall(function()
-					kStore:SetAsync(uidKey, record.kos)
-				end)
+			if record.kos > 0 then
+				if kStore then
+					local kOk = pcall(function()
+						kStore:SetAsync(uidKey, record.kos)
+					end)
+					if not kOk then
+						allStatsOk = false
+					end
+				else
+					allStatsOk = false
+				end
+			end
+			if allStatsOk then
+				data.lastSavedStatsSig = statsSig
 			end
 		end
 		return true
 	end
 	-- On failure: keep the in-memory values and try again on the next save.
 	return false
+end
+
+-- Debounced save: coalesces several rapid quest/reward updates for the same
+-- player into one clean DataStore write. Leave/shutdown saves always flush
+-- immediately via saveNow(player, data, true).
+local function scheduleSave(player, data, delaySec)
+	if not player or not data or not data.loaded or data.loadFailed then
+		return
+	end
+	if pendingSaves[player] then
+		return
+	end
+	pendingSaves[player] = true
+	task.delay(delaySec or 1.5, function()
+		pendingSaves[player] = nil
+		if playerData[player] ~= data or not player.Parent then
+			return
+		end
+		saveNow(player, data, true)
+	end)
 end
 
 local LOAD_FAIL_MESSAGE = "Could not load your data, please rejoin."
@@ -829,6 +869,7 @@ local function onPlayerRemoving(player)
 	local data = playerData[player]
 	playerData[player] = nil
 	firstWinLock[player] = nil
+	pendingSaves[player] = nil
 	if not data then
 		return
 	end
@@ -837,13 +878,15 @@ local function onPlayerRemoving(player)
 	end
 
 	-- Final save, never throttled. If the load is still running, wait a short
-	-- time for it first, so this save cannot overwrite saved coins with zero.
+	-- time for it first; saveNow refuses to write if data.loaded is still false.
 	local thread = task.spawn(function()
 		local deadline = os.clock() + 5
-		while not data.loaded and os.clock() < deadline do
+		while not data.loaded and not data.loadFailed and os.clock() < deadline do
 			task.wait(0.05)
 		end
-		saveNow(player, data, true)
+		if data.loaded and not data.loadFailed then
+			saveNow(player, data, true)
+		end
 	end)
 	table.insert(runningSaves, thread)
 end
@@ -912,8 +955,8 @@ end
 -- Returns the coins really paid (after the Premium perk).
 local function addCoinsTo(player, data, amount, reason)
 	amount = math.floor(amount or 0)
-	if amount <= 0 or data.loadFailed then
-		return 0 -- a player whose data could not be loaded earns nothing
+	if amount <= 0 or not data.loaded or data.loadFailed then
+		return 0 -- a player whose data is not safely loaded earns nothing
 	end
 	amount = applyCoinPerk(data, amount, reason)
 	data.coinsTotal += amount
@@ -1085,11 +1128,9 @@ function Economy.addProgress(player, kind, amount)
 		end
 	end
 
-	-- Save promptly when a quest completes so rejoins can never double-pay or re-open it.
+	-- Coalesce rapid quest completions into one clean DataStore write.
 	if completedAny then
-		task.spawn(function()
-			saveNow(player, data, true)
-		end)
+		scheduleSave(player, data, 1.5)
 	end
 end
 
@@ -1126,7 +1167,7 @@ function Economy.recordWin(player)
 		return
 	end
 	local data = playerData[player]
-	if not data or data.loadFailed then
+	if not data or not data.loaded or data.loadFailed then
 		return
 	end
 	data.wins += 1
@@ -1138,7 +1179,7 @@ function Economy.recordKO(player)
 		return
 	end
 	local data = playerData[player]
-	if not data or data.loadFailed then
+	if not data or not data.loaded or data.loadFailed then
 		return
 	end
 	data.kos += 1
@@ -1272,17 +1313,17 @@ end
 -- Map of [itemId] = true for cosmetics bought in the shop.
 function Economy.getShopOwned(player)
 	local data = playerData[player]
-	if not data or data.loadFailed then
+	if not data or not data.loaded or data.loadFailed then
 		return nil
 	end
 	return data.shopOwned
 end
 
 -- The Battle Pass part of one player's data: { xp, premium, claimed, equipped }.
--- Server modules only. Returns nil for bots and for a player whose data failed to load.
+-- Server modules only. Returns nil for bots and for a player whose data is not safely loaded.
 function Economy.getPass(player)
 	local data = playerData[player]
-	if not data or data.loadFailed then
+	if not data or not data.loaded or data.loadFailed then
 		return nil
 	end
 	return data.pass

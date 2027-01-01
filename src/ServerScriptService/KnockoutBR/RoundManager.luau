@@ -195,13 +195,16 @@ local function putInLobby(player, fighter, mode)
 			warn("[SHOVE OFF!] Could not load lobby character for " .. player.Name .. ": " .. tostring(err))
 			return
 		end
+		if not player.Parent or lobbyModeByPlayer[player] ~= mode then
+			return -- player left or a new round already reclaimed them
+		end
 		character = player.Character
 		if not character then
 			return
 		end
 		humanoid = character:WaitForChild("Humanoid", 5)
 		root = character:WaitForChild("HumanoidRootPart", 5)
-		if not humanoid or not root then
+		if not humanoid or not root or not player.Parent or lobbyModeByPlayer[player] ~= mode then
 			return
 		end
 		humanoid.BreakJointsOnDeath = false
@@ -289,19 +292,25 @@ local function spawnPlayerFighter(player, padCFrame)
 		return nil
 	end
 
+	if not player.Parent or phase ~= "Intermission" then
+		return nil
+	end
 	local character = player.Character
 	if not character then
 		return nil
 	end
 	local humanoid = character:WaitForChild("Humanoid", 5)
 	local root = character:WaitForChild("HumanoidRootPart", 5)
-	if not humanoid or not root then
+	if not humanoid or not root or not player.Parent or phase ~= "Intermission" then
 		return nil
 	end
 
 	character:PivotTo(padCFrame)
 	character:SetAttribute("InLobby", nil)
 	root.Anchored = false
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	humanoid.PlatformStand = false
 
 	-- Jumping is switched off: the right thumb is free for the big SHOVE button,
 	-- and nobody can jump-spam away from knockback.
@@ -886,8 +895,31 @@ function RoundManager.start()
 		end
 	end)
 
-	-- Round monitor: ring-outs and the "one fighter left" check.
+	-- Round monitor: ring-outs, lobby safety net, and the "one fighter left" check.
 	RunService.Heartbeat:Connect(function()
+		if phase == "Waiting" then
+			return
+		end
+
+		-- Lobby safety net runs in Intermission, Active and Podium so nobody can
+		-- ever end up stuck under the map or outside the lobby platform footprint.
+		local lc = Config.Lobby.Center
+		local ls = Config.Lobby.Size
+		for player, mode in lobbyModeByPlayer do
+			if player.Parent then
+				local char = player.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				if root then
+					local outOfBounds = root.Position.Y < Config.Lobby.SafetyMinY
+						or math.abs(root.Position.X - lc.X) > (ls.X / 2 + 4)
+						or math.abs(root.Position.Z - lc.Z) > (ls.Z / 2 + 4)
+					if outOfBounds then
+						putInLobby(player, fighterByPlayer[player], mode)
+					end
+				end
+			end
+		end
+
 		if phase ~= "Active" then
 			return
 		end
@@ -915,25 +947,6 @@ function RoundManager.start()
 				local died = not humanoid or not humanoid.Parent or humanoid.Health <= 0
 				if fellOff or died then
 					eliminate(fighter, now)
-				end
-			end
-		end
-
-		-- Lobby safety net: never let an eliminated player get stuck under the map
-		-- or outside the lobby platform footprint.
-		local lc = Config.Lobby.Center
-		local ls = Config.Lobby.Size
-		for player, mode in lobbyModeByPlayer do
-			if player.Parent then
-				local char = player.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				if root then
-					local outOfBounds = root.Position.Y < Config.Lobby.SafetyMinY
-						or math.abs(root.Position.X - lc.X) > (ls.X / 2 + 4)
-						or math.abs(root.Position.Z - lc.Z) > (ls.Z / 2 + 4)
-					if outOfBounds then
-						putInLobby(player, fighterByPlayer[player], mode)
-					end
 				end
 			end
 		end
