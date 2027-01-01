@@ -1585,13 +1585,150 @@ addGradient(passXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
 local passScroll = Instance.new("ScrollingFrame")
 passScroll.Name = "PassTiers"
-passScroll.Position = UDim2.fromOffset(0, 38)
-passScroll.Size = UDim2.new(1, 0, 1, -38)
+passScroll.Position = UDim2.fromOffset(0, 68)
+passScroll.Size = UDim2.new(1, 0, 1, -68)
 passScroll.BackgroundTransparency = 1
 passScroll.BorderSizePixel = 0
 styleVerticalScroll(passScroll, PASS_THEME.accent)
 passScroll.ZIndex = 21
 passScroll.Parent = passRewardsPage
+
+-- Compact Skip buttons (shared state/IDs with Shop -> Actions -> Boosts).
+local function getBoostDef(id)
+	for _, b in (Config.Robux and Config.Robux.Boosts or {}) do
+		if b.Id == id then
+			return b
+		end
+	end
+	return nil
+end
+
+local passSkipButtons = {}
+local passShopAction = remotes:WaitForChild("ShopAction")
+local function buildPassSkipBar(parent, name, y, widthOffset)
+	local bar = Instance.new("Frame")
+	bar.Name = name
+	bar.Position = UDim2.fromOffset(0, y)
+	bar.Size = UDim2.new(1, widthOffset or 0, 0, 26)
+	bar.BackgroundTransparency = 1
+	bar.ZIndex = 22
+	bar.Parent = parent
+
+	local skip1Btn = makeActionButton(bar, "Skip1Button", 12)
+	skip1Btn.Position = UDim2.fromScale(0, 0)
+	skip1Btn.Size = UDim2.new(0.5, -3, 1, 0)
+	skip1Btn.ZIndex = 23
+	skip1Btn.Activated:Connect(function()
+		if skip1Btn:GetAttribute("State") == "premium" then
+			passShopAction:FireServer("buyBoost", "tier")
+		end
+	end)
+
+	local skipAllBtn = makeActionButton(bar, "SkipAllButton", 12)
+	skipAllBtn.Position = UDim2.new(0.5, 3, 0, 0)
+	skipAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
+	skipAllBtn.ZIndex = 23
+	skipAllBtn.Activated:Connect(function()
+		if skipAllBtn:GetAttribute("State") == "premium" then
+			passShopAction:FireServer("buyBoost", "alltiers")
+		end
+	end)
+
+	table.insert(passSkipButtons, { skip1 = skip1Btn, skipAll = skipAllBtn })
+	return bar
+end
+
+buildPassSkipBar(passRewardsPage, "PassSkipBar", 36, 0)
+
+-- Shared confirmation modal when tapping Claim on an unreached tier.
+local skipPromptBg = Instance.new("Frame")
+skipPromptBg.Name = "SkipTierPrompt"
+skipPromptBg.Size = UDim2.fromScale(1, 1)
+skipPromptBg.BackgroundColor3 = Color3.new(0, 0, 0)
+skipPromptBg.BackgroundTransparency = 0.45
+skipPromptBg.BorderSizePixel = 0
+skipPromptBg.Visible = false
+skipPromptBg.ZIndex = 60
+skipPromptBg.Parent = screenGui
+
+local skipPromptCard = Instance.new("Frame")
+skipPromptCard.Name = "Card"
+skipPromptCard.AnchorPoint = Vector2.new(0.5, 0.5)
+skipPromptCard.Position = UDim2.fromScale(0.5, 0.5)
+skipPromptCard.Size = UDim2.fromOffset(332, 124)
+skipPromptCard.BackgroundColor3 = Color3.fromRGB(24, 18, 46)
+skipPromptCard.BorderSizePixel = 0
+skipPromptCard.ZIndex = 61
+skipPromptCard.Parent = skipPromptBg
+addPixelCorner(skipPromptCard, 12)
+addLightStroke(skipPromptCard, 0.2, 1.5, UI.Gold)
+
+local skipPromptText = newLabel(skipPromptCard, "PromptText", "", 15, UI.Text, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 0, 52), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+skipPromptText.Font = UI.FontBold
+skipPromptText.TextWrapped = true
+skipPromptText.ZIndex = 62
+
+local skipConfirmBtn = makeActionButton(skipPromptCard, "SkipConfirmButton", 13)
+skipConfirmBtn.Position = UDim2.new(0, 14, 1, -48)
+skipConfirmBtn.Size = UDim2.new(0.5, -18, 0, 36)
+skipConfirmBtn.ZIndex = 62
+
+local skipNotNowBtn = makeActionButton(skipPromptCard, "NotNowButton", 13)
+skipNotNowBtn.Position = UDim2.new(0.5, 4, 1, -48)
+skipNotNowBtn.Size = UDim2.new(0.5, -18, 0, 36)
+skipNotNowBtn.ZIndex = 62
+setTrackButton(skipNotNowBtn, "Not now", "locked")
+
+skipConfirmBtn.Activated:Connect(function()
+	if skipConfirmBtn:GetAttribute("State") == "premium" then
+		skipPromptBg.Visible = false
+		passShopAction:FireServer("buyBoost", "tier")
+	end
+end)
+skipNotNowBtn.Activated:Connect(function()
+	skipPromptBg.Visible = false
+end)
+
+function UI.showSkipPrompt(tierNumber)
+	local def = getBoostDef("tier")
+	local price = def and math.floor(tonumber(def.RobuxPrice) or 49) or 49
+	local active = def ~= nil and def.ProductId ~= nil and def.ProductId ~= 0
+	if active then
+		skipPromptText.Text = string.format("Tier %d is not unlocked yet. Skip to it for %d R$?", tierNumber, price)
+		setTrackButton(skipConfirmBtn, string.format("Skip 1 Tier %d R$", price), "premium")
+	else
+		skipPromptText.Text = string.format("Tier %d is not unlocked yet. Skip 1 Tier is coming soon!", tierNumber)
+		setTrackButton(skipConfirmBtn, "Coming soon", "locked")
+	end
+	skipPromptBg.Visible = true
+end
+
+function UI.refreshPassSkipButtons()
+	local maxXp = UI.PassThresholds[#BP.Tiers] or math.huge
+	local atMax = passInfo.xp >= maxXp
+	local d1 = getBoostDef("tier")
+	local da = getBoostDef("alltiers")
+	local p1 = d1 and math.floor(tonumber(d1.RobuxPrice) or 49) or 49
+	local pa = da and math.floor(tonumber(da.RobuxPrice) or 399) or 399
+	local a1 = d1 ~= nil and d1.ProductId ~= nil and d1.ProductId ~= 0
+	local aa = da ~= nil and da.ProductId ~= nil and da.ProductId ~= 0
+	for _, pair in passSkipButtons do
+		if not a1 then
+			setTrackButton(pair.skip1, "Coming soon", "locked")
+		elseif atMax then
+			setTrackButton(pair.skip1, "Top tier", "locked")
+		else
+			setTrackButton(pair.skip1, string.format("Skip 1 Tier  %d R$", p1), "premium")
+		end
+		if not aa then
+			setTrackButton(pair.skipAll, "Coming soon", "locked")
+		elseif atMax then
+			setTrackButton(pair.skipAll, "All tiers unlocked", "locked")
+		else
+			setTrackButton(pair.skipAll, string.format("Skip All Tiers  %d R$", pa), "premium")
+		end
+	end
+end
 
 local TIER_BADGE_W = 66 -- space for the tier badge on the left of every row
 
@@ -1937,6 +2074,7 @@ local function refreshPassUi()
 	for _, row in shopPassRows do
 		refreshTrackRow(row, xp, passInfo.premium, soon, claimed)
 	end
+	UI.refreshPassSkipButtons()
 
 	-- Equipped title, shown under the coin pill (checks Battle Pass and Shop).
 	local titleText = resolveTitleName(passInfo.equipped and passInfo.equipped.Title)
@@ -1961,7 +2099,11 @@ for _, row in passRows do
 				elseif state == "premium" then
 					passAction:FireServer("buyPremium")
 				elseif state == "locked" then
-					UI.tellMissingXp(card.button, row.tier.Tier, passInfo.xp)
+					if passInfo.xp < (UI.PassThresholds[row.tier.Tier] or math.huge) then
+						UI.showSkipPrompt(row.tier.Tier)
+					else
+						UI.tellMissingXp(card.button, row.tier.Tier, passInfo.xp)
+					end
 				end
 			end)
 		end
@@ -2201,7 +2343,9 @@ do
 	shopPassTierLabel.Font = UI.FontBold
 	shopPassTierLabel.ZIndex = 23
 
-	shopPassRows = buildTierList(shopPassPage, 134)
+	buildPassSkipBar(shopPassPage, "ShopPassSkipBar", 134, -6)
+
+	shopPassRows = buildTierList(shopPassPage, 166)
 
 	for _, row in shopPassRows do
 		for _, track in { "Free", "Premium" } do
@@ -2214,7 +2358,11 @@ do
 					elseif state == "premium" then
 						passAction:FireServer("buyPremium")
 					elseif state == "locked" then
-						UI.tellMissingXp(card.button, row.tier.Tier, passInfo.xp)
+						if passInfo.xp < (UI.PassThresholds[row.tier.Tier] or math.huge) then
+							UI.showSkipPrompt(row.tier.Tier)
+						else
+							UI.tellMissingXp(card.button, row.tier.Tier, passInfo.xp)
+						end
 					end
 				end)
 			end
