@@ -435,6 +435,9 @@ abilityIcon.Size = UDim2.fromScale(0.74, 0.74)
 abilityIcon.BackgroundTransparency = 1
 abilityIcon.ZIndex = 3
 abilityIcon.Parent = abilityButton
+local abilityIconAspect = Instance.new("UIAspectRatioConstraint")
+abilityIconAspect.AspectRatio = 1
+abilityIconAspect.Parent = abilityIcon
 abilityLabel.Position = UDim2.fromScale(0.5, 0.8)
 abilityLabel.Size = UDim2.fromScale(1, 0.34)
 
@@ -477,18 +480,51 @@ local function drawAbilityGlyph(parent, glyph)
 	end
 end
 
-local shownAbilityGlyph = nil
+local shownAbilityKey = nil
 local function refreshAbilityIcon(abilityId)
 	local cfg = if abilityId and abilityId ~= "Order" then Config.Abilities[abilityId] else nil
 	local glyph = if type(cfg) == "table" then cfg.Glyph else nil
-	if glyph == shownAbilityGlyph then
+	local emblemImages = Config.Orbs and Config.Orbs.EmblemImages
+	local imageId = if type(cfg) == "table" and emblemImages then emblemImages[abilityId] else nil
+	local hasImage = type(imageId) == "string" and imageId ~= ""
+	local key = if hasImage then "img:" .. imageId elseif glyph then "glyph:" .. glyph else nil
+	if key == shownAbilityKey then
 		return
 	end
-	shownAbilityGlyph = glyph
+	shownAbilityKey = key
 	for _, child in abilityIcon:GetChildren() do
-		child:Destroy()
+		if not child:IsA("UIAspectRatioConstraint") then
+			child:Destroy()
+		end
 	end
-	if glyph then
+	if hasImage then
+		-- Clip uploaded PNG into a clean circle over the ability-coloured button.
+		local wrap = Instance.new("Frame")
+		wrap.Name = "LogoWrap"
+		wrap.AnchorPoint = Vector2.new(0.5, 0.5)
+		wrap.Position = UDim2.fromScale(0.5, 0.5)
+		wrap.Size = UDim2.fromScale(0.86, 0.86)
+		wrap.BackgroundTransparency = 1
+		wrap.ClipsDescendants = true
+		wrap.ZIndex = 4
+		wrap.Parent = abilityIcon
+		local wrapCorner = Instance.new("UICorner")
+		wrapCorner.CornerRadius = UDim.new(0.5, 0)
+		wrapCorner.Parent = wrap
+		local image = Instance.new("ImageLabel")
+		image.Name = "Logo"
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		image.Position = UDim2.fromScale(0.5, 0.5)
+		image.Size = UDim2.fromScale(1.04, 1.04)
+		image.BackgroundTransparency = 1
+		image.Image = imageId
+		image.ScaleType = Enum.ScaleType.Crop
+		image.ZIndex = 4
+		image.Parent = wrap
+		local imgCorner = Instance.new("UICorner")
+		imgCorner.CornerRadius = UDim.new(0.5, 0)
+		imgCorner.Parent = image
+	elseif glyph then
 		drawAbilityGlyph(abilityIcon, glyph)
 	end
 end
@@ -3126,6 +3162,37 @@ RunService.RenderStepped:Connect(function()
 		end
 	else
 		abilityButton.Visible = false
+	end
+
+	-- Keep every Power Orb emblem capped to a small readable pixel size on both
+	-- phones and desktops, and shrink gently with distance (never fills screen up close).
+	local cam = Workspace.CurrentCamera
+	local koFolder = Workspace:FindFirstChild("KnockoutBR")
+	local orbsFolder = koFolder and koFolder:FindFirstChild("Orbs")
+	if cam and orbsFolder then
+		local camPos = cam.CFrame.Position
+		local baseSize = (Config.Orbs and Config.Orbs.EmblemSize) or 42
+		local maxDist = (Config.Orbs and Config.Orbs.EmblemMaxDistance) or 120
+		local vpScale = math.clamp(cam.ViewportSize.Y / 720, 0.65, 1.0)
+		local distSpan = math.max(maxDist - 22, 1)
+		for _, child in orbsFolder:GetChildren() do
+			if child.Name == "PowerOrb" then
+				local emb = child:FindFirstChild("Emblem")
+				if emb and emb:IsA("BillboardGui") then
+					local dist = (child.Position - camPos).Magnitude
+					local factor = 1.0
+					if dist < 4 then
+						factor = math.clamp(0.75 + (dist / 4) * 0.25, 0.75, 1.0)
+					elseif dist > 22 then
+						factor = math.clamp(1.0 - ((dist - 22) / distSpan) * 0.45, 0.55, 1.0)
+					end
+					local px = math.clamp(math.round(baseSize * vpScale * factor), 20, baseSize)
+					if emb.Size.X.Offset ~= px then
+						emb.Size = UDim2.fromOffset(px, px)
+					end
+				end
+			end
+		end
 	end
 
 	-- Timed labels

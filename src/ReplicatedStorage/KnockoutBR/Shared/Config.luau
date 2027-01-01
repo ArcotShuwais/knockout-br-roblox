@@ -138,7 +138,20 @@ Config.Orbs = {
 	-- cycling when there are more pedestals than entries. Change the order to
 	-- move abilities around the arena. Every orb shows its ability colour and emblem.
 	AbilityCycle = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
-	EmblemSize = 54, -- pixels of the drawn emblem badge that floats on each orb
+	EmblemSize = 42, -- max pixels of the emblem badge on each orb (never scales past this up close)
+	EmblemOffsetY = 2.4, -- studs above the orb centre (world-space, so it never clips into the camera)
+	EmblemMaxDistance = 120, -- studs beyond which the orb emblem hides
+
+	-- Uploaded orb logo images (assets/orbs/*.png), keyed by ability Id.
+	-- Leave "" to keep the drawn glyph fallback. When set to a Roblox image
+	-- asset ID (e.g. "rbxassetid://12345678"), both the orb emblem and the
+	-- HUD ability button show that image over the ability's colour.
+	EmblemImages = {
+		DashStrike = "", -- assets/orbs/dash.png
+		GroundSlam = "", -- assets/orbs/slam.png
+		TornadoPush = "", -- assets/orbs/tornado.png
+		MagnetPull = "", -- assets/orbs/magnetpull.png
+	},
 }
 
 -- ============================================================================

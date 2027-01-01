@@ -92,30 +92,64 @@ local function drawEmblemGlyph(parent, glyph)
 	end
 end
 
-local function buildEmblem(orb, abilityColor, glyph)
+local function buildEmblem(orb, abilityId, abilityColor, glyph)
+	local imageId = O.EmblemImages and O.EmblemImages[abilityId]
+	local hasImage = type(imageId) == "string" and imageId ~= ""
+
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Emblem"
-	gui.Size = UDim2.fromOffset(O.EmblemSize, O.EmblemSize)
+	gui.Adornee = orb
+	gui.Size = UDim2.fromOffset(O.EmblemSize, O.EmblemSize) -- pixel-capped so it never fills the screen up close
 	gui.AlwaysOnTop = false
-	gui.StudsOffset = Vector3.new(0, 0, O.OrbSize / 2 + 0.3) -- in front of the ball, so it never covers the glyph
-	gui.MaxDistance = 180
+	gui.Active = false
+	gui.ResetOnSpawn = false
+	gui.ClipsDescendants = true
+	-- Float above the orb in world space instead of pushing toward the camera
+	-- lens, so getting right next to an orb never blows up or clips the emblem.
+	gui.StudsOffset = Vector3.zero
+	gui.StudsOffsetWorldSpace = Vector3.new(0, O.EmblemOffsetY or (O.OrbSize * 0.5 + 0.9), 0)
+	gui.MaxDistance = O.EmblemMaxDistance or 120
 	gui.LightInfluence = 0
 	gui.Parent = orb
+
 	local tile = Instance.new("Frame")
 	tile.Name = "Tile"
+	tile.AnchorPoint = Vector2.new(0.5, 0.5)
+	tile.Position = UDim2.fromScale(0.5, 0.5)
 	tile.Size = UDim2.fromScale(1, 1)
 	tile.BackgroundColor3 = abilityColor
 	tile.BorderSizePixel = 0
+	tile.ClipsDescendants = true
 	tile.Parent = gui
+
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.22, 0)
+	corner.CornerRadius = if hasImage then UDim.new(0.5, 0) else UDim.new(0.22, 0)
 	corner.Parent = tile
+
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = Color3.fromRGB(255, 255, 255)
 	stroke.Thickness = 2
-	stroke.Transparency = 0.25
+	stroke.Transparency = if hasImage then 0.2 else 0.25
 	stroke.Parent = tile
-	drawEmblemGlyph(tile, glyph)
+
+	if hasImage then
+		local image = Instance.new("ImageLabel")
+		image.Name = "Logo"
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		image.Position = UDim2.fromScale(0.5, 0.5)
+		-- Slight overscan hides any 1-2 px edge fringe inside the circular clip.
+		image.Size = UDim2.fromScale(1.04, 1.04)
+		image.BackgroundTransparency = 1
+		image.Image = imageId
+		image.ScaleType = Enum.ScaleType.Crop
+		image.ZIndex = 2
+		image.Parent = tile
+		local imgCorner = Instance.new("UICorner")
+		imgCorner.CornerRadius = UDim.new(0.5, 0)
+		imgCorner.Parent = image
+	else
+		drawEmblemGlyph(tile, glyph)
+	end
 	return gui
 end
 
@@ -158,7 +192,7 @@ local function buildOrb(base, ringIndex, index, abilityId)
 	light.Shadows = false
 	light.Parent = orb
 
-	local emblem = buildEmblem(orb, abilityColor, glyph)
+	local emblem = buildEmblem(orb, abilityId, abilityColor, glyph)
 
 	return {
 		ring = ringIndex,

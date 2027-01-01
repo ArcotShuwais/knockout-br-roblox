@@ -18,6 +18,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). |
 | Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs), all uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
+| Orb logos | `assets/orbs/`: `dash.png`, `slam.png`, `tornado.png`, `magnetpull.png` (4 PNGs). Wired through `Config.Orbs.EmblemImages` (currently empty `""`, keeping the drawn glyphs until uploaded and filled in). |
 | Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
 
@@ -31,6 +32,7 @@ default.project.json             Rojo project file (maps src/ into the Roblox se
 selene.toml                      lint settings (std = "roblox")
 README.md                        this file
 assets/logos/                    Kitler's real item logos, one PNG per item Id (uploaded IDs are in Config.ItemIcons)
+assets/orbs/                     ability orb logos: dash.png, slam.png, tornado.png, magnetpull.png (IDs go in Config.Orbs.EmblemImages)
 .github/workflows/build-place.yml  rebuilds KnockoutBR.rbxlx from src/ with Rojo on every push
 src/
 ├── ReplicatedStorage/
@@ -275,7 +277,8 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | SHOVE cooldown | `Shove.Cooldown` (2.5 s). Bot cooldowns: `Bot.ShoveCooldownMin/Max`. |
 | How many orbs and where | `Orbs.SpotsPerRing` = `{ [1] = 2, [2] = 4, [3] = 4 }` → 10 orbs. Keep the total between 8 and 12. |
 | Orb respawn time | `Orbs.RespawnTime` (6 s) |
-| Orb pickup reach / look | `Orbs.PickupRadius` (4), `Orbs.PickupHeight` (9), `Orbs.OrbHeight`, `Orbs.OrbSize`, `Orbs.LightBrightness`, `Orbs.LightRange`, `Orbs.EmblemSize` (54 px emblem badge). Each orb is coloured by its ability (`Abilities.<Ability>.Color`). |
+| Orb pickup reach / look | `Orbs.PickupRadius` (4), `Orbs.PickupHeight` (9), `Orbs.OrbHeight`, `Orbs.OrbSize`, `Orbs.LightBrightness`, `Orbs.LightRange`, `Orbs.EmblemSize` (42 px max emblem, scaled down on phones and at distance), `Orbs.EmblemOffsetY` (2.4 studs above the orb in world space), `Orbs.EmblemMaxDistance` (120 studs). Each orb is coloured by its ability (`Abilities.<Ability>.Color`). |
+| Orb logo images | `Orbs.EmblemImages` (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`). Upload `assets/orbs/dash.png`, `slam.png`, `tornado.png`, and `magnetpull.png` as **Image** assets in Studio's Asset Manager, then paste their `"rbxassetid://..."` IDs into `Config.Orbs.EmblemImages`. Empty strings fall back to the drawn glyphs. |
 | Which ability each orb holds | `Orbs.AbilityCycle` = `{ "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" }`, in pedestal order and cycling over the 10 pedestals |
 | Do bots go for orbs? | `Orbs.BotSeekChance` (0.4; set 0 to switch off) |
 | **Dash Strike** | `Abilities.DashStrike`: `AimRange` (12), `Distance` (8), `Duration` (0.2 s = 40 studs/s), `HitGrace` (0.15 s), `EdgeMargin` (5 studs inside the floor's current edge, also after rings fell), `HitRadius` (4), `Knockback` (62), `Upward` (28), `StunTime` (0.38). One-time use, no cooldown |
@@ -485,7 +488,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
 | Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
-| Ability orbs | Every orb shows its colour and emblem, readable from about 100 studs away on a phone screen |
+| Ability orbs | Every orb shows its colour and emblem above the ball, capped at 42 px on desktop (smaller on phones, 36 px at 1.9 studs, 30–35 px at 57–86 studs) so it never fills the screen up close |
 | One-time abilities | The button disappears after one use and a second tap does nothing; with nobody near, `NO TARGET IN RANGE` shows and the charge is kept |
 | Magnet Pull | First tap pulls a rival from 20 studs in front or behind to 2-5 studs; the next SHOVE sends them flying |
 | Slam, Tornado, Dash | Each hit the nearest rival, also when facing away |
