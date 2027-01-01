@@ -2003,7 +2003,7 @@ local shopAction = remotes:WaitForChild("ShopAction")
 local shopStateEvent = remotes:WaitForChild("ShopState")
 local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
 
-local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {}, heldGifts = {} }
+local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {}, heldGifts = {}, vipOwned = false, vipActive = (Config.Robux and Config.Robux.VipGamePassId or 0) ~= 0 }
 
 shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
@@ -2538,6 +2538,58 @@ if #bundleRows == 0 then
 	empty.ZIndex = 23
 end
 
+-- Compact VIP Status GamePass card right below the bundles (no coin bonus).
+local vipCard = Instance.new("Frame")
+vipCard.Name = "VipStatusCard"
+vipCard.Position = UDim2.fromOffset(0, #bundleRows * 106)
+vipCard.Size = UDim2.new(1, -8, 0, 82)
+vipCard.BackgroundColor3 = UI.Card
+vipCard.BorderSizePixel = 0
+vipCard.ZIndex = 22
+vipCard.Parent = bundlesScroll
+addPixelCorner(vipCard, 10)
+local vipStroke = addLightStroke(vipCard, 0.25, 1.5, UI.Gold)
+
+local vipBadge = Instance.new("Frame")
+vipBadge.Name = "VipBadge"
+vipBadge.AnchorPoint = Vector2.new(0, 0.5)
+vipBadge.Position = UDim2.new(0, 14, 0.5, 0)
+vipBadge.Size = UDim2.fromOffset(72, 34)
+vipBadge.BackgroundColor3 = Color3.fromRGB(36, 26, 12)
+vipBadge.BorderSizePixel = 0
+vipBadge.ZIndex = 23
+vipBadge.Parent = vipCard
+addPixelCorner(vipBadge, 8)
+addLightStroke(vipBadge, 0.1, 1.5, UI.Gold)
+local vipBadgeLbl = newLabel(vipBadge, "Tag", "[VIP]", 17, UI.Gold, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+vipBadgeLbl.Font = UI.FontBold
+vipBadgeLbl.ZIndex = 24
+local vipBadgeStroke = Instance.new("UIStroke")
+vipBadgeStroke.Color = Color3.fromRGB(22, 14, 4)
+vipBadgeStroke.Thickness = 2
+vipBadgeStroke.Parent = vipBadgeLbl
+
+local vipNameLbl = newLabel(vipCard, "VipName", "VIP Status", 16, UI.Gold, UDim2.fromOffset(98, 13), UDim2.new(1, -288, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+vipNameLbl.Font = UI.FontBold
+vipNameLbl.ZIndex = 23
+local vipInfoLbl = newLabel(vipCard, "VipInfo", "Gold [VIP] tag, gold chat & VIP Lounge seats. No coin bonus.", 12, UI.TextSoft, UDim2.fromOffset(98, 36), UDim2.new(1, -288, 0, 34), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+vipInfoLbl.Font = UI.Font
+vipInfoLbl.TextWrapped = true
+vipInfoLbl.TextYAlignment = Enum.TextYAlignment.Top
+vipInfoLbl.ZIndex = 23
+
+local vipBuyBtn = makeActionButton(vipCard, "VipButton", 14)
+vipBuyBtn.AnchorPoint = Vector2.new(1, 0.5)
+vipBuyBtn.Position = UDim2.new(1, -12, 0.5, 0)
+vipBuyBtn.Size = UDim2.fromOffset(172, 38)
+vipBuyBtn.ZIndex = 24
+vipBuyBtn.Activated:Connect(function()
+	if vipBuyBtn:GetAttribute("State") == "premium" then
+		shopAction:FireServer("buyVip")
+	end
+end)
+UI.VipCard = { card = vipCard, button = vipBuyBtn, stroke = vipStroke }
+
 local packRows = {}
 for index, pack in ROBUX.CoinPacks or {} do
 	local card = Instance.new("Frame")
@@ -2601,6 +2653,22 @@ local function refreshRobuxPages()
 			setTrackButton(row.button, "Buy for " .. tostring(pack.RobuxPrice or 0) .. " Robux", "premium")
 			row.stroke.Color = UI.Teal
 			row.stroke.Transparency = 0.25
+		end
+	end
+	if UI.VipCard then
+		local vipPrice = math.floor(tonumber(ROBUX.VipPriceRobux) or 249)
+		if shopInfo.vipOwned then
+			setTrackButton(UI.VipCard.button, "Owned", "claimed")
+			UI.VipCard.stroke.Color = UI.Green
+			UI.VipCard.stroke.Transparency = 0.2
+		elseif not shopInfo.vipActive then
+			setTrackButton(UI.VipCard.button, "Coming soon", "locked")
+			UI.VipCard.stroke.Color = UI.Gold
+			UI.VipCard.stroke.Transparency = 0.55
+		else
+			setTrackButton(UI.VipCard.button, "Buy for " .. tostring(vipPrice) .. " Robux", "premium")
+			UI.VipCard.stroke.Color = UI.Gold
+			UI.VipCard.stroke.Transparency = 0.25
 		end
 	end
 end
@@ -3344,6 +3412,10 @@ shopStateEvent.OnClientEvent:Connect(function(state)
 	shopInfo.owned = state.owned or {}
 	shopInfo.bundlesOwned = state.bundlesOwned or {}
 	shopInfo.heldGifts = state.heldGifts or {}
+	shopInfo.vipOwned = state.vipOwned == true
+	if state.vipActive ~= nil then
+		shopInfo.vipActive = state.vipActive == true
+	end
 	if type(state.passClaimed) == "table" then
 		shopInfo.passClaimed = state.passClaimed
 	end

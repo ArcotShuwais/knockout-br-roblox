@@ -59,6 +59,15 @@ do
 	end
 end
 local selected = {} -- [Player] = tier number shown in the panel (kept for later; unused by claims)
+local isVipFn = function(_)
+	return false
+end
+
+function BattlePass.setVipCheck(fn)
+	if type(fn) == "function" then
+		isVipFn = fn
+	end
+end
 
 -- Overhead title colours { top, bottom, outline, optional lower edge accent }, matching each title's logo.
 local TITLE_STYLES = {
@@ -170,36 +179,39 @@ local function applyOverheadTitle(player)
 		old:Destroy()
 	end
 	local titleId = pass and pass.equipped and pass.equipped.Title
-	if not titleId then
-		return
-	end
+	local isVip = isVipFn(player)
 	local titleText = nil
-	for _, tier in BP.Tiers do
-		for _, list in { tier.Free, tier.Premium } do
-			for _, reward in list do
-				if reward.Type == "Title" and reward.Id == titleId then
-					titleText = reward.Name
+	if titleId then
+		for _, tier in BP.Tiers do
+			for _, list in { tier.Free, tier.Premium } do
+				for _, reward in list do
+					if reward.Type == "Title" and reward.Id == titleId then
+						titleText = reward.Name
+					end
 				end
 			end
 		end
-	end
-	if not titleText then
-		local shopItem = findShopItem("Title", titleId)
-		if shopItem then
-			titleText = shopItem.Name
+		if not titleText then
+			local shopItem = findShopItem("Title", titleId)
+			if shopItem then
+				titleText = shopItem.Name
+			end
 		end
 	end
-	if not titleText then
+	if not titleText and not isVip then
 		return
 	end
 
 	-- Titles with an uploaded logo show that badge above the name.
-	local logo = Config.ItemIcons and Config.ItemIcons[titleId]
-	local style = TITLE_STYLES[titleId] or TITLE_STYLES.default
+	-- VIP stacks a crisp gold [VIP] tag cleanly above the badge/title so nothing overlaps.
+	local logo = titleText and Config.ItemIcons and Config.ItemIcons[titleId]
+	local style = (titleText and TITLE_STYLES[titleId]) or TITLE_STYLES.default
+	local vipHeight = if isVip then 22 else 0
+	local titleHeightPx = if titleText then (if logo then 74 else 26) else 0
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PassTitleTag"
-	gui.Size = UDim2.fromOffset(180, if logo then 74 else 26)
+	gui.Size = UDim2.fromOffset(180, vipHeight + titleHeightPx)
 	gui.SizeOffset = Vector2.new(0, 0.5) -- grows upward, never over the face
 	-- Hung from the root, which stays upright, so a bow never swings it into the face.
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -210,45 +222,70 @@ local function applyOverheadTitle(player)
 	gui.ResetOnSpawn = false
 	gui.Adornee = root or head
 
-	if logo then
-		local badge = Instance.new("ImageLabel")
-		badge.Name = "Badge"
-		badge.BackgroundTransparency = 1
-		badge.AnchorPoint = Vector2.new(0.5, 0)
-		badge.Position = UDim2.fromScale(0.5, 0)
-		badge.Size = UDim2.fromOffset(52, 50)
-		badge.ScaleType = Enum.ScaleType.Fit
-		badge.Image = logo
-		badge.Parent = gui
+	if isVip then
+		local vipCfg = Config.Vip or {}
+		local vipLabel = Instance.new("TextLabel")
+		vipLabel.Name = "VipTag"
+		vipLabel.BackgroundTransparency = 1
+		vipLabel.AnchorPoint = Vector2.new(0.5, 0)
+		vipLabel.Position = UDim2.fromScale(0.5, 0)
+		vipLabel.Size = UDim2.new(1, 0, 0, 20)
+		vipLabel.Font = Enum.Font.FredokaOne
+		vipLabel.Text = vipCfg.TagText or "[VIP]"
+		vipLabel.TextSize = 15
+		vipLabel.TextColor3 = vipCfg.Color or Color3.fromRGB(255, 214, 80)
+		vipLabel.Parent = gui
+		local vipStroke = Instance.new("UIStroke")
+		vipStroke.Color = vipCfg.OutlineColor or Color3.fromRGB(22, 14, 4)
+		vipStroke.Thickness = 2
+		vipStroke.Parent = vipLabel
 	end
 
-	local label = Instance.new("TextLabel")
-	label.Name = "Title"
-	label.BackgroundTransparency = 1
-	label.AnchorPoint = Vector2.new(0.5, 1)
-	label.Position = UDim2.fromScale(0.5, 1)
-	label.Size = UDim2.new(1, 0, 0, 24)
-	label.Font = Enum.Font.FredokaOne
-	label.Text = titleText
-	label.TextSize = 19
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.Parent = gui
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = if style[4]
-		then ColorSequence.new({
-			ColorSequenceKeypoint.new(0, style[1]),
-			ColorSequenceKeypoint.new(0.6, style[2]),
-			ColorSequenceKeypoint.new(0.68, style[4]),
-			ColorSequenceKeypoint.new(1, style[4]),
-		})
-		else ColorSequence.new(style[1], style[2])
-	gradient.Rotation = 90
-	gradient.Parent = label
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = style[3]
-	stroke.Thickness = 2
-	stroke.Parent = label
+	if titleText then
+		if logo then
+			local badge = Instance.new("ImageLabel")
+			badge.Name = "Badge"
+			badge.BackgroundTransparency = 1
+			badge.AnchorPoint = Vector2.new(0.5, 0)
+			badge.Position = UDim2.new(0.5, 0, 0, vipHeight)
+			badge.Size = UDim2.fromOffset(52, 50)
+			badge.ScaleType = Enum.ScaleType.Fit
+			badge.Image = logo
+			badge.Parent = gui
+		end
+
+		local label = Instance.new("TextLabel")
+		label.Name = "Title"
+		label.BackgroundTransparency = 1
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.fromScale(0.5, 1)
+		label.Size = UDim2.new(1, 0, 0, 24)
+		label.Font = Enum.Font.FredokaOne
+		label.Text = titleText
+		label.TextSize = 19
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Parent = gui
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = if style[4]
+			then ColorSequence.new({
+				ColorSequenceKeypoint.new(0, style[1]),
+				ColorSequenceKeypoint.new(0.6, style[2]),
+				ColorSequenceKeypoint.new(0.68, style[4]),
+				ColorSequenceKeypoint.new(1, style[4]),
+			})
+			else ColorSequence.new(style[1], style[2])
+		gradient.Rotation = 90
+		gradient.Parent = label
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = style[3]
+		stroke.Thickness = 2
+		stroke.Parent = label
+	end
 	gui.Parent = head
+end
+
+function BattlePass.refreshOverhead(player)
+	pcall(applyOverheadTitle, player)
 end
 
 -- Looping aura ring around the character when an Aura is equipped.

@@ -56,6 +56,7 @@ src/
 │       ├── ActionService.luau   (ModuleScript)  Chaos Actions: fires or holds a bought action (section 14)
 │       ├── BoostService.luau    (ModuleScript)  Boosts: tier skip, streak saver, quest reroll, 2x coins (section 15)
 │       ├── GiftService.luau     (ModuleScript)  Gifting: Premium Pass and Bundles via saved grants (section 16)
+│       ├── VipService.luau      (ModuleScript)  VIP Status GamePass: [VIP] tag, gold chat, VIP Lounge (section 17)
 │       └── RoundManager.luau    (ModuleScript)  round states, fighters, spawning, ring-outs, credit, winner, HUD messages
 └── StarterPlayer/
     └── StarterPlayerScripts/
@@ -90,6 +91,7 @@ ServerScriptService
     ├── ActionService (ModuleScript)
     ├── BoostService (ModuleScript)
     ├── GiftService (ModuleScript)
+    ├── VipService (ModuleScript)
     └── RoundManager (ModuleScript)
 StarterPlayer
 └── StarterPlayerScripts
@@ -163,6 +165,7 @@ Create these folders and scripts in Studio's Explorer. **Names must match exactl
 | 12d | inside the same folder | ModuleScript | `ActionService` | `src/ServerScriptService/KnockoutBR/ActionService.luau` |
 | 12e | inside the same folder | ModuleScript | `BoostService` | `src/ServerScriptService/KnockoutBR/BoostService.luau` |
 | 12f | inside the same folder | ModuleScript | `GiftService` | `src/ServerScriptService/KnockoutBR/GiftService.luau` |
+| 12g | inside the same folder | ModuleScript | `VipService` | `src/ServerScriptService/KnockoutBR/VipService.luau` |
 | 13 | `StarterPlayer` → `StarterPlayerScripts` → Folder | Folder | `KnockoutBR` | – |
 | 14 | inside that folder | LocalScript | `HUD` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/HUD.client.luau` |
 | 14b | inside that folder | LocalScript | `PoseClient` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/PoseClient.client.luau` |
@@ -513,6 +516,7 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 | Lobby boards and revive shield | Studio Play on a QA save, desktop and 705x338: both boards list the same players, a knockout raised the count on both during the round, and walking onto the pad still starts spectate. Free Studio test purchase: shield on behind the purchase window and for 2.1 s after closing it; 2 s with no window; about 10 s if the window is never closed |
 | Boosts | Studio Play on fresh QA saves with fake receipts: each of the 4 works once per receipt, again on a repeat buy, and never twice for the same receipt. Tier skip: 320 → 520 → 770 XP (one tier each, claims unchanged). Streak saver: lost day 4 came back as day 5 today. Reroll: 3 different quests, repeatable progress kept, kept after a rejoin. 2x coins: two boosts still pay 2x, one real boost ended cleanly after 15 minutes (payout returned to normal 13 for 10 orb with Premium, timer and banner cleared). Forced save failure returned `NotProcessedYet` and rolled back all four boosts cleanly (no tier, streak, quest or boost change kept, 0 receipts saved); retrying the same receipts returned `PurchaseGranted` and applied once, and a third call did nothing extra. With placeholder `0` IDs, all four buttons say **Coming soon** (`locked`, text fits at desktop and `663×311` phone panel size) and direct `buyBoost` calls do not open `PromptProductPurchase`. Real purchases, rendered screenshots of the placeholder shop, and several real players were not tested |
 | Gifts | Studio Play on fresh QA saves with fake receipts and GamePass IDs zeroed: self-gift blocked; no-target receipt saved as held gift (`Send x1`, duplicate receipt did not double-hold); failed save rolled back gift grant; gifting Premium set `giftedPremium = true` and unlocked `+25%` coins (`10 → 13`), `+20%` XP (`100 → 120`), Tier 1 Premium claim, and `Owned` state; gifting Starter / Deluxe / Ultimate granted all 10 cosmetics and `2350` bonus coins once (duplicate receipt paid `0`); all gift flags, perks, and held gifts survived rejoin. With placeholder `0` IDs, all four buttons say **Coming soon** (`locked`, text fits at desktop and `663×311` phone panel size), direct `buyGift` calls never open `PromptProductPurchase`, and real GamePass owners report `hasIt = true` for all four gifts. Real two-account delivery, buyer/receiver banners on two separate clients, rendered screenshots, and real Robux purchases were not tested |
+| VIP Status | Studio Play on a QA save with `VipGamePassId = 0` and Studio-only `setStudioVip`: with VIP off, no `[VIP]` tag, no gold chat, seat blocked (seat stayed in place, zero warnings), `Coming soon` card button (`locked`, text fits at desktop and `663×311` phone panel size), and `buyVip` did not open `PromptGamePassPurchase`. With VIP on, gold `[VIP]` tag (`255, 214, 80`, dark outline `22, 14, 4`) showed alone (`h=22`) and stacked cleanly above logo title (`h=96`, no overlap), `LegacyChatService` set gold `ChatColor`/`NameColor` and `VIP` tag, VIP sat cleanly on `VipSeat_1` (`13.2` studs clear of spectate pad, `35.6+` clear of both boards), card flipped to `Owned` (`fits=true`), and coin payout stayed unchanged (no coin bonus). Rendered screenshots, real GamePass purchases, and multi-player visibility were not tested |
 | Legend Pose, Royal Eclipse, Brawler title match their cards | Studio Play on a QA save, desktop and 705x338: crossed arms with a gold cape in the match, lobby and on a real podium win, after a respawn and a rejoin; dark sun with gold rim, rays and violet swirl on a real knockout; steel title with an orange edge. R6 arms checked on a display rig |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
 | Ability orbs | All four uploaded orb logos (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`, resolved from Creator Hub Decal IDs to Image IDs) load cleanly on both the orbs (42 px max above the ball, circular clip with no white corners) and the HUD ability button; zero console errors |
@@ -664,3 +668,24 @@ While an ID is `0` its button says **Coming soon** and nothing can be bought. `R
 - **Player picker:** tapping a gift opens a compact list of other players in the server (buyers cannot gift to themselves). Anyone who already owns it shows **has it** and cannot be picked.
 - **Fallback if no target is available:** if the buyer picks nobody, the target leaves before the receipt arrives, or the target already owns it, the gift is **held on the buyer's save** (`heldGifts`) and the receipt returns `PurchaseGranted` immediately so Robux is never eaten or left pending. The buyer's row shows **Send x1** so they can hand it over later for free without paying again.
 - **Banners and receipts:** the receiver's gift is saved first (idempotent via `"gift:" .. purchaseId` in their `receipts`), then the buyer's receipt is saved, so one receipt can never grant twice. The receiver sees `PLAYER gifted you the PREMIUM PASS!` (or bundle name) and the buyer sees a confirmation line.
+
+## 17. VIP Status (GamePass)
+
+One permanent cosmetic/social GamePass, shown as a compact **VIP Status** card at the bottom of the shop's **Bundles** tab. **No coin bonus and no XP bonus** (the Premium Pass already gives +25% coins and +20% XP).
+
+### GamePass to create (PLACEHOLDER ID)
+
+Create this in Creator Hub → your game → Monetization → **Passes** (GamePass, not Developer Product), then put its ID on `VipGamePassId` in `Config.Robux` in `Config.luau`. Search for `PLACEHOLDER` to find it.
+
+| Pass name | Robux | Config line | ID now |
+| --- | --- | --- | --- |
+| VIP Status | 249 | `VipGamePassId` | `0` (PLACEHOLDER) |
+
+While `VipGamePassId` is `0`, all VIP features stay off and the buy button says **Coming soon**. `VipPriceRobux` in `Config.Robux` is only the button label; keep it equal to the real GamePass price set in Creator Hub (suggested range: 199–299 Robux, currently set to `249`).
+
+### What VIP includes
+
+- **Gold `[VIP]` overhead tag:** stacked cleanly inside `PassTitleTag` above any equipped title and badge (or alone if no title is equipped), in gold with a thin dark outline so it reads on bright arena rings.
+- **Gold chat text:** applied server-side only via `LegacyChatService` (`ChatColor`, `NameColor`, and `[VIP]` chat tag) after verifying GamePass ownership. Never trusts a client claim.
+- **VIP Lounge corner:** roped-off south-east corner of the dead-player lobby with a gold velvet rug/trim, `VIP LOUNGE` sign, and 3 arena-facing seats. Clear of the spectate pad, both leaderboards, spawn, and steps. Only VIP players can sit; others are popped off with a short notice.
+- **Ownership:** checked on the server with `UserOwnsGamePassAsync`, cached per session, and re-checked on rejoin.

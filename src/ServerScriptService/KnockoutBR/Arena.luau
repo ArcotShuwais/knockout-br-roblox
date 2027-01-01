@@ -34,6 +34,7 @@ local root -- Folder "KnockoutBR" in Workspace
 local tileFolder -- Folder "Arena" that holds every tile
 local lobbyFolder -- Folder "Lobby" beside the arena (never crumbled or reset)
 local lobbyPad -- glowing teleport pad on the lobby deck
+local vipSeats = {} -- VIP-only seats in the lobby's VIP Lounge corner
 local podiumFolder -- only exists while the winner podium is shown
 local tilesByRing = {} -- [ringIndex] = { parts }. Ring 0 is the centre core.
 local rimsByRing = {} -- [ringIndex] = { outer Neon rim parts }. Moved/dropped with tiles.
@@ -875,6 +876,104 @@ local function buildLobby()
 		titleHeight = 0, headerHeight = 46, headerText = 34, margin = 6, fitNames = true,
 		maxDistance = 90, -- not drawn for players in the arena
 	})
+
+	-- VIP Lounge corner: roped-off south-east deck corner with gold rug/trim,
+	-- small sign, and 3 VIP-only seats facing the arena. Clear of the spectate
+	-- pad (-10, 11), spawn (0, 0), steps (+7.5), and both leaderboards.
+	table.clear(vipSeats)
+	local vipCfg = Config.Vip or {}
+	local vipGold = vipCfg.Color or Color3.fromRGB(255, 214, 80)
+	local vipCenter = center + (vipCfg.LoungeCenter or Vector3.new(2, 0.04, 16.5))
+	local vipFolder = Instance.new("Folder")
+	vipFolder.Name = "VipLounge"
+	vipFolder.Parent = lobbyFolder
+
+	local rugW, rugD = 9.4, 8.2
+	makePart("VipRug", Vector3.new(rugW, 0.08, rugD), CFrame.new(vipCenter), Enum.Material.Fabric, Color3.fromRGB(58, 28, 72), false, 0, vipFolder)
+	makePart("VipTrimN", Vector3.new(rugW + 0.2, 0.11, 0.24), CFrame.new(vipCenter + Vector3.new(0, 0.02, -rugD / 2)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	makePart("VipTrimS", Vector3.new(rugW + 0.2, 0.11, 0.24), CFrame.new(vipCenter + Vector3.new(0, 0.02, rugD / 2)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	makePart("VipTrimE", Vector3.new(0.24, 0.11, rugD + 0.2), CFrame.new(vipCenter + Vector3.new(rugW / 2, 0.02, 0)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	makePart("VipTrimW", Vector3.new(0.24, 0.11, rugD + 0.2), CFrame.new(vipCenter + Vector3.new(-rugW / 2, 0.02, 0)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+
+	-- Gold stanchions and velvet-gold ropes (open entry on the west/north corner).
+	local postH = 2.3
+	local postOffsets = {
+		Vector3.new(-rugW / 2, postH / 2, -rugD / 2),
+		Vector3.new(-rugW / 2, postH / 2, rugD / 2),
+		Vector3.new(rugW / 2, postH / 2, -rugD / 2),
+		Vector3.new(rugW / 2, postH / 2, rugD / 2),
+		Vector3.new(-0.4, postH / 2, -rugD / 2),
+	}
+	for _, off in postOffsets do
+		local post = makePart("VipPost", Vector3.new(0.32, postH, 0.32), CFrame.new(vipCenter + off), Enum.Material.Metal, Color3.fromRGB(228, 178, 42), true, 0, vipFolder)
+		post.CanQuery = true
+		local cap = makePart("VipPostCap", Vector3.new(0.42, 0.42, 0.42), CFrame.new(vipCenter + off + Vector3.new(0, postH / 2 + 0.08, 0)), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+		cap.Shape = Enum.PartType.Ball
+	end
+	local function addRope(a, b)
+		local pA, pB = vipCenter + a, vipCenter + b
+		local mid = (pA + pB) / 2
+		local len = (pB - pA).Magnitude
+		makePart("VipRope", Vector3.new(0.14, 0.14, len), CFrame.lookAt(mid, pB), Enum.Material.Neon, vipGold, false, 0.15, vipFolder)
+	end
+	local ropeY = 1.65
+	addRope(Vector3.new(-rugW / 2, ropeY, rugD / 2), Vector3.new(rugW / 2, ropeY, rugD / 2)) -- south rope
+	addRope(Vector3.new(rugW / 2, ropeY, -rugD / 2), Vector3.new(rugW / 2, ropeY, rugD / 2)) -- east rope
+	addRope(Vector3.new(-0.4, ropeY, -rugD / 2), Vector3.new(rugW / 2, ropeY, -rugD / 2)) -- north rope (leaves west gap to enter)
+
+	-- 3 plush VIP seats facing the arena (-X).
+	for i, zOff in { -2.4, 0, 2.4 } do
+		local seatPos = vipCenter + Vector3.new(2.2, 0.85, zOff)
+		local seatCf = CFrame.lookAt(seatPos, seatPos + Vector3.new(-1, 0, 0))
+		local seat = Instance.new("Seat")
+		seat.Name = "VipSeat_" .. tostring(i)
+		seat.Anchored = true
+		seat.CanCollide = true
+		seat.Size = Vector3.new(2.1, 0.6, 2.1)
+		seat.CFrame = seatCf
+		seat.Material = Enum.Material.Fabric
+		seat.Color = Color3.fromRGB(78, 32, 92)
+		seat.TopSurface = Enum.SurfaceType.Smooth
+		seat.BottomSurface = Enum.SurfaceType.Smooth
+		seat.Parent = vipFolder
+		table.insert(vipSeats, seat)
+		-- Gold seat frame and backrest facing -X
+		makePart("VipSeatBack_" .. i, Vector3.new(2.1, 1.5, 0.35), seatCf * CFrame.new(0, 0.9, 0.92), Enum.Material.Fabric, Color3.fromRGB(78, 32, 92), true, 0, vipFolder)
+		makePart("VipSeatTrim_" .. i, Vector3.new(2.16, 0.16, 0.4), seatCf * CFrame.new(0, 1.7, 0.92), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+	end
+
+	-- Compact readable VIP LOUNGE sign above the east rope.
+	local signAnchor = makePart("VipSignAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(vipCenter + Vector3.new(2.4, 4.6, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1, vipFolder)
+	local vGui = Instance.new("BillboardGui")
+	vGui.Name = "VipLoungeLabel"
+	vGui.Adornee = signAnchor
+	vGui.Size = UDim2.fromOffset(124, 28)
+	vGui.MaxDistance = 75
+	vGui.AlwaysOnTop = false
+	vGui.LightInfluence = 0
+	vGui.ResetOnSpawn = false
+	vGui.Parent = signAnchor
+	local vPill = Instance.new("Frame")
+	vPill.Size = UDim2.fromScale(1, 1)
+	vPill.BackgroundColor3 = Color3.fromRGB(22, 16, 36)
+	vPill.BackgroundTransparency = 0.08
+	vPill.BorderSizePixel = 0
+	vPill.Parent = vGui
+	local vCorner = Instance.new("UICorner")
+	vCorner.CornerRadius = UDim.new(0.5, 0)
+	vCorner.Parent = vPill
+	local vStroke = Instance.new("UIStroke")
+	vStroke.Color = vipGold
+	vStroke.Thickness = 2
+	vStroke.Parent = vPill
+	local vText = Instance.new("TextLabel")
+	vText.Size = UDim2.fromScale(1, 1)
+	vText.BackgroundTransparency = 1
+	vText.Font = Enum.Font.GothamBlack
+	vText.Text = "VIP LOUNGE"
+	vText.TextColor3 = vipGold
+	vText.TextSize = 14
+	vText.Parent = vPill
 end
 
 -- The centre core is one big solid cylinder. It is treated as ring 0.
@@ -1557,6 +1656,11 @@ end
 -- Glowing teleport pad part on the lobby platform (used by RoundManager).
 function Arena.getLobbyPad()
 	return lobbyPad
+end
+
+-- VIP-only lounge seats in the dead-player lobby (used by VipService).
+function Arena.getVipSeats()
+	return vipSeats
 end
 
 return Arena

@@ -820,6 +820,8 @@ Config.Poses = {
 --     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
 --   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
 --     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
+--   GamePass (one-time, VIP Status): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find VipGamePassId. See README section 17.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -850,6 +852,12 @@ Config.Robux = {
 	GiftStarterProductId = 0, -- PLACEHOLDER - "Gift Starter Bundle" (199 Robux)
 	GiftDeluxeProductId = 0, -- PLACEHOLDER - "Gift Deluxe Bundle" (399 Robux)
 	GiftUltimateProductId = 0, -- PLACEHOLDER - "Gift Ultimate Bundle" (799 Robux)
+
+	-- VIP Status: PLACEHOLDER GamePass ID. Replace 0 with the real GamePass ID.
+	-- While 0, all VIP features stay off and the buy button says "Coming soon".
+	-- No coin bonus (the Premium pass already gives +25% coins).
+	VipGamePassId = 0, -- PLACEHOLDER - "VIP Status" (249 Robux)
+	VipPriceRobux = 249, -- button label only; keep equal to the Creator Hub GamePass price
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -987,6 +995,18 @@ Config.Boosts = {
 		Duration = 900, -- seconds (15 minutes); a second purchase adds this much time
 		Multiplier = 2, -- on coins from knockouts, round wins, orbs and quests; never stacks
 	},
+}
+
+-- ============================================================================
+-- VIP STATUS (tuning for Config.Robux.VipGamePassId, run by VipService)
+-- No coin bonus and no XP bonus (Premium already gives +25% coins / +20% XP).
+-- ============================================================================
+Config.Vip = {
+	TagText = "[VIP]",
+	Color = Color3.fromRGB(255, 214, 80), -- gold
+	OutlineColor = Color3.fromRGB(22, 14, 4), -- thin dark outline for bright rings
+	ChatColor = Color3.fromRGB(255, 220, 95),
+	LoungeCenter = Vector3.new(2, 0.04, 16.5), -- south-east corner on main deck (clear of pad, boards, spawn & steps)
 }
 
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it

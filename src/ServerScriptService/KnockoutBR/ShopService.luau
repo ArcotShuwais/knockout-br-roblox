@@ -12,6 +12,7 @@
 	  * ShopAction:FireServer("buyBoost", id)      -- open the Developer Product prompt for a Boost
 	  * ShopAction:FireServer("giftList", giftId)  -- send list of players eligible for a gift
 	  * ShopAction:FireServer("buyGift", giftId, targetUserId) -- send a held gift or open the purchase prompt
+	  * ShopAction:FireServer("buyVip")            -- open the GamePass prompt for VIP Status
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -27,6 +28,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local GiftService = require(script.Parent:WaitForChild("GiftService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
+local VipService = require(script.Parent:WaitForChild("VipService"))
 
 local Shop = Config.Shop
 local BP = Config.BattlePass
@@ -124,6 +126,8 @@ local function sendState(player)
 		equipped = pass.equipped,
 		bundlesOwned = RobuxService.getOwnedBundles(player),
 		heldGifts = GiftService.getHeldCounts(player),
+		vipOwned = VipService.isVip(player),
+		vipActive = (Config.Robux and Config.Robux.VipGamePassId or 0) ~= 0,
 	})
 end
 
@@ -263,6 +267,8 @@ function ShopService.init(remotes)
 				if type(arg) == "string" then
 					pcall(RobuxService.promptGift, player, arg, arg2)
 				end
+			elseif action == "buyVip" then
+				pcall(VipService.promptVip, player)
 			elseif action == "refresh" then
 				sendState(player)
 			end

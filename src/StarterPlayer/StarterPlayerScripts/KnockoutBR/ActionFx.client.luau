@@ -33,6 +33,7 @@ for _, list in { Config.Robux.Actions, Config.Robux.Boosts, Config.Robux.Gifts }
 		defs[def.Id] = def
 	end
 end
+defs.vip = Config.Vip
 
 -- ============================================================================
 -- Banner

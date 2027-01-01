@@ -836,6 +836,8 @@ Config.Poses = {
 --     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
 --   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
 --     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
+--   GamePass (one-time, VIP Status): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find VipGamePassId. See README section 17.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -866,6 +868,12 @@ Config.Robux = {
 	GiftStarterProductId = 0, -- PLACEHOLDER - "Gift Starter Bundle" (199 Robux)
 	GiftDeluxeProductId = 0, -- PLACEHOLDER - "Gift Deluxe Bundle" (399 Robux)
 	GiftUltimateProductId = 0, -- PLACEHOLDER - "Gift Ultimate Bundle" (799 Robux)
+
+	-- VIP Status: PLACEHOLDER GamePass ID. Replace 0 with the real GamePass ID.
+	-- While 0, all VIP features stay off and the buy button says "Coming soon".
+	-- No coin bonus (the Premium pass already gives +25% coins).
+	VipGamePassId = 0, -- PLACEHOLDER - "VIP Status" (249 Robux)
+	VipPriceRobux = 249, -- button label only; keep equal to the Creator Hub GamePass price
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -1003,6 +1011,18 @@ Config.Boosts = {
 		Duration = 900, -- seconds (15 minutes); a second purchase adds this much time
 		Multiplier = 2, -- on coins from knockouts, round wins, orbs and quests; never stacks
 	},
+}
+
+-- ============================================================================
+-- VIP STATUS (tuning for Config.Robux.VipGamePassId, run by VipService)
+-- No coin bonus and no XP bonus (Premium already gives +25% coins / +20% XP).
+-- ============================================================================
+Config.Vip = {
+	TagText = "[VIP]",
+	Color = Color3.fromRGB(255, 214, 80), -- gold
+	OutlineColor = Color3.fromRGB(22, 14, 4), -- thin dark outline for bright rings
+	ChatColor = Color3.fromRGB(255, 220, 95),
+	LoungeCenter = Vector3.new(2, 0.04, 16.5), -- south-east corner on main deck (clear of pad, boards, spawn & steps)
 }
 
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it
@@ -2120,6 +2140,7 @@ local root -- Folder "KnockoutBR" in Workspace
 local tileFolder -- Folder "Arena" that holds every tile
 local lobbyFolder -- Folder "Lobby" beside the arena (never crumbled or reset)
 local lobbyPad -- glowing teleport pad on the lobby deck
+local vipSeats = {} -- VIP-only seats in the lobby's VIP Lounge corner
 local podiumFolder -- only exists while the winner podium is shown
 local tilesByRing = {} -- [ringIndex] = { parts }. Ring 0 is the centre core.
 local rimsByRing = {} -- [ringIndex] = { outer Neon rim parts }. Moved/dropped with tiles.
@@ -2961,6 +2982,104 @@ local function buildLobby()
 		titleHeight = 0, headerHeight = 46, headerText = 34, margin = 6, fitNames = true,
 		maxDistance = 90, -- not drawn for players in the arena
 	})
+
+	-- VIP Lounge corner: roped-off south-east deck corner with gold rug/trim,
+	-- small sign, and 3 VIP-only seats facing the arena. Clear of the spectate
+	-- pad (-10, 11), spawn (0, 0), steps (+7.5), and both leaderboards.
+	table.clear(vipSeats)
+	local vipCfg = Config.Vip or {}
+	local vipGold = vipCfg.Color or Color3.fromRGB(255, 214, 80)
+	local vipCenter = center + (vipCfg.LoungeCenter or Vector3.new(2, 0.04, 16.5))
+	local vipFolder = Instance.new("Folder")
+	vipFolder.Name = "VipLounge"
+	vipFolder.Parent = lobbyFolder
+
+	local rugW, rugD = 9.4, 8.2
+	makePart("VipRug", Vector3.new(rugW, 0.08, rugD), CFrame.new(vipCenter), Enum.Material.Fabric, Color3.fromRGB(58, 28, 72), false, 0, vipFolder)
+	makePart("VipTrimN", Vector3.new(rugW + 0.2, 0.11, 0.24), CFrame.new(vipCenter + Vector3.new(0, 0.02, -rugD / 2)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	makePart("VipTrimS", Vector3.new(rugW + 0.2, 0.11, 0.24), CFrame.new(vipCenter + Vector3.new(0, 0.02, rugD / 2)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	makePart("VipTrimE", Vector3.new(0.24, 0.11, rugD + 0.2), CFrame.new(vipCenter + Vector3.new(rugW / 2, 0.02, 0)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	makePart("VipTrimW", Vector3.new(0.24, 0.11, rugD + 0.2), CFrame.new(vipCenter + Vector3.new(-rugW / 2, 0.02, 0)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+
+	-- Gold stanchions and velvet-gold ropes (open entry on the west/north corner).
+	local postH = 2.3
+	local postOffsets = {
+		Vector3.new(-rugW / 2, postH / 2, -rugD / 2),
+		Vector3.new(-rugW / 2, postH / 2, rugD / 2),
+		Vector3.new(rugW / 2, postH / 2, -rugD / 2),
+		Vector3.new(rugW / 2, postH / 2, rugD / 2),
+		Vector3.new(-0.4, postH / 2, -rugD / 2),
+	}
+	for _, off in postOffsets do
+		local post = makePart("VipPost", Vector3.new(0.32, postH, 0.32), CFrame.new(vipCenter + off), Enum.Material.Metal, Color3.fromRGB(228, 178, 42), true, 0, vipFolder)
+		post.CanQuery = true
+		local cap = makePart("VipPostCap", Vector3.new(0.42, 0.42, 0.42), CFrame.new(vipCenter + off + Vector3.new(0, postH / 2 + 0.08, 0)), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+		cap.Shape = Enum.PartType.Ball
+	end
+	local function addRope(a, b)
+		local pA, pB = vipCenter + a, vipCenter + b
+		local mid = (pA + pB) / 2
+		local len = (pB - pA).Magnitude
+		makePart("VipRope", Vector3.new(0.14, 0.14, len), CFrame.lookAt(mid, pB), Enum.Material.Neon, vipGold, false, 0.15, vipFolder)
+	end
+	local ropeY = 1.65
+	addRope(Vector3.new(-rugW / 2, ropeY, rugD / 2), Vector3.new(rugW / 2, ropeY, rugD / 2)) -- south rope
+	addRope(Vector3.new(rugW / 2, ropeY, -rugD / 2), Vector3.new(rugW / 2, ropeY, rugD / 2)) -- east rope
+	addRope(Vector3.new(-0.4, ropeY, -rugD / 2), Vector3.new(rugW / 2, ropeY, -rugD / 2)) -- north rope (leaves west gap to enter)
+
+	-- 3 plush VIP seats facing the arena (-X).
+	for i, zOff in { -2.4, 0, 2.4 } do
+		local seatPos = vipCenter + Vector3.new(2.2, 0.85, zOff)
+		local seatCf = CFrame.lookAt(seatPos, seatPos + Vector3.new(-1, 0, 0))
+		local seat = Instance.new("Seat")
+		seat.Name = "VipSeat_" .. tostring(i)
+		seat.Anchored = true
+		seat.CanCollide = true
+		seat.Size = Vector3.new(2.1, 0.6, 2.1)
+		seat.CFrame = seatCf
+		seat.Material = Enum.Material.Fabric
+		seat.Color = Color3.fromRGB(78, 32, 92)
+		seat.TopSurface = Enum.SurfaceType.Smooth
+		seat.BottomSurface = Enum.SurfaceType.Smooth
+		seat.Parent = vipFolder
+		table.insert(vipSeats, seat)
+		-- Gold seat frame and backrest facing -X
+		makePart("VipSeatBack_" .. i, Vector3.new(2.1, 1.5, 0.35), seatCf * CFrame.new(0, 0.9, 0.92), Enum.Material.Fabric, Color3.fromRGB(78, 32, 92), true, 0, vipFolder)
+		makePart("VipSeatTrim_" .. i, Vector3.new(2.16, 0.16, 0.4), seatCf * CFrame.new(0, 1.7, 0.92), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+	end
+
+	-- Compact readable VIP LOUNGE sign above the east rope.
+	local signAnchor = makePart("VipSignAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(vipCenter + Vector3.new(2.4, 4.6, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1, vipFolder)
+	local vGui = Instance.new("BillboardGui")
+	vGui.Name = "VipLoungeLabel"
+	vGui.Adornee = signAnchor
+	vGui.Size = UDim2.fromOffset(124, 28)
+	vGui.MaxDistance = 75
+	vGui.AlwaysOnTop = false
+	vGui.LightInfluence = 0
+	vGui.ResetOnSpawn = false
+	vGui.Parent = signAnchor
+	local vPill = Instance.new("Frame")
+	vPill.Size = UDim2.fromScale(1, 1)
+	vPill.BackgroundColor3 = Color3.fromRGB(22, 16, 36)
+	vPill.BackgroundTransparency = 0.08
+	vPill.BorderSizePixel = 0
+	vPill.Parent = vGui
+	local vCorner = Instance.new("UICorner")
+	vCorner.CornerRadius = UDim.new(0.5, 0)
+	vCorner.Parent = vPill
+	local vStroke = Instance.new("UIStroke")
+	vStroke.Color = vipGold
+	vStroke.Thickness = 2
+	vStroke.Parent = vPill
+	local vText = Instance.new("TextLabel")
+	vText.Size = UDim2.fromScale(1, 1)
+	vText.BackgroundTransparency = 1
+	vText.Font = Enum.Font.GothamBlack
+	vText.Text = "VIP LOUNGE"
+	vText.TextColor3 = vipGold
+	vText.TextSize = 14
+	vText.Parent = vPill
 end
 
 -- The centre core is one big solid cylinder. It is treated as ring 0.
@@ -3645,6 +3764,11 @@ function Arena.getLobbyPad()
 	return lobbyPad
 end
 
+-- VIP-only lounge seats in the dead-player lobby (used by VipService).
+function Arena.getVipSeats()
+	return vipSeats
+end
+
 return Arena
 ]]></string>
         </Properties>
@@ -3713,6 +3837,15 @@ do
 	end
 end
 local selected = {} -- [Player] = tier number shown in the panel (kept for later; unused by claims)
+local isVipFn = function(_)
+	return false
+end
+
+function BattlePass.setVipCheck(fn)
+	if type(fn) == "function" then
+		isVipFn = fn
+	end
+end
 
 -- Overhead title colours { top, bottom, outline, optional lower edge accent }, matching each title's logo.
 local TITLE_STYLES = {
@@ -3824,36 +3957,39 @@ local function applyOverheadTitle(player)
 		old:Destroy()
 	end
 	local titleId = pass and pass.equipped and pass.equipped.Title
-	if not titleId then
-		return
-	end
+	local isVip = isVipFn(player)
 	local titleText = nil
-	for _, tier in BP.Tiers do
-		for _, list in { tier.Free, tier.Premium } do
-			for _, reward in list do
-				if reward.Type == "Title" and reward.Id == titleId then
-					titleText = reward.Name
+	if titleId then
+		for _, tier in BP.Tiers do
+			for _, list in { tier.Free, tier.Premium } do
+				for _, reward in list do
+					if reward.Type == "Title" and reward.Id == titleId then
+						titleText = reward.Name
+					end
 				end
 			end
 		end
-	end
-	if not titleText then
-		local shopItem = findShopItem("Title", titleId)
-		if shopItem then
-			titleText = shopItem.Name
+		if not titleText then
+			local shopItem = findShopItem("Title", titleId)
+			if shopItem then
+				titleText = shopItem.Name
+			end
 		end
 	end
-	if not titleText then
+	if not titleText and not isVip then
 		return
 	end
 
 	-- Titles with an uploaded logo show that badge above the name.
-	local logo = Config.ItemIcons and Config.ItemIcons[titleId]
-	local style = TITLE_STYLES[titleId] or TITLE_STYLES.default
+	-- VIP stacks a crisp gold [VIP] tag cleanly above the badge/title so nothing overlaps.
+	local logo = titleText and Config.ItemIcons and Config.ItemIcons[titleId]
+	local style = (titleText and TITLE_STYLES[titleId]) or TITLE_STYLES.default
+	local vipHeight = if isVip then 22 else 0
+	local titleHeightPx = if titleText then (if logo then 74 else 26) else 0
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PassTitleTag"
-	gui.Size = UDim2.fromOffset(180, if logo then 74 else 26)
+	gui.Size = UDim2.fromOffset(180, vipHeight + titleHeightPx)
 	gui.SizeOffset = Vector2.new(0, 0.5) -- grows upward, never over the face
 	-- Hung from the root, which stays upright, so a bow never swings it into the face.
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -3864,45 +4000,70 @@ local function applyOverheadTitle(player)
 	gui.ResetOnSpawn = false
 	gui.Adornee = root or head
 
-	if logo then
-		local badge = Instance.new("ImageLabel")
-		badge.Name = "Badge"
-		badge.BackgroundTransparency = 1
-		badge.AnchorPoint = Vector2.new(0.5, 0)
-		badge.Position = UDim2.fromScale(0.5, 0)
-		badge.Size = UDim2.fromOffset(52, 50)
-		badge.ScaleType = Enum.ScaleType.Fit
-		badge.Image = logo
-		badge.Parent = gui
+	if isVip then
+		local vipCfg = Config.Vip or {}
+		local vipLabel = Instance.new("TextLabel")
+		vipLabel.Name = "VipTag"
+		vipLabel.BackgroundTransparency = 1
+		vipLabel.AnchorPoint = Vector2.new(0.5, 0)
+		vipLabel.Position = UDim2.fromScale(0.5, 0)
+		vipLabel.Size = UDim2.new(1, 0, 0, 20)
+		vipLabel.Font = Enum.Font.FredokaOne
+		vipLabel.Text = vipCfg.TagText or "[VIP]"
+		vipLabel.TextSize = 15
+		vipLabel.TextColor3 = vipCfg.Color or Color3.fromRGB(255, 214, 80)
+		vipLabel.Parent = gui
+		local vipStroke = Instance.new("UIStroke")
+		vipStroke.Color = vipCfg.OutlineColor or Color3.fromRGB(22, 14, 4)
+		vipStroke.Thickness = 2
+		vipStroke.Parent = vipLabel
 	end
 
-	local label = Instance.new("TextLabel")
-	label.Name = "Title"
-	label.BackgroundTransparency = 1
-	label.AnchorPoint = Vector2.new(0.5, 1)
-	label.Position = UDim2.fromScale(0.5, 1)
-	label.Size = UDim2.new(1, 0, 0, 24)
-	label.Font = Enum.Font.FredokaOne
-	label.Text = titleText
-	label.TextSize = 19
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.Parent = gui
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = if style[4]
-		then ColorSequence.new({
-			ColorSequenceKeypoint.new(0, style[1]),
-			ColorSequenceKeypoint.new(0.6, style[2]),
-			ColorSequenceKeypoint.new(0.68, style[4]),
-			ColorSequenceKeypoint.new(1, style[4]),
-		})
-		else ColorSequence.new(style[1], style[2])
-	gradient.Rotation = 90
-	gradient.Parent = label
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = style[3]
-	stroke.Thickness = 2
-	stroke.Parent = label
+	if titleText then
+		if logo then
+			local badge = Instance.new("ImageLabel")
+			badge.Name = "Badge"
+			badge.BackgroundTransparency = 1
+			badge.AnchorPoint = Vector2.new(0.5, 0)
+			badge.Position = UDim2.new(0.5, 0, 0, vipHeight)
+			badge.Size = UDim2.fromOffset(52, 50)
+			badge.ScaleType = Enum.ScaleType.Fit
+			badge.Image = logo
+			badge.Parent = gui
+		end
+
+		local label = Instance.new("TextLabel")
+		label.Name = "Title"
+		label.BackgroundTransparency = 1
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.fromScale(0.5, 1)
+		label.Size = UDim2.new(1, 0, 0, 24)
+		label.Font = Enum.Font.FredokaOne
+		label.Text = titleText
+		label.TextSize = 19
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Parent = gui
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = if style[4]
+			then ColorSequence.new({
+				ColorSequenceKeypoint.new(0, style[1]),
+				ColorSequenceKeypoint.new(0.6, style[2]),
+				ColorSequenceKeypoint.new(0.68, style[4]),
+				ColorSequenceKeypoint.new(1, style[4]),
+			})
+			else ColorSequence.new(style[1], style[2])
+		gradient.Rotation = 90
+		gradient.Parent = label
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = style[3]
+		stroke.Thickness = 2
+		stroke.Parent = label
+	end
 	gui.Parent = head
+end
+
+function BattlePass.refreshOverhead(player)
+	pcall(applyOverheadTitle, player)
 end
 
 -- Looping aura ring around the character when an Aura is equipped.
@@ -8433,6 +8594,7 @@ local OrbService = require(script.Parent:WaitForChild("OrbService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 local ShopService = require(script.Parent:WaitForChild("ShopService"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
+local VipService = require(script.Parent:WaitForChild("VipService"))
 
 local RoundManager = {}
 
@@ -9280,6 +9442,13 @@ function RoundManager.init(remotes)
 		refreshShop = ShopService.sendState,
 	})
 	GiftService.init(Remotes)
+	BattlePass.setVipCheck(VipService.isVip)
+	VipService.configure({
+		refreshOverhead = BattlePass.refreshOverhead,
+		refreshShop = ShopService.sendState,
+		getSeats = Arena.getVipSeats,
+	})
+	VipService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
@@ -9429,6 +9598,7 @@ function RoundManager.start()
 	BattlePass.start()
 	ShopService.start()
 	RobuxService.start()
+	VipService.start()
 	ActionService.start()
 
 	-- A player who joins while a round is already being set up or played is too
@@ -9629,6 +9799,7 @@ return RoundManager
 	  * ShopAction:FireServer("buyBoost", id)      -- open the Developer Product prompt for a Boost
 	  * ShopAction:FireServer("giftList", giftId)  -- send list of players eligible for a gift
 	  * ShopAction:FireServer("buyGift", giftId, targetUserId) -- send a held gift or open the purchase prompt
+	  * ShopAction:FireServer("buyVip")            -- open the GamePass prompt for VIP Status
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -9644,6 +9815,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local GiftService = require(script.Parent:WaitForChild("GiftService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
+local VipService = require(script.Parent:WaitForChild("VipService"))
 
 local Shop = Config.Shop
 local BP = Config.BattlePass
@@ -9741,6 +9913,8 @@ local function sendState(player)
 		equipped = pass.equipped,
 		bundlesOwned = RobuxService.getOwnedBundles(player),
 		heldGifts = GiftService.getHeldCounts(player),
+		vipOwned = VipService.isVip(player),
+		vipActive = (Config.Robux and Config.Robux.VipGamePassId or 0) ~= 0,
 	})
 end
 
@@ -9880,6 +10054,8 @@ function ShopService.init(remotes)
 				if type(arg) == "string" then
 					pcall(RobuxService.promptGift, player, arg, arg2)
 				end
+			elseif action == "buyVip" then
+				pcall(VipService.promptVip, player)
 			elseif action == "refresh" then
 				sendState(player)
 			end
@@ -10313,27 +10489,305 @@ return ShoveService
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="20">
+        <Properties>
+          <string name="Name">VipService</string>
+          <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - VipService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.VipService
+
+	VIP Status GamePass (Config.Robux.VipGamePassId):
+	  * Gold [VIP] tag over the head, visible to everyone (stacked cleanly with
+	    the floating title inside PassTitleTag so nothing overlaps).
+	  * Gold chat text (and [VIP] chat tag) on LegacyChatService, server-side only.
+	  * Access to the roped-off VIP Lounge seats in the dead-player lobby.
+	  * NO coin bonus and NO XP bonus (Premium already gives +25% coins / +20% XP).
+
+	While VipGamePassId is 0, all VIP features stay off and the shop button shows
+	"Coming soon". Ownership is checked with UserOwnsGamePassAsync, cached per
+	session, and re-checked on rejoin.
+]]
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local VIP = Config.Vip or {}
+local ROBUX = Config.Robux or {}
+
+local VipService = {}
+
+local gameFx = nil
+local vipOwned = {} -- [Player] = boolean (cached per session)
+local studioVip = {} -- [Player] = boolean (Studio test override only)
+local hooks = {
+	refreshOverhead = function(_) end,
+	refreshShop = function(_) end,
+	getSeats = function()
+		return {}
+	end,
+}
+
+local function notify(player, text)
+	if gameFx and player and player.Parent then
+		gameFx:FireClient(player, {
+			kind = "ActionHeld",
+			action = "vip",
+			text = text,
+		})
+	end
+end
+
+function VipService.configure(cfg)
+	if type(cfg) ~= "table" then
+		return
+	end
+	for key, fn in cfg do
+		if hooks[key] ~= nil and type(fn) == "function" then
+			hooks[key] = fn
+		end
+	end
+end
+
+-- Server-side ownership check (cached per session; false while GamePass ID is 0
+-- unless explicitly overridden in Studio via setStudioVip).
+function VipService.isVip(player)
+	if not player then
+		return false
+	end
+	if RunService:IsStudio() and studioVip[player] ~= nil then
+		return studioVip[player] == true
+	end
+	if not ROBUX.VipGamePassId or ROBUX.VipGamePassId == 0 then
+		return false
+	end
+	return vipOwned[player] == true
+end
+
+-- LegacyChatService: apply gold chat color + VIP tag server-side only.
+local chatService = nil
+local function getChatService()
+	if chatService then
+		return chatService
+	end
+	local runner = ServerScriptService:FindFirstChild("ChatServiceRunner") or ServerScriptService:WaitForChild("ChatServiceRunner", 5)
+	if not runner then
+		return nil
+	end
+	local mod = runner:FindFirstChild("ChatService") or runner:WaitForChild("ChatService", 5)
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok and svc then
+		chatService = svc
+	end
+	return chatService
+end
+
+local function applyChatForPlayer(player)
+	if not player or not player.Parent then
+		return
+	end
+	local svc = getChatService()
+	if not svc then
+		return
+	end
+	local speaker = svc:GetSpeaker(player.Name)
+	if not speaker then
+		return
+	end
+	if VipService.isVip(player) then
+		local gold = VIP.ChatColor or Color3.fromRGB(255, 220, 95)
+		local tagColor = VIP.Color or Color3.fromRGB(255, 214, 80)
+		pcall(function()
+			speaker:SetExtraData("ChatColor", gold)
+			speaker:SetExtraData("NameColor", tagColor)
+			speaker:SetExtraData("Tags", { { TagText = "VIP", TagColor = tagColor } })
+		end)
+	else
+		pcall(function()
+			speaker:SetExtraData("ChatColor", nil)
+			speaker:SetExtraData("NameColor", nil)
+			speaker:SetExtraData("Tags", nil)
+		end)
+	end
+end
+
+local function applyVipEffects(player)
+	hooks.refreshOverhead(player)
+	task.spawn(applyChatForPlayer, player)
+	hooks.refreshShop(player)
+end
+
+-- Studio-only helper so automated tests can simulate owning/losing VIP without
+-- buying a real GamePass. Does nothing on live servers.
+function VipService.setStudioVip(player, owned)
+	if not RunService:IsStudio() or not player then
+		return
+	end
+	studioVip[player] = owned == true
+	applyVipEffects(player)
+end
+
+function VipService.checkVip(player)
+	if not player or not player.Parent then
+		return
+	end
+	local passId = ROBUX.VipGamePassId or 0
+	if passId == 0 then
+		vipOwned[player] = false
+		return
+	end
+	local ok, owns = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+	end)
+	if ok and player.Parent then
+		vipOwned[player] = owns == true
+		if owns then
+			applyVipEffects(player)
+		end
+	end
+end
+
+function VipService.promptVip(player)
+	local passId = ROBUX.VipGamePassId or 0
+	if not player or passId == 0 or VipService.isVip(player) then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptGamePassPurchase(player, passId)
+	end)
+end
+
+local function ejectFromSeat(seat, homeCf, occupant, character)
+	-- Defer one tick so Roblox finishes parenting SeatWeld before we destroy it,
+	-- and destroy it BEFORE nudging the character so the seat never moves.
+	task.wait()
+	local weld = seat:FindFirstChild("SeatWeld")
+	if weld then
+		weld:Destroy()
+	end
+	occupant.Sit = false
+	occupant:ChangeState(Enum.HumanoidStateType.Jumping)
+	task.wait()
+	if seat.Occupant == occupant then
+		local lateWeld = seat:FindFirstChild("SeatWeld")
+		if lateWeld then
+			lateWeld:Destroy()
+		end
+		occupant.Sit = false
+	end
+	seat.CFrame = homeCf
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root and root.Parent and (root.Position - homeCf.Position).Magnitude < 3.5 then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = homeCf * CFrame.new(0, 2.6, -3.8)
+	end
+end
+
+local function bindLoungeSeats()
+	for _, seat in hooks.getSeats() do
+		if seat:IsA("Seat") then
+			local homeCf = seat.CFrame
+			seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+				local occupant = seat.Occupant
+				if not occupant then
+					return
+				end
+				local character = occupant.Parent
+				local player = character and Players:GetPlayerFromCharacter(character)
+				if player and VipService.isVip(player) then
+					return -- VIP players may sit freely
+				end
+				-- Block non-VIPs (and everyone while VipGamePassId is 0).
+				task.spawn(ejectFromSeat, seat, homeCf, occupant, character)
+				if player then
+					local msg = if (ROBUX.VipGamePassId or 0) == 0
+						then "VIP Lounge — coming soon!"
+						else "VIP Lounge is for VIP members only!"
+					notify(player, msg)
+				end
+			end)
+		end
+	end
+end
+
+function VipService.init(remotes)
+	gameFx = remotes and remotes.GameFx or nil
+end
+
+function VipService.start()
+	bindLoungeSeats()
+
+	task.spawn(function()
+		local svc = getChatService()
+		if svc and svc.SpeakerAdded then
+			svc.SpeakerAdded:Connect(function(speakerName)
+				local player = Players:FindFirstChild(speakerName)
+				if player then
+					applyChatForPlayer(player)
+				end
+			end)
+		end
+	end)
+
+	pcall(function()
+		MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, gamePassId, wasPurchased)
+			local passId = ROBUX.VipGamePassId or 0
+			if wasPurchased and passId ~= 0 and gamePassId == passId then
+				vipOwned[player] = true
+				applyVipEffects(player)
+				notify(player, "VIP Status unlocked! Gold [VIP] tag, chat & lounge are yours!")
+			end
+		end)
+	end)
+
+	local function setupPlayer(player)
+		vipOwned[player] = false
+		task.spawn(function()
+			VipService.checkVip(player)
+		end)
+	end
+
+	for _, player in Players:GetPlayers() do
+		setupPlayer(player)
+	end
+	Players.PlayerAdded:Connect(setupPlayer)
+	Players.PlayerRemoving:Connect(function(player)
+		vipOwned[player] = nil
+		studioVip[player] = nil
+	end)
+end
+
+return VipService
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="20">
+  <Item class="SoundService" referent="21">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="21">
+  <Item class="StarterPlayer" referent="22">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="22">
+    <Item class="StarterPlayerScripts" referent="23">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="23">
+      <Item class="Folder" referent="24">
         <Properties>
           <string name="Name">KnockoutBR</string>
         </Properties>
-        <Item class="LocalScript" referent="24">
+        <Item class="LocalScript" referent="25">
           <Properties>
             <string name="Name">ActionFx</string>
             <string name="Source"><![CDATA[--[[
@@ -10371,6 +10825,7 @@ for _, list in { Config.Robux.Actions, Config.Robux.Boosts, Config.Robux.Gifts }
 		defs[def.Id] = def
 	end
 end
+defs.vip = Config.Vip
 
 -- ============================================================================
 -- Banner
@@ -10724,7 +11179,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">ClientFx</string>
             <string name="Source"><![CDATA[--[[
@@ -10974,7 +11429,7 @@ return ClientFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="26">
+        <Item class="LocalScript" referent="27">
           <Properties>
             <string name="Name">CosmeticFx</string>
             <string name="Source"><![CDATA[--[[
@@ -11913,7 +12368,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="27">
+        <Item class="LocalScript" referent="28">
           <Properties>
             <string name="Name">DashGuard</string>
             <string name="Source"><![CDATA[--[[
@@ -11986,7 +12441,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="28">
+        <Item class="LocalScript" referent="29">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -13994,7 +14449,7 @@ local shopAction = remotes:WaitForChild("ShopAction")
 local shopStateEvent = remotes:WaitForChild("ShopState")
 local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
 
-local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {}, heldGifts = {} }
+local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {}, heldGifts = {}, vipOwned = false, vipActive = (Config.Robux and Config.Robux.VipGamePassId or 0) ~= 0 }
 
 shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
@@ -14529,6 +14984,58 @@ if #bundleRows == 0 then
 	empty.ZIndex = 23
 end
 
+-- Compact VIP Status GamePass card right below the bundles (no coin bonus).
+local vipCard = Instance.new("Frame")
+vipCard.Name = "VipStatusCard"
+vipCard.Position = UDim2.fromOffset(0, #bundleRows * 106)
+vipCard.Size = UDim2.new(1, -8, 0, 82)
+vipCard.BackgroundColor3 = UI.Card
+vipCard.BorderSizePixel = 0
+vipCard.ZIndex = 22
+vipCard.Parent = bundlesScroll
+addPixelCorner(vipCard, 10)
+local vipStroke = addLightStroke(vipCard, 0.25, 1.5, UI.Gold)
+
+local vipBadge = Instance.new("Frame")
+vipBadge.Name = "VipBadge"
+vipBadge.AnchorPoint = Vector2.new(0, 0.5)
+vipBadge.Position = UDim2.new(0, 14, 0.5, 0)
+vipBadge.Size = UDim2.fromOffset(72, 34)
+vipBadge.BackgroundColor3 = Color3.fromRGB(36, 26, 12)
+vipBadge.BorderSizePixel = 0
+vipBadge.ZIndex = 23
+vipBadge.Parent = vipCard
+addPixelCorner(vipBadge, 8)
+addLightStroke(vipBadge, 0.1, 1.5, UI.Gold)
+local vipBadgeLbl = newLabel(vipBadge, "Tag", "[VIP]", 17, UI.Gold, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+vipBadgeLbl.Font = UI.FontBold
+vipBadgeLbl.ZIndex = 24
+local vipBadgeStroke = Instance.new("UIStroke")
+vipBadgeStroke.Color = Color3.fromRGB(22, 14, 4)
+vipBadgeStroke.Thickness = 2
+vipBadgeStroke.Parent = vipBadgeLbl
+
+local vipNameLbl = newLabel(vipCard, "VipName", "VIP Status", 16, UI.Gold, UDim2.fromOffset(98, 13), UDim2.new(1, -288, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+vipNameLbl.Font = UI.FontBold
+vipNameLbl.ZIndex = 23
+local vipInfoLbl = newLabel(vipCard, "VipInfo", "Gold [VIP] tag, gold chat & VIP Lounge seats. No coin bonus.", 12, UI.TextSoft, UDim2.fromOffset(98, 36), UDim2.new(1, -288, 0, 34), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+vipInfoLbl.Font = UI.Font
+vipInfoLbl.TextWrapped = true
+vipInfoLbl.TextYAlignment = Enum.TextYAlignment.Top
+vipInfoLbl.ZIndex = 23
+
+local vipBuyBtn = makeActionButton(vipCard, "VipButton", 14)
+vipBuyBtn.AnchorPoint = Vector2.new(1, 0.5)
+vipBuyBtn.Position = UDim2.new(1, -12, 0.5, 0)
+vipBuyBtn.Size = UDim2.fromOffset(172, 38)
+vipBuyBtn.ZIndex = 24
+vipBuyBtn.Activated:Connect(function()
+	if vipBuyBtn:GetAttribute("State") == "premium" then
+		shopAction:FireServer("buyVip")
+	end
+end)
+UI.VipCard = { card = vipCard, button = vipBuyBtn, stroke = vipStroke }
+
 local packRows = {}
 for index, pack in ROBUX.CoinPacks or {} do
 	local card = Instance.new("Frame")
@@ -14592,6 +15099,22 @@ local function refreshRobuxPages()
 			setTrackButton(row.button, "Buy for " .. tostring(pack.RobuxPrice or 0) .. " Robux", "premium")
 			row.stroke.Color = UI.Teal
 			row.stroke.Transparency = 0.25
+		end
+	end
+	if UI.VipCard then
+		local vipPrice = math.floor(tonumber(ROBUX.VipPriceRobux) or 249)
+		if shopInfo.vipOwned then
+			setTrackButton(UI.VipCard.button, "Owned", "claimed")
+			UI.VipCard.stroke.Color = UI.Green
+			UI.VipCard.stroke.Transparency = 0.2
+		elseif not shopInfo.vipActive then
+			setTrackButton(UI.VipCard.button, "Coming soon", "locked")
+			UI.VipCard.stroke.Color = UI.Gold
+			UI.VipCard.stroke.Transparency = 0.55
+		else
+			setTrackButton(UI.VipCard.button, "Buy for " .. tostring(vipPrice) .. " Robux", "premium")
+			UI.VipCard.stroke.Color = UI.Gold
+			UI.VipCard.stroke.Transparency = 0.25
 		end
 	end
 end
@@ -15335,6 +15858,10 @@ shopStateEvent.OnClientEvent:Connect(function(state)
 	shopInfo.owned = state.owned or {}
 	shopInfo.bundlesOwned = state.bundlesOwned or {}
 	shopInfo.heldGifts = state.heldGifts or {}
+	shopInfo.vipOwned = state.vipOwned == true
+	if state.vipActive ~= nil then
+		shopInfo.vipActive = state.vipActive == true
+	end
 	if type(state.passClaimed) == "table" then
 		shopInfo.passClaimed = state.passClaimed
 	end
@@ -16159,7 +16686,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="29">
+        <Item class="LocalScript" referent="30">
           <Properties>
             <string name="Name">PoseClient</string>
             <string name="Source"><![CDATA[--[[
@@ -16483,7 +17010,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="30">
+  <Item class="Workspace" referent="31">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>
