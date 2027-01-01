@@ -1008,7 +1008,7 @@ Config.Vip = {
 	Color = Color3.fromRGB(255, 214, 80), -- gold
 	OutlineColor = Color3.fromRGB(22, 14, 4), -- thin dark outline for bright rings
 	ChatColor = Color3.fromRGB(255, 220, 95),
-	LoungeCenter = Vector3.new(2, 0.04, 16.5), -- south-east corner on main deck (clear of pad, boards, spawn & steps)
+	LoungeCenter = Vector3.new(1.5, 0, 14.3), -- elevated south-east terrace (clear of pad, single board, spawn & steps)
 }
 
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it

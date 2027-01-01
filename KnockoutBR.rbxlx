@@ -1024,7 +1024,7 @@ Config.Vip = {
 	Color = Color3.fromRGB(255, 214, 80), -- gold
 	OutlineColor = Color3.fromRGB(22, 14, 4), -- thin dark outline for bright rings
 	ChatColor = Color3.fromRGB(255, 220, 95),
-	LoungeCenter = Vector3.new(2, 0.04, 16.5), -- south-east corner on main deck (clear of pad, boards, spawn & steps)
+	LoungeCenter = Vector3.new(1.5, 0, 14.3), -- elevated south-east terrace (clear of pad, single board, spawn & steps)
 }
 
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it
@@ -2976,103 +2976,285 @@ local function buildLobby()
 		maxDistance = 90, -- not drawn for players in the arena
 	})
 
-	-- VIP Lounge corner: roped-off south-east deck corner with gold rug/trim,
-	-- small sign, and 3 VIP-only seats facing the arena. Clear of the spectate
-	-- pad (-10, 11), spawn (0, 0), steps (+7.5), and both leaderboards.
+	-- Grand VIP Lounge: elevated warm-gold south-east terrace (11.4 x 13.6 studs)
+	-- with red carpet runner, draped gold ropes, gold "VIP" entrance arch, plush
+	-- dark-velvet sofas & armchairs (6 VIP-only seats), round gold-rimmed cocktail
+	-- tables with warm lamps, and a tiered gold chandelier with a warm spotlight.
+	-- Clear of the spectate pad (-10, 11), single LeaderboardFront, spawn (0, 0),
+	-- and back viewing step (+7.5). Non-VIPs can walk through and read the sign.
 	table.clear(vipSeats)
 	local vipCfg = Config.Vip or {}
 	local vipGold = vipCfg.Color or Color3.fromRGB(255, 214, 80)
-	local vipCenter = center + (vipCfg.LoungeCenter or Vector3.new(2, 0.04, 16.5))
+	local brass = Color3.fromRGB(218, 168, 46)
+	local darkMarble = Color3.fromRGB(26, 17, 28)
+	local crimson = Color3.fromRGB(148, 22, 34)
+	local deepVelvet = Color3.fromRGB(52, 20, 34)
+	local espresso = Color3.fromRGB(36, 16, 24)
+	local warmBulb = Color3.fromRGB(255, 228, 145)
+	local vipBase = center + (vipCfg.LoungeCenter or Vector3.new(1.5, 0, 14.3))
 	local vipFolder = Instance.new("Folder")
 	vipFolder.Name = "VipLounge"
 	vipFolder.Parent = lobbyFolder
 
-	local rugW, rugD = 9.4, 8.2
-	makePart("VipRug", Vector3.new(rugW, 0.08, rugD), CFrame.new(vipCenter), Enum.Material.Fabric, Color3.fromRGB(58, 28, 72), false, 0, vipFolder)
-	makePart("VipTrimN", Vector3.new(rugW + 0.2, 0.11, 0.24), CFrame.new(vipCenter + Vector3.new(0, 0.02, -rugD / 2)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
-	makePart("VipTrimS", Vector3.new(rugW + 0.2, 0.11, 0.24), CFrame.new(vipCenter + Vector3.new(0, 0.02, rugD / 2)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
-	makePart("VipTrimE", Vector3.new(0.24, 0.11, rugD + 0.2), CFrame.new(vipCenter + Vector3.new(rugW / 2, 0.02, 0)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
-	makePart("VipTrimW", Vector3.new(0.24, 0.11, rugD + 0.2), CFrame.new(vipCenter + Vector3.new(-rugW / 2, 0.02, 0)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+	local lw, ld, platH = 11.4, 13.6, 0.55
+	local floorY = platH
+	local topCenter = vipBase + Vector3.new(0, floorY, 0)
 
-	-- Gold stanchions and velvet-gold ropes (open entry on the west/north corner).
-	local postH = 2.3
-	local postOffsets = {
-		Vector3.new(-rugW / 2, postH / 2, -rugD / 2),
-		Vector3.new(-rugW / 2, postH / 2, rugD / 2),
-		Vector3.new(rugW / 2, postH / 2, -rugD / 2),
-		Vector3.new(rugW / 2, postH / 2, rugD / 2),
-		Vector3.new(-0.4, postH / 2, -rugD / 2),
-	}
-	for _, off in postOffsets do
-		local post = makePart("VipPost", Vector3.new(0.32, postH, 0.32), CFrame.new(vipCenter + off), Enum.Material.Metal, Color3.fromRGB(228, 178, 42), true, 0, vipFolder)
+	-- Elevated dark-marble terrace with thick gold trim and warm underglow.
+	makePart("VipPlatform", Vector3.new(lw, platH, ld), CFrame.new(vipBase + Vector3.new(0, platH / 2, 0)), Enum.Material.Marble, darkMarble, true, 0, vipFolder)
+	local trimT, trimH = 0.28, 0.16
+	makePart("VipTrimN", Vector3.new(lw + trimT * 2, trimH, trimT), CFrame.new(vipBase + Vector3.new(0, platH - 0.04, -ld / 2)), Enum.Material.Neon, vipGold, false, 0.05, vipFolder)
+	makePart("VipTrimS", Vector3.new(lw + trimT * 2, trimH, trimT), CFrame.new(vipBase + Vector3.new(0, platH - 0.04, ld / 2)), Enum.Material.Neon, vipGold, false, 0.05, vipFolder)
+	makePart("VipTrimE", Vector3.new(trimT, trimH, ld + trimT * 2), CFrame.new(vipBase + Vector3.new(lw / 2, platH - 0.04, 0)), Enum.Material.Neon, vipGold, false, 0.05, vipFolder)
+	makePart("VipTrimW", Vector3.new(trimT, trimH, ld + trimT * 2), CFrame.new(vipBase + Vector3.new(-lw / 2, platH - 0.04, 0)), Enum.Material.Neon, vipGold, false, 0.05, vipFolder)
+
+	-- Subtle thin brass skirt below the neon rim so the platform reads solid & expensive.
+	makePart("VipBaseRimN", Vector3.new(lw + 0.18, 0.22, 0.18), CFrame.new(vipBase + Vector3.new(0, 0.11, -ld / 2)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	makePart("VipBaseRimS", Vector3.new(lw + 0.18, 0.22, 0.18), CFrame.new(vipBase + Vector3.new(0, 0.11, ld / 2)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	makePart("VipBaseRimE", Vector3.new(0.18, 0.22, ld + 0.18), CFrame.new(vipBase + Vector3.new(lw / 2, 0.11, 0)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	makePart("VipBaseRimW", Vector3.new(0.18, 0.22, ld + 0.18), CFrame.new(vipBase + Vector3.new(-lw / 2, 0.11, 0)), Enum.Material.Metal, brass, false, 0, vipFolder)
+
+	-- Entry step + grand red carpet runner leading out toward the lobby center.
+	local entryX = -1.2 -- centered slightly west inside the lounge
+	makePart("VipStep", Vector3.new(4.4, platH * 0.5, 1.3), CFrame.new(vipBase + Vector3.new(entryX, platH * 0.25, -ld / 2 - 0.6)), Enum.Material.Marble, darkMarble, true, 0, vipFolder)
+	makePart("VipStepTrim", Vector3.new(4.5, 0.1, 0.18), CFrame.new(vipBase + Vector3.new(entryX, platH * 0.5 - 0.02, -ld / 2 - 1.25)), Enum.Material.Neon, vipGold, false, 0.05, vipFolder)
+
+	-- Inner crimson velvet rug across the terrace.
+	makePart("VipInnerRug", Vector3.new(lw - 1.6, 0.06, ld - 1.6), CFrame.new(topCenter + Vector3.new(0, 0.03, 0)), Enum.Material.Fabric, crimson, false, 0, vipFolder)
+	makePart("VipRugTrimN", Vector3.new(lw - 1.5, 0.07, 0.16), CFrame.new(topCenter + Vector3.new(0, 0.035, -(ld - 1.6) / 2)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	makePart("VipRugTrimS", Vector3.new(lw - 1.5, 0.07, 0.16), CFrame.new(topCenter + Vector3.new(0, 0.035, (ld - 1.6) / 2)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	makePart("VipRugTrimE", Vector3.new(0.16, 0.07, ld - 1.5), CFrame.new(topCenter + Vector3.new((lw - 1.6) / 2, 0.035, 0)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	makePart("VipRugTrimW", Vector3.new(0.16, 0.07, ld - 1.5), CFrame.new(topCenter + Vector3.new(-(lw - 1.6) / 2, 0.035, 0)), Enum.Material.Metal, brass, false, 0, vipFolder)
+
+	-- Red carpet runner rolling out onto the main lobby floor toward spawn (0, 0).
+	local runnerLen = 7.4
+	local runnerZ = -ld / 2 - 1.25 - runnerLen / 2
+	makePart("VipCarpetRunner", Vector3.new(3.6, 0.06, runnerLen), CFrame.new(vipBase + Vector3.new(entryX, 0.03, runnerZ)), Enum.Material.Fabric, crimson, false, 0, vipFolder)
+	makePart("VipRunnerTrimL", Vector3.new(0.18, 0.075, runnerLen + 0.1), CFrame.new(vipBase + Vector3.new(entryX - 1.85, 0.035, runnerZ)), Enum.Material.Neon, vipGold, false, 0.15, vipFolder)
+	makePart("VipRunnerTrimR", Vector3.new(0.18, 0.075, runnerLen + 0.1), CFrame.new(vipBase + Vector3.new(entryX + 1.85, 0.035, runnerZ)), Enum.Material.Neon, vipGold, false, 0.15, vipFolder)
+	makePart("VipRunnerEnd", Vector3.new(3.88, 0.075, 0.18), CFrame.new(vipBase + Vector3.new(entryX, 0.035, runnerZ - runnerLen / 2)), Enum.Material.Neon, vipGold, false, 0.15, vipFolder)
+
+	-- Gold entrance arch with double-sided dark-velvet & gold "VIP" sign.
+	local archZ = -ld / 2 + 0.25
+	local archLeftX, archRightX = entryX - 2.35, entryX + 2.35
+	local archH = 4.9
+	local beamBotY = archH - 0.4
+	local pillarH = beamBotY - 0.36 -- stops cleanly under the bottom sign beam (no face clipping)
+	for _, ax in { archLeftX, archRightX } do
+		makePart("VipArchBase", Vector3.new(0.78, 0.36, 0.78), CFrame.new(topCenter + Vector3.new(ax, 0.18, archZ)), Enum.Material.Metal, brass, true, 0, vipFolder)
+		makePart("VipArchPillar", Vector3.new(0.46, pillarH, 0.46), CFrame.new(topCenter + Vector3.new(ax, 0.36 + pillarH / 2, archZ)), Enum.Material.Metal, Color3.fromRGB(48, 30, 26), true, 0, vipFolder)
+		makePart("VipArchStrip", Vector3.new(0.5, pillarH - 0.16, 0.12), CFrame.new(topCenter + Vector3.new(ax, 0.36 + pillarH / 2, archZ - 0.22)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+		local orb = makePart("VipArchFinial", Vector3.new(0.55, 0.55, 0.55), CFrame.new(topCenter + Vector3.new(ax, archH + 1.06, archZ)), Enum.Material.Neon, warmBulb, false, 0, vipFolder)
+		orb.Shape = Enum.PartType.Ball
+	end
+	local signW = (archRightX - archLeftX) + 0.6
+	local signPart = makePart("VipArchSign", Vector3.new(signW, 1.15, 0.48), CFrame.new(topCenter + Vector3.new(entryX, archH + 0.22, archZ)), Enum.Material.SmoothPlastic, Color3.fromRGB(26, 14, 24), false, 0, vipFolder)
+	makePart("VipArchBeamTop", Vector3.new(signW + 0.2, 0.16, 0.56), CFrame.new(topCenter + Vector3.new(entryX, archH + 0.84, archZ)), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+	makePart("VipArchBeamBot", Vector3.new(signW + 0.2, 0.14, 0.56), CFrame.new(topCenter + Vector3.new(entryX, beamBotY, archZ)), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local signGui = Instance.new("SurfaceGui")
+		signGui.Name = "VipSignGui_" .. face.Name
+		signGui.Face = face
+		signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		signGui.PixelsPerStud = 48
+		signGui.LightInfluence = 0
+		signGui.Parent = signPart
+		local signPad = Instance.new("UIPadding")
+		signPad.PaddingLeft = UDim.new(0, 14)
+		signPad.PaddingRight = UDim.new(0, 14)
+		signPad.PaddingTop = UDim.new(0, 4)
+		signPad.PaddingBottom = UDim.new(0, 4)
+		signPad.Parent = signGui
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.Text = "★ VIP LOUNGE ★"
+		lbl.TextColor3 = vipGold
+		lbl.TextScaled = true
+		lbl.Parent = signGui
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(28, 16, 4)
+		st.Thickness = 2
+		st.Parent = lbl
+	end
+
+	-- Brass stanchions with heavy bases & slightly draped gold ropes.
+	local postH = 2.15
+	local halfW, halfD = lw / 2 - 0.25, ld / 2 - 0.25
+	local function addPost(off)
+		local base = makePart("VipPostBase", Vector3.new(0.2, 0.72, 0.72), CFrame.new(topCenter + off + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, brass, false, 0, vipFolder)
+		base.Shape = Enum.PartType.Cylinder
+		local post = makePart("VipPost", Vector3.new(0.24, postH, 0.24), CFrame.new(topCenter + off + Vector3.new(0, postH / 2 + 0.1, 0)), Enum.Material.Metal, brass, true, 0, vipFolder)
 		post.CanQuery = true
-		local cap = makePart("VipPostCap", Vector3.new(0.42, 0.42, 0.42), CFrame.new(vipCenter + off + Vector3.new(0, postH / 2 + 0.08, 0)), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+		local cap = makePart("VipPostCap", Vector3.new(0.36, 0.36, 0.36), CFrame.new(topCenter + off + Vector3.new(0, postH + 0.24, 0)), Enum.Material.Neon, vipGold, false, 0, vipFolder)
 		cap.Shape = Enum.PartType.Ball
 	end
-	local function addRope(a, b)
-		local pA, pB = vipCenter + a, vipCenter + b
-		local mid = (pA + pB) / 2
-		local len = (pB - pA).Magnitude
-		makePart("VipRope", Vector3.new(0.14, 0.14, len), CFrame.lookAt(mid, pB), Enum.Material.Neon, vipGold, false, 0.15, vipFolder)
+	local function addDrapedRope(a, b)
+		local segs, sag = 3, 0.28
+		local pA, pB = topCenter + a, topCenter + b
+		for i = 0, segs - 1 do
+			local t0, t1 = i / segs, (i + 1) / segs
+			local s0 = pA:Lerp(pB, t0) - Vector3.new(0, sag * math.sin(t0 * math.pi), 0)
+			local s1 = pA:Lerp(pB, t1) - Vector3.new(0, sag * math.sin(t1 * math.pi), 0)
+			local mid = (s0 + s1) / 2
+			makePart("VipRope", Vector3.new(0.14, 0.14, (s1 - s0).Magnitude + 0.04), CFrame.lookAt(mid, s1), Enum.Material.Neon, vipGold, false, 0.12, vipFolder)
+		end
 	end
-	local ropeY = 1.65
-	addRope(Vector3.new(-rugW / 2, ropeY, rugD / 2), Vector3.new(rugW / 2, ropeY, rugD / 2)) -- south rope
-	addRope(Vector3.new(rugW / 2, ropeY, -rugD / 2), Vector3.new(rugW / 2, ropeY, rugD / 2)) -- east rope
-	addRope(Vector3.new(-0.4, ropeY, -rugD / 2), Vector3.new(rugW / 2, ropeY, -rugD / 2)) -- north rope (leaves west gap to enter)
+	local pNW = Vector3.new(-halfW, 0, -halfD)
+	local pSW = Vector3.new(-halfW, 0, halfD)
+	local pWM = Vector3.new(-halfW, 0, 0)
+	local pNE = Vector3.new(halfW, 0, -halfD)
+	local pSE = Vector3.new(halfW, 0, halfD)
+	local pEM = Vector3.new(halfW, 0, 0)
+	local pSM = Vector3.new(0, 0, halfD)
+	for _, off in { pNW, pWM, pSW, pSM, pSE, pEM, pNE } do
+		addPost(off)
+	end
+	local ry = 1.75
+	local ropeH = Vector3.new(0, ry, 0)
+	addDrapedRope(pNW + ropeH, pWM + ropeH)
+	addDrapedRope(pWM + ropeH, pSW + ropeH)
+	addDrapedRope(pSW + ropeH, pSM + ropeH)
+	addDrapedRope(pSM + ropeH, pSE + ropeH)
+	addDrapedRope(pSE + ropeH, pEM + ropeH)
+	addDrapedRope(pEM + ropeH, pNE + ropeH)
+	-- North shoulder ropes flanking the entrance arch.
+	addDrapedRope(pNW + ropeH, Vector3.new(archLeftX, ry, -halfD))
+	addDrapedRope(Vector3.new(archRightX, ry, -halfD), pNE + ropeH)
 
-	-- 3 plush VIP seats facing the arena (-X).
-	for i, zOff in { -2.4, 0, 2.4 } do
-		local seatPos = vipCenter + Vector3.new(2.2, 0.85, zOff)
-		local seatCf = CFrame.lookAt(seatPos, seatPos + Vector3.new(-1, 0, 0))
+	-- Helper to build a plush dark-leather/velvet VIP seat (armrests + gold trim).
+	local seatIdx = 0
+	local function addPlushSeat(localPos, lookDir, armLeft, armRight)
+		seatIdx += 1
+		local seatWorld = topCenter + localPos
+		local seatCf = CFrame.lookAt(seatWorld, seatWorld + lookDir)
+		-- Dark espresso base plinth + gold rim sitting flush on the rug/platform
+		makePart("VipSeatBase_" .. seatIdx, Vector3.new(2.3, 0.5, 2.2), seatCf * CFrame.new(0, -0.49, 0), Enum.Material.SmoothPlastic, espresso, true, 0, vipFolder)
+		makePart("VipSeatGoldBase_" .. seatIdx, Vector3.new(2.4, 0.1, 2.3), seatCf * CFrame.new(0, -0.77, 0), Enum.Material.Metal, brass, false, 0, vipFolder)
+		-- Real Roblox Seat cushion
 		local seat = Instance.new("Seat")
-		seat.Name = "VipSeat_" .. tostring(i)
+		seat.Name = "VipSeat_" .. tostring(seatIdx)
 		seat.Anchored = true
 		seat.CanCollide = true
-		seat.Size = Vector3.new(2.1, 0.6, 2.1)
+		seat.Size = Vector3.new(2.2, 0.48, 2.05)
 		seat.CFrame = seatCf
 		seat.Material = Enum.Material.Fabric
-		seat.Color = Color3.fromRGB(78, 32, 92)
+		seat.Color = deepVelvet
 		seat.TopSurface = Enum.SurfaceType.Smooth
 		seat.BottomSurface = Enum.SurfaceType.Smooth
 		seat.Parent = vipFolder
 		table.insert(vipSeats, seat)
-		-- Gold seat frame and backrest facing -X
-		makePart("VipSeatBack_" .. i, Vector3.new(2.1, 1.5, 0.35), seatCf * CFrame.new(0, 0.9, 0.92), Enum.Material.Fabric, Color3.fromRGB(78, 32, 92), true, 0, vipFolder)
-		makePart("VipSeatTrim_" .. i, Vector3.new(2.16, 0.16, 0.4), seatCf * CFrame.new(0, 1.7, 0.92), Enum.Material.Neon, vipGold, false, 0, vipFolder)
+		-- Tufted backrest + gold crest trim
+		makePart("VipSeatBack_" .. seatIdx, Vector3.new(2.26, 1.55, 0.46), seatCf * CFrame.new(0, 0.85, 0.92), Enum.Material.Fabric, deepVelvet, true, 0, vipFolder)
+		makePart("VipSeatCrest_" .. seatIdx, Vector3.new(2.34, 0.16, 0.52), seatCf * CFrame.new(0, 1.66, 0.92), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+		if armLeft then
+			makePart("VipArmL_" .. seatIdx, Vector3.new(0.42, 0.72, 2.15), seatCf * CFrame.new(-1.2, 0.25, 0.05), Enum.Material.Fabric, espresso, true, 0, vipFolder)
+			makePart("VipArmTrimL_" .. seatIdx, Vector3.new(0.46, 0.1, 2.18), seatCf * CFrame.new(-1.2, 0.62, 0.05), Enum.Material.Metal, brass, false, 0, vipFolder)
+		end
+		if armRight then
+			makePart("VipArmR_" .. seatIdx, Vector3.new(0.42, 0.72, 2.15), seatCf * CFrame.new(1.2, 0.25, 0.05), Enum.Material.Fabric, espresso, true, 0, vipFolder)
+			makePart("VipArmTrimR_" .. seatIdx, Vector3.new(0.46, 0.1, 2.18), seatCf * CFrame.new(1.2, 0.62, 0.05), Enum.Material.Metal, brass, false, 0, vipFolder)
+		end
 	end
 
-	-- Compact readable VIP LOUNGE sign above the east rope.
-	local signAnchor = makePart("VipSignAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(vipCenter + Vector3.new(2.4, 4.6, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1, vipFolder)
-	local vGui = Instance.new("BillboardGui")
-	vGui.Name = "VipLoungeLabel"
-	vGui.Adornee = signAnchor
-	vGui.Size = UDim2.fromOffset(124, 28)
-	vGui.MaxDistance = 75
-	vGui.AlwaysOnTop = false
-	vGui.LightInfluence = 0
-	vGui.ResetOnSpawn = false
-	vGui.Parent = signAnchor
-	local vPill = Instance.new("Frame")
-	vPill.Size = UDim2.fromScale(1, 1)
-	vPill.BackgroundColor3 = Color3.fromRGB(22, 16, 36)
-	vPill.BackgroundTransparency = 0.08
-	vPill.BorderSizePixel = 0
-	vPill.Parent = vGui
-	local vCorner = Instance.new("UICorner")
-	vCorner.CornerRadius = UDim.new(0.5, 0)
-	vCorner.Parent = vPill
-	local vStroke = Instance.new("UIStroke")
-	vStroke.Color = vipGold
-	vStroke.Thickness = 2
-	vStroke.Parent = vPill
-	local vText = Instance.new("TextLabel")
-	vText.Size = UDim2.fromScale(1, 1)
-	vText.BackgroundTransparency = 1
-	vText.Font = Enum.Font.GothamBlack
-	vText.Text = "VIP LOUNGE"
-	vText.TextColor3 = vipGold
-	vText.TextSize = 14
-	vText.Parent = vPill
+	-- 6 plush VIP seats: two 2-seat velvet sofas along the east side facing the
+	-- arena (-X), plus two club armchairs along the south side facing north (-Z).
+	-- For lookDir (-1,0,0), seat-local +X is -Z (north) and -X is +Z (south).
+	local sofaBackX = halfW - 1.55
+	addPlushSeat(Vector3.new(sofaBackX, 0.82, -3.6), Vector3.new(-1, 0, 0), false, true) -- Sofa 1 north outer arm
+	addPlushSeat(Vector3.new(sofaBackX, 0.82, -1.4), Vector3.new(-1, 0, 0), true, false) -- Sofa 1 south outer arm
+	addPlushSeat(Vector3.new(sofaBackX, 0.82, 1.0), Vector3.new(-1, 0, 0), false, true) -- Sofa 2 north outer arm
+	addPlushSeat(Vector3.new(sofaBackX, 0.82, 3.2), Vector3.new(-1, 0, 0), true, false) -- Sofa 2 south outer arm
+	addPlushSeat(Vector3.new(-3.3, 0.82, halfD - 1.4), Vector3.new(0, 0, -1), true, true) -- Club chair south-west
+	addPlushSeat(Vector3.new(-0.1, 0.82, halfD - 1.4), Vector3.new(0, 0, -1), true, true) -- Club chair south-east
+
+	-- Two round dark-marble cocktail tables with gold rims + glowing table lamps.
+	for idx, tOff in { Vector3.new(0.85, 0, -2.5), Vector3.new(0.5, 0, 2.0) } do
+		local tBase = topCenter + tOff
+		local ped = makePart("VipTablePed_" .. idx, Vector3.new(1.3, 0.34, 0.34), CFrame.new(tBase + Vector3.new(0, 0.65, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, brass, true, 0, vipFolder)
+		ped.Shape = Enum.PartType.Cylinder
+		local foot = makePart("VipTableFoot_" .. idx, Vector3.new(0.14, 1.35, 1.35), CFrame.new(tBase + Vector3.new(0, 0.08, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, brass, false, 0, vipFolder)
+		foot.Shape = Enum.PartType.Cylinder
+		local rim = makePart("VipTableRim_" .. idx, Vector3.new(0.16, 2.35, 2.35), CFrame.new(tBase + Vector3.new(0, 1.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Neon, vipGold, false, 0.1, vipFolder)
+		rim.Shape = Enum.PartType.Cylinder
+		local top = makePart("VipTableTop_" .. idx, Vector3.new(0.2, 2.15, 2.15), CFrame.new(tBase + Vector3.new(0, 1.32, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Marble, darkMarble, true, 0, vipFolder)
+		top.Shape = Enum.PartType.Cylinder
+		-- Warm gold tabletop lamp
+		local stem = makePart("VipLampStem_" .. idx, Vector3.new(0.55, 0.12, 0.12), CFrame.new(tBase + Vector3.new(0, 1.66, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, brass, false, 0, vipFolder)
+		stem.Shape = Enum.PartType.Cylinder
+		local shade = makePart("VipLampShade_" .. idx, Vector3.new(0.42, 0.62, 0.62), CFrame.new(tBase + Vector3.new(0, 2.02, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Neon, warmBulb, false, 0.1, vipFolder)
+		shade.Shape = Enum.PartType.Cylinder
+		local tLight = Instance.new("PointLight")
+		tLight.Color = warmBulb
+		tLight.Brightness = 1.8
+		tLight.Range = 9
+		tLight.Shadows = false
+		tLight.Parent = shade
+	end
+
+	-- Overhead hollow two-tier gold chandelier with 8 warm bulbs + warm spotlight.
+	local chanPos = topCenter + Vector3.new(0.3, 9.4, 0.2)
+	local chanCenter = makePart("VipChandelierHub", Vector3.new(0.5, 0.85, 0.85), CFrame.new(chanPos + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	chanCenter.Shape = Enum.PartType.Cylinder
+	local chanStem = makePart("VipChandelierStem", Vector3.new(1.1, 0.16, 0.16), CFrame.new(chanPos + Vector3.new(0, -0.05, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, brass, false, 0, vipFolder)
+	chanStem.Shape = Enum.PartType.Cylinder
+	local chanFinial = makePart("VipChandelierFinial", Vector3.new(0.42, 0.42, 0.42), CFrame.new(chanPos + Vector3.new(0, -0.72, 0)), Enum.Material.Neon, warmBulb, false, 0, vipFolder)
+	chanFinial.Shape = Enum.PartType.Ball
+	local function addChandelierRing(radius, yOff, segs, thick, mat, col, prefix)
+		for i = 0, segs - 1 do
+			local a0 = i * (2 * math.pi / segs)
+			local a1 = (i + 1) * (2 * math.pi / segs)
+			local p0 = chanPos + Vector3.new(math.cos(a0) * radius, yOff, math.sin(a0) * radius)
+			local p1 = chanPos + Vector3.new(math.cos(a1) * radius, yOff, math.sin(a1) * radius)
+			makePart(prefix .. i, Vector3.new(thick, thick, (p1 - p0).Magnitude + thick * 0.6), CFrame.lookAt((p0 + p1) / 2, p1), mat, col, false, 0.05, vipFolder)
+		end
+	end
+	addChandelierRing(2.65, -0.35, 16, 0.18, Enum.Material.Neon, vipGold, "VipChanOuter_")
+	addChandelierRing(1.35, 0.0, 12, 0.14, Enum.Material.Metal, brass, "VipChanInner_")
+	for k = 0, 7 do
+		local a = k * (math.pi / 4)
+		local bPos = chanPos + Vector3.new(math.cos(a) * 2.65, -0.68, math.sin(a) * 2.65)
+		local bulb = makePart("VipBulb_" .. k, Vector3.new(0.36, 0.44, 0.36), CFrame.new(bPos), Enum.Material.Neon, warmBulb, false, 0.05, vipFolder)
+		bulb.Shape = Enum.PartType.Ball
+		if k % 2 == 0 then
+			local spokeTop = chanPos + Vector3.new(0, 0.35, 0)
+			local spokeEnd = chanPos + Vector3.new(math.cos(a) * 2.65, -0.35, math.sin(a) * 2.65)
+			makePart("VipChanSpoke_" .. k, Vector3.new(0.08, 0.08, (spokeEnd - spokeTop).Magnitude), CFrame.lookAt((spokeTop + spokeEnd) / 2, spokeEnd), Enum.Material.Metal, brass, false, 0, vipFolder)
+		end
+	end
+	local spotHolder = makePart("VipSpotlight", Vector3.new(0.3, 0.3, 0.3), CFrame.new(chanPos + Vector3.new(0, -0.6, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1, vipFolder)
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Bottom
+	spot.Angle = 110
+	spot.Range = 22
+	spot.Brightness = 3.2
+	spot.Color = Color3.fromRGB(255, 212, 120)
+	spot.Shadows = false
+	spot.Parent = spotHolder
+
+	-- Subtle warm gold ambient sparkle drift (very low rate, phone-friendly).
+	local sparkleHost = makePart("VipSparkles", Vector3.new(lw - 2, 0.2, ld - 2), CFrame.new(topCenter + Vector3.new(0, 1.5, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1, vipFolder)
+	local sp = Instance.new("ParticleEmitter")
+	sp.Color = ColorSequence.new(vipGold, warmBulb)
+	sp.Rate = 4
+	sp.Lifetime = NumberRange.new(2.2, 3.8)
+	sp.Speed = NumberRange.new(0.8, 1.8)
+	sp.EmissionDirection = Enum.NormalId.Top
+	sp.SpreadAngle = Vector2.new(12, 12)
+	sp.LightEmission = 1
+	sp.LightInfluence = 0
+	sp.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.3, 0.2),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sp.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.25, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sp.Parent = sparkleHost
 end
 
 -- The centre core is one big solid cylinder. It is treated as ring 0.
