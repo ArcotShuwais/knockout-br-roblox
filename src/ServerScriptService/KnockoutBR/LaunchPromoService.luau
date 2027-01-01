@@ -38,13 +38,17 @@ local BP = Config.BattlePass or {}
 
 local GRANT_RECEIPT_ID = "launch_s1_first100"
 local CLAIM_ATTEMPTS = 3
-local CLAIM_BACKOFF = { 1, 2 }
+local CLAIM_BACKOFF = { 0.4, 0.8 }
+local OWNERSHIP_ATTEMPTS = 3
+local OWNERSHIP_BACKOFF = { 0.4, 0.8 }
+local GRANT_ATTEMPTS = 3
+local GRANT_BACKOFF = { 0.8, 1.6 }
+local RETRY_POLL_INTERVAL = 5 -- seconds between retries for unsettled online players
 
 local LaunchPromoService = {}
 
 local gameFx = nil
 local promoStore = nil
-local storeFailed = false
 local remainingCache = nil -- nil until DataStore responds at least once
 local promoFull = false
 local claiming = {} -- [Player] = true while claiming
@@ -65,7 +69,7 @@ local function getPromoStore()
 	if promoStore then
 		return promoStore
 	end
-	if storeFailed or not isEnabled() then
+	if not isEnabled() then
 		return nil
 	end
 	local ok, store = pcall(function()
@@ -75,7 +79,7 @@ local function getPromoStore()
 		promoStore = store
 		return promoStore
 	end
-	storeFailed = true
+	-- Never latch storeFailed permanently: transient blips retry on the next call.
 	return nil
 end
 
@@ -243,10 +247,41 @@ local function announceWinner(player, remaining)
 	end
 end
 
+local function checkOwnsGamePassWithRetry(userId, passId)
+	for attempt = 1, OWNERSHIP_ATTEMPTS do
+		local okOwn, owns = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(userId, passId)
+		end)
+		if okOwn then
+			return true, owns == true
+		end
+		if attempt < OWNERSHIP_ATTEMPTS then
+			task.wait(OWNERSHIP_BACKOFF[attempt] or 0.8)
+		end
+	end
+	return false, false
+end
+
+local function grantGiftWithRetry(player)
+	for attempt = 1, GRANT_ATTEMPTS do
+		local granted = Economy.grantGift(player, GRANT_RECEIPT_ID, { Kind = "premium", Id = "launch_promo_s1" }, nil)
+		if granted then
+			return true
+		end
+		if not player.Parent then
+			return false
+		end
+		if attempt < GRANT_ATTEMPTS then
+			task.wait(GRANT_BACKOFF[attempt] or 1.2)
+		end
+	end
+	return false
+end
+
 -- Check and attempt to claim one launch-promo spot for a real player.
 -- Safe to call multiple times; never blocks gameplay or raises errors.
 function LaunchPromoService.tryClaim(player)
-	if not isEnabled() or not player or not player.Parent then
+	if not isEnabled() or not player then
 		return "disabled"
 	end
 	if not player:IsA("Player") or player.UserId <= 0 then
@@ -258,15 +293,15 @@ function LaunchPromoService.tryClaim(player)
 
 	claiming[player] = true
 	local okCall, result = pcall(function()
-		-- Wait for Economy to load this player's profile (does not block gameplay).
+		-- Wait for Economy to load this player's profile (fast 0.05s poll; does not block gameplay).
 		local deadline = os.clock() + 12
 		local pass = Economy.getPass(player)
 		while not pass and player.Parent and os.clock() < deadline do
-			task.wait(0.1)
+			task.wait(0.05)
 			pass = Economy.getPass(player)
 		end
-		if not pass or not player.Parent then
-			return "not_loaded" -- retry on next refresh cycle
+		if not pass then
+			return "not_loaded" -- retry on next quick retry cycle or next join
 		end
 
 		-- If player already owns Premium (GamePass or saved gift), never consume a spot.
@@ -275,15 +310,14 @@ function LaunchPromoService.tryClaim(player)
 			return "already_premium"
 		end
 
-		-- Double-check live GamePass ownership BEFORE claiming a spot so a real buyer
-		-- never uses up one of the 100 spots during join race conditions.
+		-- Double-check live GamePass ownership BEFORE claiming a spot (with quick retries)
+		-- so a real buyer never uses up one of the 100 spots during join race conditions,
+		-- and a single transient Marketplace blip does not make a new player miss the promo.
 		local passId = BP.PremiumGamePassId or 0
 		if passId ~= 0 then
-			local okOwn, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-			end)
+			local okOwn, owns = checkOwnsGamePassWithRetry(player.UserId, passId)
 			if not okOwn then
-				return "ownership_unknown" -- retry later; do not consume a spot blindly
+				return "ownership_unknown" -- retry shortly; do not consume a spot blindly
 			end
 			if owns then
 				settled[player] = true
@@ -302,6 +336,8 @@ function LaunchPromoService.tryClaim(player)
 			return "store_unavailable"
 		end
 
+		-- Proceed even if player.Parent just became nil during a brief visit: once their
+		-- profile loaded, reserving the spot guarantees they keep it on their next join.
 		local outcome, remaining = LaunchPromoService.claimSpotInStore(store, player.UserId, promoLimit())
 		if remaining ~= nil then
 			publishRemaining(remaining)
@@ -311,14 +347,15 @@ function LaunchPromoService.tryClaim(player)
 			settled[player] = true
 			return "full"
 		elseif outcome == "error" then
-			return "store_error" -- retry on periodic loop or next join
+			return "store_error" -- retry shortly or on next join
 		end
 
-		-- outcome is "claimed" or "already_claimed": grant via the exact same saved gift path.
+		-- outcome is "claimed" or "already_claimed": grant via the exact same saved gift path,
+		-- retrying briefly if processDailyLogin just wrote the same player key.
 		local hadPremiumBefore = Economy.hasPremium(player)
-		local granted = Economy.grantGift(player, GRANT_RECEIPT_ID, { Kind = "premium", Id = "launch_promo_s1" }, nil)
+		local granted = grantGiftWithRetry(player)
 		if not granted then
-			return "grant_failed" -- spot stays reserved for this userId; retry next cycle/rejoin
+			return "grant_failed" -- spot stays reserved for this userId; retry shortly/rejoin
 		end
 
 		settled[player] = true
@@ -340,7 +377,7 @@ function LaunchPromoService.start()
 		return
 	end
 
-	-- Initial counter fetch + periodic refresh across all servers (and retry unsettled players).
+	-- Initial counter fetch + periodic cross-server refresh.
 	task.spawn(function()
 		pcall(LaunchPromoService.refreshCount)
 		local interval = math.max(15, tonumber(PROMO.RefreshInterval) or 30)
@@ -349,6 +386,13 @@ function LaunchPromoService.start()
 			if remainingCache == nil or remainingCache > 0 then
 				pcall(LaunchPromoService.refreshCount)
 			end
+		end
+	end)
+
+	-- Fast retry loop for any online player whose initial claim hit a transient error.
+	task.spawn(function()
+		while true do
+			task.wait(RETRY_POLL_INTERVAL)
 			for _, player in Players:GetPlayers() do
 				if not settled[player] and not claiming[player] then
 					task.spawn(LaunchPromoService.tryClaim, player)
