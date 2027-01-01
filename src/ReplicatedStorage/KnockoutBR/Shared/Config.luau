@@ -111,8 +111,11 @@ Config.Shove = {
 
 -- ============================================================================
 -- POWER ORBS
--- Glowing pedestals on the three inner rings. Walk into an orb to grab the
--- ability inside. The orb comes back a few seconds later.
+-- Glowing pedestals on the three inner rings. Each pedestal holds ONE known
+-- ability (see AbilityCycle): the orb takes that ability's colour and shows
+-- its drawn emblem, so no orb is a mystery. Walk into an orb to grab that
+-- ability. The orb comes back a few seconds later; the respawn is the only
+-- limit, because every ability is one-time use.
 -- ============================================================================
 Config.Orbs = {
 	-- How many pedestals sit on each ring. Rings 1-3 are the inner rings.
@@ -123,36 +126,48 @@ Config.Orbs = {
 	PickupHeight = 9, -- studs above/below the pedestal that can still grab it
 	OrbHeight = 4.2, -- studs the glowing orb floats above the floor
 	OrbSize = 3, -- diameter of the glowing orb
-	BaseColor = Color3.fromRGB(60, 66, 120),
-	OrbColor = Color3.fromRGB(120, 240, 255),
+	BaseColor = Color3.fromRGB(60, 66, 120), -- pedestal base (tinted by the ability)
+	OrbColor = Color3.fromRGB(120, 240, 255), -- fallback colour if an ability has none
 	LightBrightness = 2.5,
 	LightRange = 12,
 	BobHeight = 0.25, -- studs the orb bobs up and down
 	BobSpeed = 2, -- bobbing speed
-	AvoidSameAbility = true, -- a new orb never gives the ability you already hold
 	BotSeekChance = 0.4, -- 0-1: chance a wandering bot heads for a free orb
+
+	-- Which ability each pedestal holds, in pedestal order (pedestal 1, 2, 3 ...),
+	-- cycling when there are more pedestals than entries. Change the order to
+	-- move abilities around the arena. Every orb shows its ability colour and emblem.
+	AbilityCycle = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
+	EmblemSize = 54, -- pixels of the drawn emblem badge that floats on each orb
 }
 
 -- ============================================================================
 -- ABILITIES (from Power Orbs)
--- Picking up an orb gives you ONE extra 1-tap button next to SHOVE.
--- Picking up another orb swaps that button to the new ability.
+-- Picking up an orb gives you ONE extra 1-tap button next to SHOVE, in that
+-- ability's colour and emblem. Every ability is ONE-TIME USE: tapping it
+-- spends the charge, the button disappears, and you need another orb. The orb
+-- respawn is the only limit. If nobody is in range the ability is not used up.
+-- Every ability aims at the nearest rival in range, not at where you face.
 -- Every ability also has BotRange: bots only try it when a rival is that close.
 -- ============================================================================
 Config.Abilities = {
 	Order = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
 
-	-- Dash Strike: zip forward through anyone in your path.
+	-- Dash Strike: a short, flat lunge toward the nearest rival. No lift and
+	-- no self knockback. Hard-stops before the arena edge so it can never throw
+	-- you into the void. Hits rivals you pass.
 	DashStrike = {
 		DisplayName = "DASH STRIKE",
 		ShortName = "DASH",
+		Glyph = "dashfist",
 		Color = Color3.fromRGB(80, 210, 255),
 		Sound = "Dash",
-		Cooldown = 6,
-		Distance = 34, -- studs you travel
-		Duration = 0.22, -- seconds the dash lasts
-		Lift = 14, -- upward speed at the start (lets you dash across a gap)
-		HitRadius = 5, -- studs around you that knock rivals aside
+		AimRange = 18, -- studs: nearest rival you can aim the lunge at
+		AimVertical = 8, -- studs above/below you that can be aimed at
+		Distance = 8, -- studs you travel (was 34: short lunge)
+		Duration = 0.2, -- seconds the lunge lasts (8 / 0.2 = 40 studs/s, was 155)
+		EdgeMargin = 7, -- studs inside TotalRadius where the lunge hard-stops
+		HitRadius = 4, -- studs around you that knock rivals aside
 		HitHeight = 8, -- studs above/below you that still get hit
 		Knockback = 62, -- sideways push on rivals you pass
 		Upward = 28,
@@ -161,12 +176,13 @@ Config.Abilities = {
 	},
 
 	-- Ground Slam: hop up, smash down, and blast everyone around you outward.
+	-- Needs a rival within Radius (+ Shove.TargetRadius) to start.
 	GroundSlam = {
 		DisplayName = "GROUND SLAM",
 		ShortName = "SLAM",
+		Glyph = "slam",
 		Color = Color3.fromRGB(255, 150, 60),
 		Sound = "Slam",
-		Cooldown = 8,
 		JumpSpeed = 70, -- upward speed of the hop
 		RiseTime = 0.2, -- seconds the hop is pushed upward
 		SlamSpeed = 68, -- downward speed of the smash (kept low so nobody clips the floor)
@@ -177,16 +193,19 @@ Config.Abilities = {
 		Knockback = 80,
 		Upward = 42,
 		StunTime = 0.45,
-		BotRange = 9,
+		BotRange = 12,
 	},
 
-	-- Tornado Push: send a wide wall of wind forward that sweeps everyone it touches.
+	-- Tornado Push: send a wide wall of wind toward the nearest rival that
+	-- sweeps everyone it touches. Needs a rival within AimRange to start.
 	TornadoPush = {
 		DisplayName = "TORNADO PUSH",
 		ShortName = "TORNADO",
+		Glyph = "tornado",
 		Color = Color3.fromRGB(140, 235, 190),
 		Sound = "Tornado",
-		Cooldown = 9,
+		AimRange = 30, -- studs: nearest rival the wall is aimed at
+		AimVertical = 8, -- studs above/below you that can be aimed at
 		StartOffset = 4, -- studs in front of you where the wall appears
 		Distance = 46, -- studs the wall travels
 		Speed = 36, -- studs per second
@@ -199,22 +218,23 @@ Config.Abilities = {
 		BotRange = 24,
 	},
 
-	-- Magnet Pull: yank the nearest rival in front of you to your feet, then SHOVE.
+	-- Magnet Pull: yank a rival to your feet, then SHOVE. Picks the nearest rival
+	-- in the forward arc, and falls back to the plainly nearest rival in range
+	-- (ignoring the cone) if nobody is in the arc. Needs a rival within Range.
 	MagnetPull = {
 		DisplayName = "MAGNET PULL",
 		ShortName = "MAGNET",
+		Glyph = "magnet",
 		Color = Color3.fromRGB(255, 110, 200),
 		Sound = "Magnet",
-		Cooldown = 5,
 		Range = 26, -- studs the pull reaches
-		ConeDegrees = 130, -- total width of the forward arc
+		ConeDegrees = 130, -- total width of the preferred forward arc
 		VerticalRange = 10, -- studs above/below you that can be pulled
 		TargetRadius = 2.5, -- extra forgiveness around the target
-		PullSpeed = 95, -- studs per second the victim flies toward you
-		StopDistance = 4.5, -- studs in front of you where the victim stops
-		MinHold = 0.06, -- shortest pull time
-		MaxHold = 0.4, -- longest pull time
-		Lift = 6, -- small upward pop at the start of the pull
+		PullSpeed = 110, -- studs per second the victim flies toward you
+		StopDistance = 4.5, -- studs in front of you where the victim stops (inside SHOVE range)
+		MaxHold = 0.5, -- longest pull time before the victim is braked
+		Lift = 2, -- small upward pop at the start of the pull
 		StunTime = 0.38, -- seconds the victim is helpless after arriving (your combo window)
 		BotRange = 24,
 	},
@@ -233,7 +253,7 @@ Config.Coins = {
 	-- (500 / 1000 / 2000). A good round pays roughly 12-20 coins.
 	Elimination = 2, -- coins when your hit causes a ring-out (within KillCreditWindow)
 	RoundWin = 10, -- bonus coins for winning the round (last one standing)
-	OrbPickup = 1, -- coins for each Power Orb you grab
+	OrbPickup = 1, -- coins for each Power Orb you grab (Premium owners get 2: +25% never rounds back to 1)
 	SaveMinInterval = 6, -- seconds between round-end saves, so DataStore is not spammed
 	DataStoreName = "KnockoutBR_Coins_v1", -- DataStore name (change it to start from zero)
 }

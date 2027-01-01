@@ -10,8 +10,8 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | --- | --- |
 | Arena | 8 crumbling rings + core, 224 studs across. A ring drops every 9.5 s after a 2.5 s red warning; the whole floor is gone after about 85 s, so that is the longest a round lasts. |
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
-| 4 abilities (from Power Orbs) | **Dash Strike** (fly 34 studs through rivals), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). |
-| Coins and quests | 2 per ring-out, 10 per win, 1 per orb, plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
+| 4 abilities (from Power Orbs) | **Dash Strike** (short 8-stud lunge that stops before the edge), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). Each orb shows its ability colour and emblem, and every ability is **one-time use** until you grab another orb. |
+| Coins and quests | 2 per ring-out, 10 per win, 1 per orb (2 for Premium owners), plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
 | Shop (the **SHOP** button) | 5 tabs: **Cosmetics**, **Equip**, **Bundles**, **Pass** and **Buy Coins**. The coin balance sits in the header of every tab. |
 | Coin shop (Shop → **Cosmetics** tab) | 11 items for 50–130 coins, plus a rare top shelf at 500, 1000 and 2000 coins. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
@@ -157,7 +157,7 @@ Do **not** paste a script into a different place — the `require` paths in the 
 | Action | Phone | PC (Studio test) |
 | --- | --- | --- |
 | SHOVE (always available) | Big round button, bottom-right corner | **E** or the button |
-| Held Power Orb ability | Second round button right above SHOVE (only shows while you hold an ability) | **Q** or the button |
+| Held Power Orb ability | Second round button right above SHOVE (shows the ability emblem and short name while you hold it; it disappears after one use) | **Q** or the button |
 | Move | Left thumbstick (Roblox default) | WASD |
 | Battle Pass / shop | **PASS** and **SHOP** buttons, top-left | click the same buttons |
 
@@ -174,17 +174,17 @@ What to check, in order:
 
 | Time | What should happen |
 | --- | --- |
-| 0 s | Big gold **3 … 2 … 1** countdown in the middle, tick sound for each number. Top bar shows `ALIVE 12/12`, `ROUND 1`, `--:--`. Under it the coin pill shows `COINS 0` and `+0 THIS ROUND`, and the left side shows three quest lines (for example `KNOCK OUTS 0/3`, `ROUND WINS 0/1`, `ORB GRABS 0/5`). Ten glowing cyan orbs float on pedestals on the three inner rings. |
+| 0 s | Big gold **3 … 2 … 1** countdown in the middle, tick sound for each number. Top bar shows `ALIVE 12/12`, `ROUND 1`, `--:--`. Under it the coin pill shows `COINS 0` and `+0 THIS ROUND`, and the left side shows three quest lines (for example `KNOCK OUTS 0/3`, `ROUND WINS 0/1`, `ORB GRABS 0/5`). Ten glowing orbs float on pedestals on the three inner rings. Each orb has its ability's colour and a drawn emblem (DASH fist, SLAM ground burst, TORNADO swirl, MAGNET U), so you can see what it holds before you grab it. |
 | 3 s | **"SHOVE!"** flash, round timer starts (3:10 counting down), fighters are released. Bots run at each other and go for orbs. |
 | any time | Tap **SHOVE** (or E). A blast ring fires forward. Anyone in the cone gets launched, with a hit sound, screen shake and a white flash. |
-| grab an orb | Walk through a floating orb: it vanishes, a chime plays, a toast shows **"GOT DASH STRIKE!"** (or another name) and a second round button appears above SHOVE in that ability's colour with its short name (DASH / SLAM / TORNADO / MAGNET). The orb comes back after 6 s. |
-| use the ability | Tap the ability button (or Q). It counts down on the button. Check each one: **DASH** zips you forward through rivals; **SLAM** hops, smashes down, bursts a ring and launches everyone nearby outward with a thud and a big shake; **TORNADO** sends a wide glowing wall forward that carries everyone it touches; **MAGNET** shoots a pink beam to the nearest rival in front, yanks them to your feet, and your SHOVE then sends them flying. |
-| grab a second orb | The ability button swaps to a different ability and is ready to use right away. |
+| grab an orb | Walk through a floating orb: it vanishes, a chime plays, a toast shows **"GOT DASH STRIKE!"** (or another name) and a second round button appears above SHOVE in that ability's colour with the same emblem and its short name (DASH / SLAM / TORNADO / MAGNET). The orb comes back after 6 s with the same ability. |
+| use the ability | Tap the ability button (or Q). Every ability is one-time use: it fires once, the button disappears and you need another orb. It aims at the nearest rival in range, not where you face. If nobody is in range it is **not** used up and the screen shows `NO TARGET IN RANGE`. Check each one: **DASH** lunges 8 studs toward the nearest rival and knocks aside anyone passed, and stops before the arena edge; **SLAM** hops, smashes down, bursts a ring and launches everyone nearby outward with a thud and a big shake; **TORNADO** sends a wide glowing wall toward the nearest rival that carries everyone it touches; **MAGNET** shoots a pink beam to the nearest rival in the forward arc (or the nearest in range if nobody is in the arc), yanks them to your feet inside SHOVE range, and your SHOVE then sends them flying. |
+| grab a second orb | The ability button swaps to the new orb's ability, emblem and short name, ready to use right away. |
 | ~7 s | The outer ring turns bright red, shakes, and "FLOOR CRUMBLING!" + three ticks play. |
 | ~9.5 s | That ring drops into the void with a thud and a small shake. The next ring gets its warning ~7 s later, and so on every 9.5 s. When ring 3 drops, the orbs on it fall too. |
 | when you fall | The screen shows "KNOCKED OUT!" and you hear a falling whoosh. The camera then follows the fight until the next round. |
 | last one standing | Winner is teleported to a gold podium above the centre. Banner shows **"YOU WIN!"** or **"<Name> WINS!"** for 3 s, with a victory fanfare. A real winner gets 10 coins (13 with Premium) and quest progress toward `ROUND WINS`. |
-| earn coins | Grab an orb (1 coin), knock out a rival (2 coins) or win a round (10 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
+| earn coins | Grab an orb (1 coin, 2 for Premium), knock out a rival (2 coins) or win a round (10 coins). A short coin chime plays and a small `+N` floats up beside the coin pill. `COINS` keeps the session total and `+N THIS ROUND` counts only this round. Bots never earn coins. |
 | finish a quest | When a quest line reaches its goal (for example `KNOCK OUTS 3/3`), a toast shows `QUEST DONE! +30 COINS`, the reward is added, and that line is swapped for a new quest with 0 progress. |
 | +3 s | Arena and orbs reset, new bots, **ROUND 2** countdown. `+N THIS ROUND` goes back to 0. Quests and quest progress carry over to the next round; the `COINS` total never goes down. |
 
@@ -275,20 +275,20 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | SHOVE cooldown | `Shove.Cooldown` (2.5 s). Bot cooldowns: `Bot.ShoveCooldownMin/Max`. |
 | How many orbs and where | `Orbs.SpotsPerRing` = `{ [1] = 2, [2] = 4, [3] = 4 }` → 10 orbs. Keep the total between 8 and 12. |
 | Orb respawn time | `Orbs.RespawnTime` (6 s) |
-| Orb pickup reach / look | `Orbs.PickupRadius` (4), `Orbs.PickupHeight` (9), `Orbs.OrbHeight`, `Orbs.OrbSize`, `Orbs.OrbColor`, `Orbs.LightBrightness`, `Orbs.LightRange` |
-| Can an orb give the ability you already hold? | `Orbs.AvoidSameAbility` (true = it never does) |
+| Orb pickup reach / look | `Orbs.PickupRadius` (4), `Orbs.PickupHeight` (9), `Orbs.OrbHeight`, `Orbs.OrbSize`, `Orbs.LightBrightness`, `Orbs.LightRange`, `Orbs.EmblemSize` (54 px emblem badge). Each orb is coloured by its ability (`Abilities.<Ability>.Color`). |
+| Which ability each orb holds | `Orbs.AbilityCycle` = `{ "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" }`, in pedestal order and cycling over the 10 pedestals |
 | Do bots go for orbs? | `Orbs.BotSeekChance` (0.4; set 0 to switch off) |
-| **Dash Strike** | `Abilities.DashStrike`: `Distance` (34), `Duration` (0.22 s), `Lift` (14), `HitRadius` (5), `Knockback` (62), `Upward` (28), `Cooldown` (6), `StunTime` (0.38) |
-| **Ground Slam** | `Abilities.GroundSlam`: `Radius` (15), `Knockback` (80), `Upward` (42), `Cooldown` (8), `JumpSpeed` (70), `RiseTime` (0.2 s), `SlamSpeed` (68), `FallTime` (0.09 s), `StunTime` (0.45) |
-| **Tornado Push** | `Abilities.TornadoPush`: `HalfWidth` (8), `Distance` (46), `Speed` (36), `Knockback` (62), `Upward` (24), `Cooldown` (9), `StunTime` (0.4) |
-| **Magnet Pull** | `Abilities.MagnetPull`: `Range` (26), `ConeDegrees` (130), `PullSpeed` (95), `StopDistance` (4.5), `StunTime` (0.38 — your combo window), `Cooldown` (5) |
-| Ability button name / colour / sound | `Abilities.<Ability>.ShortName`, `.Color`, `.Sound`, `.DisplayName` |
+| **Dash Strike** | `Abilities.DashStrike`: `AimRange` (18), `Distance` (8), `Duration` (0.2 s = 40 studs/s), `EdgeMargin` (7 studs inside `TotalRadius`), `HitRadius` (4), `Knockback` (62), `Upward` (28), `StunTime` (0.38). One-time use, no cooldown |
+| **Ground Slam** | `Abilities.GroundSlam`: `Radius` (15), `Knockback` (80), `Upward` (42), `JumpSpeed` (70), `RiseTime` (0.2 s), `SlamSpeed` (68), `FallTime` (0.09 s), `StunTime` (0.45). One-time use, no cooldown |
+| **Tornado Push** | `Abilities.TornadoPush`: `AimRange` (30), `HalfWidth` (8), `Distance` (46), `Speed` (36), `Knockback` (62), `Upward` (24), `StunTime` (0.4). One-time use, no cooldown |
+| **Magnet Pull** | `Abilities.MagnetPull`: `Range` (26), `ConeDegrees` (130; falls back to the nearest rival in range), `PullSpeed` (110), `StopDistance` (4.5, inside SHOVE range), `MaxHold` (0.5 s), `StunTime` (0.38 — your combo window). One-time use, no cooldown |
+| Ability button name / emblem / colour / sound | `Abilities.<Ability>.ShortName`, `.Glyph`, `.Color`, `.Sound`, `.DisplayName` |
 | When bots try an ability | `Abilities.<Ability>.BotRange` |
 | Crumbles per round | `Crumble.Interval` (9.5 s, keep 8–11), `Crumble.WarningTime` (2.5 s) |
 | Premium perks | `BattlePass.PremiumPerks.CoinMultiplier` (1.25), `BattlePass.PremiumPerks.XpMultiplier` (1.2) |
 | Arena size | `Arena.CoreRadius`, `Arena.RingCount`, `Arena.TileDepth` — keep `CoreRadius + RingCount * TileDepth == TotalRadius` (the game checks this on start) |
 | Fighter count | `Round.Fighters` (12) |
-| Coins per elimination / round win / orb | `Coins.Elimination` (2), `Coins.RoundWin` (10), `Coins.OrbPickup` (1) |
+| Coins per elimination / round win / orb | `Coins.Elimination` (2), `Coins.RoundWin` (10), `Coins.OrbPickup` (1; Premium owners get 2 because the +25% orb perk pays a minimum +1) |
 | Coin save throttle / DataStore name | `Coins.SaveMinInterval` (6 s between round-end saves), `Coins.DataStoreName` (`"KnockoutBR_Coins_v1"`; change it to start everyone from zero). The default save record `DEFAULT_SAVE = { coins = 0 }` is at the top of `Economy.luau`. |
 | Quests active at once | `Quests.ActiveCount` (3). Keep it at or below the number of quests in the pool. |
 | Quest pool and rewards | `Quests.Pool` — `Knockouts3` (knock out 3 → 30), `Knockouts6` (6 → 60), `Wins1` (win 1 round → 40), `Wins2` (win 2 rounds → 90), `Orbs5` (grab 5 orbs → 20), `Orbs10` (10 → 45). Add or edit entries freely; `label` is the HUD text and `kind` must be `Eliminations`, `RoundWins` or `OrbPickups`. |
@@ -319,13 +319,13 @@ How the numbers fit together, so rounds stay about 80–95 seconds:
   - `push(target, direction, power, upward, stunTime)` is `launch` along a flat direction. The upward part is never negative, so no push can drive anyone down into the floor.
   - `findTargets(...)` is the forward-cone hit test (used by SHOVE and by Magnet Pull). `credit(...)` records the last hitter for the 5-second ring-out credit. `cancel(fighter)` stops a launch and gives control back (ring-out, podium).
   - `tryShove(attacker, fighters)` checks the fighter is alive, not stunned and off cooldown, then hits up to 3 fighters in the cone. Cool-downs are kept on the server.
-- `Abilities` — the four orb abilities. `Abilities.use(fighter, fighters)` checks the fighter, the round, the stun state and the ability cool-down, then runs one of:
-  - **Dash Strike** — a forward `launch` at `Distance / Duration` for `Duration`, with a loop that knocks aside anyone passed (once per dash) and leaves a short streak.
+- `Abilities` — the four orb abilities. `Abilities.use(fighter, fighters)` checks the fighter, the round and the stun state, picks the nearest rival in range, then runs one of:
+  - **Dash Strike** — a short flat `launch` toward the nearest rival at `Distance / Duration` (8 studs in 0.2 s, no lift), with a loop that knocks aside anyone passed (once per dash), leaves a short streak and cancels the dash at `TotalRadius - EdgeMargin` so it cannot go off the edge.
   - **Ground Slam** — a short upward `launch`, then a short, gentle downward `launch` (gravity finishes the fall, so the feet cannot clip the floor). When the feet are back at floor height it draws the shockwave ring and pushes everyone inside `Radius` outward.
   - **Tornado Push** — two see-through wall parts move forward 46 studs at 36 studs/s. Any fighter inside the wall is pushed along with it (once per wall).
-  - **Magnet Pull** — finds the nearest rival in the forward arc, launches them toward you, brakes them at `StopDistance` and stuns them for `StunTime`. If nobody is in reach it does not start the cooldown.
-  - `giveRandom(fighter)` picks a random ability, avoids repeating the one you hold, and makes the new one ready to use.
-- `OrbService` — builds a dark pedestal and a glowing, bobbing orb on tile centres of rings 1–3. While the round is active a Heartbeat loop checks every fighter (players and bots) against every active orb, hides a grabbed orb for `RespawnTime` seconds, and calls back to the round manager. `onRingDrop` lets pedestals on a crumbled ring fall too. `getSeekPoint` gives bots the nearest safe orb.
+  - **Magnet Pull** — finds the nearest rival in the forward arc (or the nearest rival in range if the arc is empty), launches them toward you, steers them to `StopDistance` each frame, then brakes them and stuns them for `StunTime`.
+  - On success the charge is spent (`fighter.ability = nil`): every ability is one-time use, and the HUD removes the button. If no rival is in range the ability returns `noTarget`, keeps the charge, and the HUD shows `NO TARGET IN RANGE`. `Abilities.give(fighter, abilityId)` gives the ability held by the orb that was touched.
+- `OrbService` — builds a pedestal and a glowing, bobbing orb on tile centres of rings 1–3. Each pedestal's ability comes from `Orbs.AbilityCycle`; the orb takes that ability's colour and carries a drawn emblem badge (a `BillboardGui` tile with white bars), and the pedestal is tinted to match. While the round is active a Heartbeat loop checks every fighter (players and bots) against every active orb, hides a grabbed orb for `RespawnTime` seconds, and calls back to the round manager. `onRingDrop` lets pedestals on a crumbled ring fall too. `getSeekPoint` gives bots the nearest safe orb.
 - `BotService` — builds each bot from a random `HumanoidDescription`, gives it a random name, and runs its AI 10 times a second: chase and shove the nearest rival; use a held ability when a rival is inside that ability's `BotRange`; walk between safe spots inside `safeRadius × 0.6` (sometimes toward a free orb); retreat to the centre past `safeRadius × 0.8`; never chase onto a doomed ring.
 - `Economy` — coins and quests for real players only. `addCoins` and `addProgress` are called from the same three server events: ring-out credit (`eliminate`), orb pickup (`onOrbPickup`) and round win (`finishRound`). It sends `Coins` and `QuestComplete` messages to that one player. On join it loads the saved total with `GetAsync`, then adds it to anything already earned; at round end it saves every player (throttled by `Coins.SaveMinInterval`); on leaving it saves once more, waiting briefly for a load that is still running so a fresh save cannot overwrite saved coins with zero. Every DataStore call is in `pcall`: with API access off the game runs on session coins, and a failed save never changes the in-memory total. `resetRound()` sets "coins this round" back to 0; quest progress carries over between rounds.
 - `BattlePass` — pass XP, claims, Premium ownership, the cosmetic effects (section 10) and which pose a character should hold (the `Pose` attribute; `PoseClient` draws it).
@@ -479,7 +479,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Owner of all 3 bundles joins | 2350 coins once; still 2350 after rejoining |
 | Coin pack test purchases (Studio) | Prompts showed 300 / 800 / 2000 coins at 49 / 99 / 199 Robux; test purchases paid 300, 800 and 2000 coins once each; still 3100 coins and 3 receipts after rejoining |
 | 8-ring arena | 12 spawns and 10 orbs in place; rings drop every 9.5 s from the outside in. Natural rounds with 11 bots and an idle player ended after 38-46 s, because the bots knock each other out before the floor runs out. With two fighters held on the core to the end, the core dropped at 85.6 s and the podium came at 86.7 s |
-| Premium perks (owner / free) | Knockout 3 / 2, round win 13 / 10, orb 1 / 1 (1.25 rounds back to 1), quests 38 / 30, 50 / 40, 25 / 20, 75 / 60; pass XP 24 / 20, 120 / 100, 48 / 40 |
+| Premium perks (owner / free) | Knockout 3 / 2, round win 13 / 10, orb 1 / 1 (fixed after this test: an orb now pays 2 for Premium owners), quests 38 / 30, 50 / 40, 25 / 20, 75 / 60; pass XP 24 / 20, 120 / 100, 48 / 40 |
 | Perks strip | Fits at 705x338 and on desktop; the tier track scrolls inside its own box |
 | Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
@@ -489,6 +489,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 
 Not tested yet:
 
+- The 1 January evening code changes (written on Freebuff, not opened in Studio yet): ability-coloured orbs with drawn emblems, one-time-use abilities and the `NO TARGET IN RANGE` cue, nearest-rival aiming for every ability, the new Magnet Pull pull-to-feet, the 8-stud edge-safe Dash Strike, and the 2-coin orb payout for Premium owners. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.
 

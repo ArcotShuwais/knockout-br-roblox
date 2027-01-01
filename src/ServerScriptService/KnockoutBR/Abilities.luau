@@ -2,24 +2,32 @@
 	SHOVE OFF! - Abilities (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.Abilities
 
-	The four Power Orb abilities. A fighter holds at most ONE ability at a time
+	The four Power Orb abilities. Each orb holds ONE known ability (see
+	Config.Orbs.AbilityCycle). A fighter holds at most ONE ability at a time
 	(fighter.ability). Picking up another orb swaps it.
 
-	  1. DashStrike  - fly forward and knock aside anyone in the path.
+	  1. DashStrike  - short low lunge toward the nearest rival, knock aside anyone in the path.
 	  2. GroundSlam  - hop up, smash down, blast everyone nearby outward.
-	  3. TornadoPush - send a wide wind wall forward that sweeps everyone it touches.
-	  4. MagnetPull  - yank the nearest rival in front of you to your feet, then SHOVE.
+	  3. TornadoPush - send a wide wind wall toward the nearest rival that sweeps everyone it touches.
+	  4. MagnetPull  - yank the nearest rival to your feet, then SHOVE.
 
-	The server runs every ability. It checks the fighter, the cool-down and the
-	stun state, and it does every hit check. Knockback always goes through
-	ShoveService.launch / push, so it behaves exactly like a basic SHOVE.
+	Every ability is ONE-TIME USE: a successful tap spends the charge
+	(fighter.ability becomes nil), the HUD button disappears, and the player
+	must grab another orb. If nobody is in range the ability is NOT used up.
+
+	Every ability aims at the nearest valid rival in range, not at wherever the
+	player happens to face. Slope: none.
+
+	The server runs every ability. It checks the fighter and the stun state, and
+	it does every hit check. Knockback always goes through ShoveService.launch /
+	push, so it behaves exactly like a basic SHOVE.
 
 	RoundManager calls:
 		Abilities.configure({ isActive = fn, onHit = fn(attacker, victim, abilityId), onImpact = fn(fighter, abilityId) })
 		Abilities.reset()
-		Abilities.giveRandom(fighter) -> abilityId
-		Abilities.use(fighter, fighters) -> ok, abilityId
-		Abilities.getCooldownLeft(fighter) -> seconds
+		Abilities.give(fighter, abilityId) -> abilityId
+		Abilities.use(fighter, fighters) -> ok, abilityId, reason
+		Abilities.getCooldownLeft(fighter) -> seconds (always 0: one-time use)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,9 +42,7 @@ local Workspace = game:GetService("Workspace")
 
 local Abilities = {}
 
-local readyAt = {} -- [fighter.id] = os.clock() time when the held ability is ready again
 local hooks = nil -- { isActive = fn, onHit = fn, onImpact = fn }
-local rng = Random.new()
 
 -- ============================================================================
 -- Setup and bookkeeping
@@ -46,21 +52,16 @@ function Abilities.configure(newHooks)
 	hooks = newHooks
 end
 
--- Forget every ability cool-down (call at the start of each round).
+-- Called at the start of each round. Nothing to clear: every charge is on the
+-- fighter and there are no ability cool-downs any more.
 function Abilities.reset()
-	table.clear(readyAt)
+	-- Kept so RoundManager can call it safely.
 end
 
 -- Seconds until this fighter's held ability is ready (0 = ready now).
-function Abilities.getCooldownLeft(fighter)
-	if not fighter.ability then
-		return 0
-	end
-	local left = (readyAt[fighter.id] or 0) - os.clock()
-	if left < 0 then
-		return 0
-	end
-	return left
+-- Abilities are one-time use, so the answer is always 0.
+function Abilities.getCooldownLeft(_fighter)
+	return 0
 end
 
 local function isRoundActive()
@@ -90,47 +91,50 @@ local function hitVictim(attacker, victim, abilityId, direction, power, upward, 
 	reportHit(attacker, victim, abilityId)
 end
 
--- Give a fighter a random ability. By default the new orb never gives the
--- same ability the fighter already holds, so every pickup feels like a swap.
-function Abilities.giveRandom(fighter)
-	local choices = {}
-	for _, abilityId in A.Order do
-		if not (Config.Orbs.AvoidSameAbility and fighter.ability == abilityId) then
-			table.insert(choices, abilityId)
-		end
-	end
-	if #choices == 0 then
-		for _, abilityId in A.Order do
-			table.insert(choices, abilityId)
-		end
-	end
-	local previous = fighter.ability
-	fighter.ability = choices[rng:NextInteger(1, #choices)]
-	if fighter.ability ~= previous then
-		readyAt[fighter.id] = 0 -- a fresh orb is ready to use right away
-	end
+-- Give a fighter the ability from the orb they just touched.
+function Abilities.give(fighter, abilityId)
+	fighter.ability = abilityId
 	return fighter.ability
+end
+
+-- Nearest targetable rival within range, ignoring where the caster faces.
+-- Returns the findTargets hit entry { fighter, distance, flat } or nil.
+local function findNearest(fighters, origin, range, verticalRange, targetRadius, exclude)
+	local hits = ShoveService.findTargets(fighters, origin, Vector3.new(1, 0, 0), {
+		range = range,
+		coneDegrees = 360, -- full circle: no facing check
+		verticalRange = verticalRange,
+		targetRadius = targetRadius or 0,
+		maxTargets = 1,
+	}, exclude)
+	return hits[1]
 end
 
 -- ============================================================================
 -- 1. Dash Strike
 -- ============================================================================
 
-local function startDashStrike(fighter, fighters, now)
+local function startDashStrike(fighter, fighters, _now)
 	local cfg = A.DashStrike
 	local root = fighter.root
-	local direction = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+	local origin = root.Position
+	local forward = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
 
-	readyAt[fighter.id] = now + cfg.Cooldown
+	-- Aim at the nearest rival in range; never fire into empty space.
+	local hit = findNearest(fighters, origin, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
+	if not hit then
+		return false
+	end
+	local direction = ShoveService.flatDirection(hit.flat, forward)
 
-	-- Fly forward with the same LinearVelocity helper that knockback uses.
+	-- Short, flat lunge: no upward lift and no self knockback.
 	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
-	local velocity = direction * speed + Vector3.new(0, cfg.Lift, 0)
-	if not ShoveService.launch(fighter, velocity, cfg.Duration, 0.05) then
-		readyAt[fighter.id] = 0
+	if not ShoveService.launch(fighter, direction * speed, cfg.Duration, 0.02) then
 		return false
 	end
 	local token = fighter.knockToken
+	local center = Config.Arena.Center
+	local maxRadius = Config.Arena.TotalRadius - cfg.EdgeMargin
 
 	task.spawn(function()
 		local startedAt = os.clock()
@@ -145,8 +149,16 @@ local function startDashStrike(fighter, fighters, now)
 			end
 			local position = currentRoot.Position
 
+			-- Hard stop before the arena edge: the dash can never carry the
+			-- caster past TotalRadius - EdgeMargin or into the void.
+			local fromCenter = Vector3.new(position.X - center.X, 0, position.Z - center.Z)
+			if fromCenter.Magnitude >= maxRadius then
+				ShoveService.cancel(fighter)
+				break
+			end
+
 			-- Leave a short streak behind us every few studs.
-			if (position - lastTrailPosition).Magnitude >= 4 then
+			if (position - lastTrailPosition).Magnitude >= 3 then
 				ShoveService.createBeam(
 					lastTrailPosition + Vector3.new(0, 3, 0),
 					position + Vector3.new(0, 3, 0),
@@ -191,16 +203,19 @@ end
 -- 2. Ground Slam
 -- ============================================================================
 
-local function startGroundSlam(fighter, fighters, now)
+local function startGroundSlam(fighter, fighters, _now)
 	local cfg = A.GroundSlam
 	local root = fighter.root
 	local startPosition = root.Position
 
-	readyAt[fighter.id] = now + cfg.Cooldown
+	-- Needs at least one rival inside the blast radius to spend the charge.
+	local near = findNearest(fighters, root.Position, cfg.Radius, cfg.Height, Shove.TargetRadius, fighter)
+	if not near then
+		return false
+	end
 
 	-- Hop up. PlatformStand stays on until after the smash.
 	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25) then
-		readyAt[fighter.id] = 0
 		return false
 	end
 
@@ -288,14 +303,18 @@ local function newWallPart(name, size, color, transparency, folder)
 	return part
 end
 
-local function startTornadoPush(fighter, fighters, now)
+local function startTornadoPush(fighter, fighters, _now)
 	local cfg = A.TornadoPush
 	local root = fighter.root
-	local direction = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
 	local floorY = root.Position.Y - 3 -- roughly the floor height under the caster
-	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
 
-	readyAt[fighter.id] = now + cfg.Cooldown
+	-- Aim the wall at the nearest rival in range; never fire into empty space.
+	local hit = findNearest(fighters, root.Position, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
+	if not hit then
+		return false
+	end
+	local direction = ShoveService.flatDirection(hit.flat, ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0)))
+	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
 
 	-- Two see-through walls: a wide coloured one and a bright thin core,
 	-- so the wall reads clearly on a small phone screen.
@@ -367,7 +386,7 @@ end
 -- 4. Magnet Pull
 -- ============================================================================
 
-local function startMagnetPull(fighter, fighters, now)
+local function startMagnetPull(fighter, fighters, _now)
 	local cfg = A.MagnetPull
 	local root = fighter.root
 	local origin = root.Position
@@ -381,45 +400,70 @@ local function startMagnetPull(fighter, fighters, now)
 		targetRadius = cfg.TargetRadius,
 		maxTargets = 1,
 	}, fighter)
+	if #hits == 0 then
+		-- Nobody in the arc: fall back to the plainly nearest rival in range,
+		-- ignoring the cone, so the pull still works on the first tap.
+		hits = ShoveService.findTargets(fighters, origin, forward, {
+			range = cfg.Range,
+			coneDegrees = 360,
+			verticalRange = cfg.VerticalRange,
+			targetRadius = cfg.TargetRadius,
+			maxTargets = 1,
+		}, fighter)
+	end
 	local target = hits[1] and hits[1].fighter
 	if not target then
-		return false -- nothing in reach: no cool-down, the button stays ready
+		return false -- nothing in reach: the charge is kept
 	end
 
-	readyAt[fighter.id] = now + cfg.Cooldown
-	ShoveService.credit(fighter, target, now)
+	ShoveService.credit(fighter, target, os.clock())
 
 	local targetRoot = target.root
 	local delta = origin - targetRoot.Position
 	local flat = Vector3.new(delta.X, 0, delta.Z)
-	local distance = flat.Magnitude
 	local direction = ShoveService.flatDirection(flat, -forward) -- from the victim toward the caster
 
-	-- How far the victim flies, and how long the pull lasts.
-	local travel = math.max(0, distance - cfg.StopDistance)
-	local hold = math.clamp(travel / cfg.PullSpeed, cfg.MinHold, cfg.MaxHold)
-	local speed = math.min(cfg.PullSpeed, travel / hold)
-	local lift = cfg.Lift * math.clamp(travel / 6, 0, 1)
+	-- Clear effect: a bright beam from chest to chest and a flash on the victim.
+	ShoveService.createBeam(origin + Vector3.new(0, 3, 0), targetRoot.Position + Vector3.new(0, 3, 0), cfg.Color, 2.2, 0.3, 0.1)
+	ShoveService.createBlast(targetRoot.Position + Vector3.new(0, 2, 0), cfg.Color, 1.5, 5.5, 0.25)
 
 	-- 1. Yank them in (this replaces any knockback already running on them).
-	if ShoveService.launch(target, direction * speed + Vector3.new(0, lift, 0), hold, 0) then
-		local token = target.knockToken
-		-- Visual: a bright beam from chest to chest and a small flash on the victim.
-		ShoveService.createBeam(origin + Vector3.new(0, 3, 0), targetRoot.Position + Vector3.new(0, 3, 0), cfg.Color, 2.2, 0.3, 0.1)
-		ShoveService.createBlast(targetRoot.Position + Vector3.new(0, 2, 0), cfg.Color, 1.5, 5.5, 0.25)
-		reportHit(fighter, target, "MagnetPull")
-
-		-- 2. Brake them at your feet, then hold them still for the SHOVE combo.
-		task.delay(hold, function()
-			if not isRoundActive() or not ShoveService.isTargetable(target) then
-				return
-			end
-			if target.knockToken ~= token then
-				return -- they got hit by something else in the meantime
-			end
-			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
-		end)
+	if not ShoveService.launch(target, direction * cfg.PullSpeed + Vector3.new(0, cfg.Lift, 0), cfg.MaxHold, 0) then
+		return false
 	end
+	local token = target.knockToken
+	reportHit(fighter, target, "MagnetPull")
+
+	-- 2. Steer the victim toward a spot in SHOVE range of the caster until they
+	-- arrive, then brake them and hold them still for the SHOVE combo.
+	task.spawn(function()
+		local startedAt = os.clock()
+		while isRoundActive() and ShoveService.isTargetable(target) and target.knockToken == token do
+			local casterRoot = fighter.root
+			local victimRoot = target.root
+			if not casterRoot or not casterRoot.Parent or not victimRoot or not victimRoot.Parent then
+				break
+			end
+			local fromCaster = victimRoot.Position - casterRoot.Position
+			local flatOffset = Vector3.new(fromCaster.X, 0, fromCaster.Z)
+			if flatOffset.Magnitude <= cfg.StopDistance + 0.5 then
+				break -- close enough to SHOVE
+			end
+			if os.clock() - startedAt >= cfg.MaxHold then
+				break
+			end
+			local toCaster = ShoveService.flatDirection(-flatOffset, -forward)
+			local constraint = victimRoot:FindFirstChild("LaunchVelocity")
+			if constraint and constraint:IsA("LinearVelocity") then
+				constraint.VectorVelocity = toCaster * cfg.PullSpeed + Vector3.new(0, cfg.Lift, 0)
+			end
+			RunService.Heartbeat:Wait()
+		end
+
+		if isRoundActive() and ShoveService.isTargetable(target) and target.knockToken == token then
+			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
+		end
+	end)
 
 	return true
 end
@@ -428,7 +472,8 @@ end
 -- Use the held ability
 -- ============================================================================
 
--- Try to use "fighter"'s held ability. Returns: success (boolean), abilityId
+-- Try to use "fighter"'s held ability.
+-- Returns: success (boolean), abilityId, reason ("noTarget" when nobody is in range)
 function Abilities.use(fighter, fighters)
 	if not ShoveService.isTargetable(fighter) then
 		return false, nil
@@ -445,25 +490,24 @@ function Abilities.use(fighter, fighters)
 		return false, nil
 	end
 
-	local now = os.clock()
-	if (readyAt[fighter.id] or 0) > now then
-		return false, nil -- still on cool-down
-	end
-
 	local started = false
 	if abilityId == "DashStrike" then
-		started = startDashStrike(fighter, fighters, now)
+		started = startDashStrike(fighter, fighters, os.clock())
 	elseif abilityId == "GroundSlam" then
-		started = startGroundSlam(fighter, fighters, now)
+		started = startGroundSlam(fighter, fighters, os.clock())
 	elseif abilityId == "TornadoPush" then
-		started = startTornadoPush(fighter, fighters, now)
+		started = startTornadoPush(fighter, fighters, os.clock())
 	elseif abilityId == "MagnetPull" then
-		started = startMagnetPull(fighter, fighters, now)
+		started = startMagnetPull(fighter, fighters, os.clock())
 	end
 
 	if not started then
-		return false, nil
+		return false, abilityId, "noTarget" -- keep the charge
 	end
+
+	-- One-time use: the charge is spent and the button goes away until the
+	-- player grabs another orb.
+	fighter.ability = nil
 	return true, abilityId
 end
 

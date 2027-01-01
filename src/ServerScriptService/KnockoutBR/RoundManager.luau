@@ -264,8 +264,16 @@ performAbility = function(fighter)
 		return false
 	end
 
-	local ok, abilityId = Abilities.use(fighter, fighters)
+	local ok, abilityId, reason = Abilities.use(fighter, fighters)
 	if not ok or not abilityId then
+		if reason == "noTarget" and abilityId then
+			-- Nobody in range: the charge is kept, tell the player.
+			sendFx({
+				kind = "AbilityNoTarget",
+				userId = fighter.userId,
+				ability = abilityId,
+			})
+		end
 		return false
 	end
 
@@ -283,7 +291,7 @@ performAbility = function(fighter)
 end
 
 -- A fighter (player or bot) touched a Power Orb. OrbService already gave them
--- the random ability; here we tell the HUD so it can show it right away.
+-- that pedestal's ability; here we tell the HUD so it can show it right away.
 -- Real players also earn coins and quest progress. Bots earn nothing.
 onOrbPickup = function(fighter, abilityId, orb)
 	sendFx({

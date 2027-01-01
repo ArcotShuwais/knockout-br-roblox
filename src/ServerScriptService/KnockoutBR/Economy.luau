@@ -56,7 +56,13 @@ local function applyCoinPerk(data, amount, reason)
 		return amount
 	end
 	if data.pass and data.pass.premium then
-		return math.round(amount * mult)
+		local boosted = math.round(amount * mult)
+		if reason == "orb" and boosted <= amount then
+			-- 1 orb coin * 1.25 rounds back to 1. Pay a minimum +1 so the
+			-- "+25% COINS" promise is true for orb pickups too (1 -> 2).
+			boosted = amount + 1
+		end
+		return boosted
 	end
 	return amount
 end

@@ -127,8 +127,11 @@ Config.Shove = {
 
 -- ============================================================================
 -- POWER ORBS
--- Glowing pedestals on the three inner rings. Walk into an orb to grab the
--- ability inside. The orb comes back a few seconds later.
+-- Glowing pedestals on the three inner rings. Each pedestal holds ONE known
+-- ability (see AbilityCycle): the orb takes that ability's colour and shows
+-- its drawn emblem, so no orb is a mystery. Walk into an orb to grab that
+-- ability. The orb comes back a few seconds later; the respawn is the only
+-- limit, because every ability is one-time use.
 -- ============================================================================
 Config.Orbs = {
 	-- How many pedestals sit on each ring. Rings 1-3 are the inner rings.
@@ -139,36 +142,48 @@ Config.Orbs = {
 	PickupHeight = 9, -- studs above/below the pedestal that can still grab it
 	OrbHeight = 4.2, -- studs the glowing orb floats above the floor
 	OrbSize = 3, -- diameter of the glowing orb
-	BaseColor = Color3.fromRGB(60, 66, 120),
-	OrbColor = Color3.fromRGB(120, 240, 255),
+	BaseColor = Color3.fromRGB(60, 66, 120), -- pedestal base (tinted by the ability)
+	OrbColor = Color3.fromRGB(120, 240, 255), -- fallback colour if an ability has none
 	LightBrightness = 2.5,
 	LightRange = 12,
 	BobHeight = 0.25, -- studs the orb bobs up and down
 	BobSpeed = 2, -- bobbing speed
-	AvoidSameAbility = true, -- a new orb never gives the ability you already hold
 	BotSeekChance = 0.4, -- 0-1: chance a wandering bot heads for a free orb
+
+	-- Which ability each pedestal holds, in pedestal order (pedestal 1, 2, 3 ...),
+	-- cycling when there are more pedestals than entries. Change the order to
+	-- move abilities around the arena. Every orb shows its ability colour and emblem.
+	AbilityCycle = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
+	EmblemSize = 54, -- pixels of the drawn emblem badge that floats on each orb
 }
 
 -- ============================================================================
 -- ABILITIES (from Power Orbs)
--- Picking up an orb gives you ONE extra 1-tap button next to SHOVE.
--- Picking up another orb swaps that button to the new ability.
+-- Picking up an orb gives you ONE extra 1-tap button next to SHOVE, in that
+-- ability's colour and emblem. Every ability is ONE-TIME USE: tapping it
+-- spends the charge, the button disappears, and you need another orb. The orb
+-- respawn is the only limit. If nobody is in range the ability is not used up.
+-- Every ability aims at the nearest rival in range, not at where you face.
 -- Every ability also has BotRange: bots only try it when a rival is that close.
 -- ============================================================================
 Config.Abilities = {
 	Order = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
 
-	-- Dash Strike: zip forward through anyone in your path.
+	-- Dash Strike: a short, flat lunge toward the nearest rival. No lift and
+	-- no self knockback. Hard-stops before the arena edge so it can never throw
+	-- you into the void. Hits rivals you pass.
 	DashStrike = {
 		DisplayName = "DASH STRIKE",
 		ShortName = "DASH",
+		Glyph = "dashfist",
 		Color = Color3.fromRGB(80, 210, 255),
 		Sound = "Dash",
-		Cooldown = 6,
-		Distance = 34, -- studs you travel
-		Duration = 0.22, -- seconds the dash lasts
-		Lift = 14, -- upward speed at the start (lets you dash across a gap)
-		HitRadius = 5, -- studs around you that knock rivals aside
+		AimRange = 18, -- studs: nearest rival you can aim the lunge at
+		AimVertical = 8, -- studs above/below you that can be aimed at
+		Distance = 8, -- studs you travel (was 34: short lunge)
+		Duration = 0.2, -- seconds the lunge lasts (8 / 0.2 = 40 studs/s, was 155)
+		EdgeMargin = 7, -- studs inside TotalRadius where the lunge hard-stops
+		HitRadius = 4, -- studs around you that knock rivals aside
 		HitHeight = 8, -- studs above/below you that still get hit
 		Knockback = 62, -- sideways push on rivals you pass
 		Upward = 28,
@@ -177,12 +192,13 @@ Config.Abilities = {
 	},
 
 	-- Ground Slam: hop up, smash down, and blast everyone around you outward.
+	-- Needs a rival within Radius (+ Shove.TargetRadius) to start.
 	GroundSlam = {
 		DisplayName = "GROUND SLAM",
 		ShortName = "SLAM",
+		Glyph = "slam",
 		Color = Color3.fromRGB(255, 150, 60),
 		Sound = "Slam",
-		Cooldown = 8,
 		JumpSpeed = 70, -- upward speed of the hop
 		RiseTime = 0.2, -- seconds the hop is pushed upward
 		SlamSpeed = 68, -- downward speed of the smash (kept low so nobody clips the floor)
@@ -193,16 +209,19 @@ Config.Abilities = {
 		Knockback = 80,
 		Upward = 42,
 		StunTime = 0.45,
-		BotRange = 9,
+		BotRange = 12,
 	},
 
-	-- Tornado Push: send a wide wall of wind forward that sweeps everyone it touches.
+	-- Tornado Push: send a wide wall of wind toward the nearest rival that
+	-- sweeps everyone it touches. Needs a rival within AimRange to start.
 	TornadoPush = {
 		DisplayName = "TORNADO PUSH",
 		ShortName = "TORNADO",
+		Glyph = "tornado",
 		Color = Color3.fromRGB(140, 235, 190),
 		Sound = "Tornado",
-		Cooldown = 9,
+		AimRange = 30, -- studs: nearest rival the wall is aimed at
+		AimVertical = 8, -- studs above/below you that can be aimed at
 		StartOffset = 4, -- studs in front of you where the wall appears
 		Distance = 46, -- studs the wall travels
 		Speed = 36, -- studs per second
@@ -215,22 +234,23 @@ Config.Abilities = {
 		BotRange = 24,
 	},
 
-	-- Magnet Pull: yank the nearest rival in front of you to your feet, then SHOVE.
+	-- Magnet Pull: yank a rival to your feet, then SHOVE. Picks the nearest rival
+	-- in the forward arc, and falls back to the plainly nearest rival in range
+	-- (ignoring the cone) if nobody is in the arc. Needs a rival within Range.
 	MagnetPull = {
 		DisplayName = "MAGNET PULL",
 		ShortName = "MAGNET",
+		Glyph = "magnet",
 		Color = Color3.fromRGB(255, 110, 200),
 		Sound = "Magnet",
-		Cooldown = 5,
 		Range = 26, -- studs the pull reaches
-		ConeDegrees = 130, -- total width of the forward arc
+		ConeDegrees = 130, -- total width of the preferred forward arc
 		VerticalRange = 10, -- studs above/below you that can be pulled
 		TargetRadius = 2.5, -- extra forgiveness around the target
-		PullSpeed = 95, -- studs per second the victim flies toward you
-		StopDistance = 4.5, -- studs in front of you where the victim stops
-		MinHold = 0.06, -- shortest pull time
-		MaxHold = 0.4, -- longest pull time
-		Lift = 6, -- small upward pop at the start of the pull
+		PullSpeed = 110, -- studs per second the victim flies toward you
+		StopDistance = 4.5, -- studs in front of you where the victim stops (inside SHOVE range)
+		MaxHold = 0.5, -- longest pull time before the victim is braked
+		Lift = 2, -- small upward pop at the start of the pull
 		StunTime = 0.38, -- seconds the victim is helpless after arriving (your combo window)
 		BotRange = 24,
 	},
@@ -249,7 +269,7 @@ Config.Coins = {
 	-- (500 / 1000 / 2000). A good round pays roughly 12-20 coins.
 	Elimination = 2, -- coins when your hit causes a ring-out (within KillCreditWindow)
 	RoundWin = 10, -- bonus coins for winning the round (last one standing)
-	OrbPickup = 1, -- coins for each Power Orb you grab
+	OrbPickup = 1, -- coins for each Power Orb you grab (Premium owners get 2: +25% never rounds back to 1)
 	SaveMinInterval = 6, -- seconds between round-end saves, so DataStore is not spammed
 	DataStoreName = "KnockoutBR_Coins_v1", -- DataStore name (change it to start from zero)
 }
@@ -761,24 +781,32 @@ return Config
 	SHOVE OFF! - Abilities (ModuleScript)
 	Location: ServerScriptService.KnockoutBR.Abilities
 
-	The four Power Orb abilities. A fighter holds at most ONE ability at a time
+	The four Power Orb abilities. Each orb holds ONE known ability (see
+	Config.Orbs.AbilityCycle). A fighter holds at most ONE ability at a time
 	(fighter.ability). Picking up another orb swaps it.
 
-	  1. DashStrike  - fly forward and knock aside anyone in the path.
+	  1. DashStrike  - short low lunge toward the nearest rival, knock aside anyone in the path.
 	  2. GroundSlam  - hop up, smash down, blast everyone nearby outward.
-	  3. TornadoPush - send a wide wind wall forward that sweeps everyone it touches.
-	  4. MagnetPull  - yank the nearest rival in front of you to your feet, then SHOVE.
+	  3. TornadoPush - send a wide wind wall toward the nearest rival that sweeps everyone it touches.
+	  4. MagnetPull  - yank the nearest rival to your feet, then SHOVE.
 
-	The server runs every ability. It checks the fighter, the cool-down and the
-	stun state, and it does every hit check. Knockback always goes through
-	ShoveService.launch / push, so it behaves exactly like a basic SHOVE.
+	Every ability is ONE-TIME USE: a successful tap spends the charge
+	(fighter.ability becomes nil), the HUD button disappears, and the player
+	must grab another orb. If nobody is in range the ability is NOT used up.
+
+	Every ability aims at the nearest valid rival in range, not at wherever the
+	player happens to face. Slope: none.
+
+	The server runs every ability. It checks the fighter and the stun state, and
+	it does every hit check. Knockback always goes through ShoveService.launch /
+	push, so it behaves exactly like a basic SHOVE.
 
 	RoundManager calls:
 		Abilities.configure({ isActive = fn, onHit = fn(attacker, victim, abilityId), onImpact = fn(fighter, abilityId) })
 		Abilities.reset()
-		Abilities.giveRandom(fighter) -> abilityId
-		Abilities.use(fighter, fighters) -> ok, abilityId
-		Abilities.getCooldownLeft(fighter) -> seconds
+		Abilities.give(fighter, abilityId) -> abilityId
+		Abilities.use(fighter, fighters) -> ok, abilityId, reason
+		Abilities.getCooldownLeft(fighter) -> seconds (always 0: one-time use)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -793,9 +821,7 @@ local Workspace = game:GetService("Workspace")
 
 local Abilities = {}
 
-local readyAt = {} -- [fighter.id] = os.clock() time when the held ability is ready again
 local hooks = nil -- { isActive = fn, onHit = fn, onImpact = fn }
-local rng = Random.new()
 
 -- ============================================================================
 -- Setup and bookkeeping
@@ -805,21 +831,16 @@ function Abilities.configure(newHooks)
 	hooks = newHooks
 end
 
--- Forget every ability cool-down (call at the start of each round).
+-- Called at the start of each round. Nothing to clear: every charge is on the
+-- fighter and there are no ability cool-downs any more.
 function Abilities.reset()
-	table.clear(readyAt)
+	-- Kept so RoundManager can call it safely.
 end
 
 -- Seconds until this fighter's held ability is ready (0 = ready now).
-function Abilities.getCooldownLeft(fighter)
-	if not fighter.ability then
-		return 0
-	end
-	local left = (readyAt[fighter.id] or 0) - os.clock()
-	if left < 0 then
-		return 0
-	end
-	return left
+-- Abilities are one-time use, so the answer is always 0.
+function Abilities.getCooldownLeft(_fighter)
+	return 0
 end
 
 local function isRoundActive()
@@ -849,47 +870,50 @@ local function hitVictim(attacker, victim, abilityId, direction, power, upward, 
 	reportHit(attacker, victim, abilityId)
 end
 
--- Give a fighter a random ability. By default the new orb never gives the
--- same ability the fighter already holds, so every pickup feels like a swap.
-function Abilities.giveRandom(fighter)
-	local choices = {}
-	for _, abilityId in A.Order do
-		if not (Config.Orbs.AvoidSameAbility and fighter.ability == abilityId) then
-			table.insert(choices, abilityId)
-		end
-	end
-	if #choices == 0 then
-		for _, abilityId in A.Order do
-			table.insert(choices, abilityId)
-		end
-	end
-	local previous = fighter.ability
-	fighter.ability = choices[rng:NextInteger(1, #choices)]
-	if fighter.ability ~= previous then
-		readyAt[fighter.id] = 0 -- a fresh orb is ready to use right away
-	end
+-- Give a fighter the ability from the orb they just touched.
+function Abilities.give(fighter, abilityId)
+	fighter.ability = abilityId
 	return fighter.ability
+end
+
+-- Nearest targetable rival within range, ignoring where the caster faces.
+-- Returns the findTargets hit entry { fighter, distance, flat } or nil.
+local function findNearest(fighters, origin, range, verticalRange, targetRadius, exclude)
+	local hits = ShoveService.findTargets(fighters, origin, Vector3.new(1, 0, 0), {
+		range = range,
+		coneDegrees = 360, -- full circle: no facing check
+		verticalRange = verticalRange,
+		targetRadius = targetRadius or 0,
+		maxTargets = 1,
+	}, exclude)
+	return hits[1]
 end
 
 -- ============================================================================
 -- 1. Dash Strike
 -- ============================================================================
 
-local function startDashStrike(fighter, fighters, now)
+local function startDashStrike(fighter, fighters, _now)
 	local cfg = A.DashStrike
 	local root = fighter.root
-	local direction = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+	local origin = root.Position
+	local forward = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
 
-	readyAt[fighter.id] = now + cfg.Cooldown
+	-- Aim at the nearest rival in range; never fire into empty space.
+	local hit = findNearest(fighters, origin, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
+	if not hit then
+		return false
+	end
+	local direction = ShoveService.flatDirection(hit.flat, forward)
 
-	-- Fly forward with the same LinearVelocity helper that knockback uses.
+	-- Short, flat lunge: no upward lift and no self knockback.
 	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
-	local velocity = direction * speed + Vector3.new(0, cfg.Lift, 0)
-	if not ShoveService.launch(fighter, velocity, cfg.Duration, 0.05) then
-		readyAt[fighter.id] = 0
+	if not ShoveService.launch(fighter, direction * speed, cfg.Duration, 0.02) then
 		return false
 	end
 	local token = fighter.knockToken
+	local center = Config.Arena.Center
+	local maxRadius = Config.Arena.TotalRadius - cfg.EdgeMargin
 
 	task.spawn(function()
 		local startedAt = os.clock()
@@ -904,8 +928,16 @@ local function startDashStrike(fighter, fighters, now)
 			end
 			local position = currentRoot.Position
 
+			-- Hard stop before the arena edge: the dash can never carry the
+			-- caster past TotalRadius - EdgeMargin or into the void.
+			local fromCenter = Vector3.new(position.X - center.X, 0, position.Z - center.Z)
+			if fromCenter.Magnitude >= maxRadius then
+				ShoveService.cancel(fighter)
+				break
+			end
+
 			-- Leave a short streak behind us every few studs.
-			if (position - lastTrailPosition).Magnitude >= 4 then
+			if (position - lastTrailPosition).Magnitude >= 3 then
 				ShoveService.createBeam(
 					lastTrailPosition + Vector3.new(0, 3, 0),
 					position + Vector3.new(0, 3, 0),
@@ -950,16 +982,19 @@ end
 -- 2. Ground Slam
 -- ============================================================================
 
-local function startGroundSlam(fighter, fighters, now)
+local function startGroundSlam(fighter, fighters, _now)
 	local cfg = A.GroundSlam
 	local root = fighter.root
 	local startPosition = root.Position
 
-	readyAt[fighter.id] = now + cfg.Cooldown
+	-- Needs at least one rival inside the blast radius to spend the charge.
+	local near = findNearest(fighters, root.Position, cfg.Radius, cfg.Height, Shove.TargetRadius, fighter)
+	if not near then
+		return false
+	end
 
 	-- Hop up. PlatformStand stays on until after the smash.
 	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25) then
-		readyAt[fighter.id] = 0
 		return false
 	end
 
@@ -1047,14 +1082,18 @@ local function newWallPart(name, size, color, transparency, folder)
 	return part
 end
 
-local function startTornadoPush(fighter, fighters, now)
+local function startTornadoPush(fighter, fighters, _now)
 	local cfg = A.TornadoPush
 	local root = fighter.root
-	local direction = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
 	local floorY = root.Position.Y - 3 -- roughly the floor height under the caster
-	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
 
-	readyAt[fighter.id] = now + cfg.Cooldown
+	-- Aim the wall at the nearest rival in range; never fire into empty space.
+	local hit = findNearest(fighters, root.Position, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
+	if not hit then
+		return false
+	end
+	local direction = ShoveService.flatDirection(hit.flat, ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0)))
+	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
 
 	-- Two see-through walls: a wide coloured one and a bright thin core,
 	-- so the wall reads clearly on a small phone screen.
@@ -1126,7 +1165,7 @@ end
 -- 4. Magnet Pull
 -- ============================================================================
 
-local function startMagnetPull(fighter, fighters, now)
+local function startMagnetPull(fighter, fighters, _now)
 	local cfg = A.MagnetPull
 	local root = fighter.root
 	local origin = root.Position
@@ -1140,45 +1179,70 @@ local function startMagnetPull(fighter, fighters, now)
 		targetRadius = cfg.TargetRadius,
 		maxTargets = 1,
 	}, fighter)
+	if #hits == 0 then
+		-- Nobody in the arc: fall back to the plainly nearest rival in range,
+		-- ignoring the cone, so the pull still works on the first tap.
+		hits = ShoveService.findTargets(fighters, origin, forward, {
+			range = cfg.Range,
+			coneDegrees = 360,
+			verticalRange = cfg.VerticalRange,
+			targetRadius = cfg.TargetRadius,
+			maxTargets = 1,
+		}, fighter)
+	end
 	local target = hits[1] and hits[1].fighter
 	if not target then
-		return false -- nothing in reach: no cool-down, the button stays ready
+		return false -- nothing in reach: the charge is kept
 	end
 
-	readyAt[fighter.id] = now + cfg.Cooldown
-	ShoveService.credit(fighter, target, now)
+	ShoveService.credit(fighter, target, os.clock())
 
 	local targetRoot = target.root
 	local delta = origin - targetRoot.Position
 	local flat = Vector3.new(delta.X, 0, delta.Z)
-	local distance = flat.Magnitude
 	local direction = ShoveService.flatDirection(flat, -forward) -- from the victim toward the caster
 
-	-- How far the victim flies, and how long the pull lasts.
-	local travel = math.max(0, distance - cfg.StopDistance)
-	local hold = math.clamp(travel / cfg.PullSpeed, cfg.MinHold, cfg.MaxHold)
-	local speed = math.min(cfg.PullSpeed, travel / hold)
-	local lift = cfg.Lift * math.clamp(travel / 6, 0, 1)
+	-- Clear effect: a bright beam from chest to chest and a flash on the victim.
+	ShoveService.createBeam(origin + Vector3.new(0, 3, 0), targetRoot.Position + Vector3.new(0, 3, 0), cfg.Color, 2.2, 0.3, 0.1)
+	ShoveService.createBlast(targetRoot.Position + Vector3.new(0, 2, 0), cfg.Color, 1.5, 5.5, 0.25)
 
 	-- 1. Yank them in (this replaces any knockback already running on them).
-	if ShoveService.launch(target, direction * speed + Vector3.new(0, lift, 0), hold, 0) then
-		local token = target.knockToken
-		-- Visual: a bright beam from chest to chest and a small flash on the victim.
-		ShoveService.createBeam(origin + Vector3.new(0, 3, 0), targetRoot.Position + Vector3.new(0, 3, 0), cfg.Color, 2.2, 0.3, 0.1)
-		ShoveService.createBlast(targetRoot.Position + Vector3.new(0, 2, 0), cfg.Color, 1.5, 5.5, 0.25)
-		reportHit(fighter, target, "MagnetPull")
-
-		-- 2. Brake them at your feet, then hold them still for the SHOVE combo.
-		task.delay(hold, function()
-			if not isRoundActive() or not ShoveService.isTargetable(target) then
-				return
-			end
-			if target.knockToken ~= token then
-				return -- they got hit by something else in the meantime
-			end
-			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
-		end)
+	if not ShoveService.launch(target, direction * cfg.PullSpeed + Vector3.new(0, cfg.Lift, 0), cfg.MaxHold, 0) then
+		return false
 	end
+	local token = target.knockToken
+	reportHit(fighter, target, "MagnetPull")
+
+	-- 2. Steer the victim toward a spot in SHOVE range of the caster until they
+	-- arrive, then brake them and hold them still for the SHOVE combo.
+	task.spawn(function()
+		local startedAt = os.clock()
+		while isRoundActive() and ShoveService.isTargetable(target) and target.knockToken == token do
+			local casterRoot = fighter.root
+			local victimRoot = target.root
+			if not casterRoot or not casterRoot.Parent or not victimRoot or not victimRoot.Parent then
+				break
+			end
+			local fromCaster = victimRoot.Position - casterRoot.Position
+			local flatOffset = Vector3.new(fromCaster.X, 0, fromCaster.Z)
+			if flatOffset.Magnitude <= cfg.StopDistance + 0.5 then
+				break -- close enough to SHOVE
+			end
+			if os.clock() - startedAt >= cfg.MaxHold then
+				break
+			end
+			local toCaster = ShoveService.flatDirection(-flatOffset, -forward)
+			local constraint = victimRoot:FindFirstChild("LaunchVelocity")
+			if constraint and constraint:IsA("LinearVelocity") then
+				constraint.VectorVelocity = toCaster * cfg.PullSpeed + Vector3.new(0, cfg.Lift, 0)
+			end
+			RunService.Heartbeat:Wait()
+		end
+
+		if isRoundActive() and ShoveService.isTargetable(target) and target.knockToken == token then
+			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
+		end
+	end)
 
 	return true
 end
@@ -1187,7 +1251,8 @@ end
 -- Use the held ability
 -- ============================================================================
 
--- Try to use "fighter"'s held ability. Returns: success (boolean), abilityId
+-- Try to use "fighter"'s held ability.
+-- Returns: success (boolean), abilityId, reason ("noTarget" when nobody is in range)
 function Abilities.use(fighter, fighters)
 	if not ShoveService.isTargetable(fighter) then
 		return false, nil
@@ -1204,25 +1269,24 @@ function Abilities.use(fighter, fighters)
 		return false, nil
 	end
 
-	local now = os.clock()
-	if (readyAt[fighter.id] or 0) > now then
-		return false, nil -- still on cool-down
-	end
-
 	local started = false
 	if abilityId == "DashStrike" then
-		started = startDashStrike(fighter, fighters, now)
+		started = startDashStrike(fighter, fighters, os.clock())
 	elseif abilityId == "GroundSlam" then
-		started = startGroundSlam(fighter, fighters, now)
+		started = startGroundSlam(fighter, fighters, os.clock())
 	elseif abilityId == "TornadoPush" then
-		started = startTornadoPush(fighter, fighters, now)
+		started = startTornadoPush(fighter, fighters, os.clock())
 	elseif abilityId == "MagnetPull" then
-		started = startMagnetPull(fighter, fighters, now)
+		started = startMagnetPull(fighter, fighters, os.clock())
 	end
 
 	if not started then
-		return false, nil
+		return false, abilityId, "noTarget" -- keep the charge
 	end
+
+	-- One-time use: the charge is spent and the button goes away until the
+	-- player grabs another orb.
+	fighter.ability = nil
 	return true, abilityId
 end
 
@@ -3112,7 +3176,13 @@ local function applyCoinPerk(data, amount, reason)
 		return amount
 	end
 	if data.pass and data.pass.premium then
-		return math.round(amount * mult)
+		local boosted = math.round(amount * mult)
+		if reason == "orb" and boosted <= amount then
+			-- 1 orb coin * 1.25 rounds back to 1. Pay a minimum +1 so the
+			-- "+25% COINS" promise is true for orb pickups too (1 -> 2).
+			boosted = amount + 1
+		end
+		return boosted
 	end
 	return amount
 end
@@ -4008,8 +4078,10 @@ print("[SHOVE OFF!] Server ready. Phase 1: core fun loop.")
 	Location: ServerScriptService.KnockoutBR.OrbService
 
 	Power Orbs: glowing pedestals on the inner rings of the arena (rings 1-3).
-	Walk into an orb and you get one of the four abilities at random. The orb
-	disappears for Config.Orbs.RespawnTime seconds, then comes back.
+	Each pedestal holds one known ability (Config.Orbs.AbilityCycle): the orb
+	takes that ability's colour and shows its emblem. Walk into an orb and you
+	get that ability. The orb disappears for Config.Orbs.RespawnTime seconds,
+	then comes back with the same ability.
 
 	* Reset: build every pedestal and orb again (start of a round).
 	* Start: watch for fighters (players AND bots) touching an orb, bob the orbs.
@@ -4051,7 +4123,77 @@ local runTime = 0
 -- Building
 -- ============================================================================
 
-local function buildOrb(base, ringIndex, index)
+-- Small drawn emblem for an ability, in the same tile style as the item icons:
+-- a solid ability-colour tile with white bars forming the glyph.
+local function emblemBar(parent, w, h, x, y, rot)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromScale(w, h)
+	bar.Position = UDim2.fromScale(x, y)
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Rotation = rot or 0
+	bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 2
+	bar.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 3)
+	corner.Parent = bar
+	return bar
+end
+
+local function drawEmblemGlyph(parent, glyph)
+	if glyph == "magnet" then
+		-- U-shaped magnet
+		emblemBar(parent, 0.12, 0.44, 0.3, 0.42, 0)
+		emblemBar(parent, 0.12, 0.44, 0.7, 0.42, 0)
+		emblemBar(parent, 0.52, 0.14, 0.5, 0.72, 0)
+	elseif glyph == "tornado" then
+		-- Stacked swirl bars, wider at the top
+		emblemBar(parent, 0.62, 0.1, 0.5, 0.3, 8)
+		emblemBar(parent, 0.44, 0.1, 0.5, 0.5, -6)
+		emblemBar(parent, 0.26, 0.1, 0.5, 0.7, 8)
+	elseif glyph == "slam" then
+		-- Ground burst: floor bar with spikes shooting up
+		emblemBar(parent, 0.56, 0.09, 0.5, 0.78, 0)
+		emblemBar(parent, 0.09, 0.38, 0.5, 0.44, 0)
+		emblemBar(parent, 0.08, 0.26, 0.3, 0.56, -35)
+		emblemBar(parent, 0.08, 0.26, 0.7, 0.56, 35)
+	else
+		-- dashfist: fist with speed lines
+		emblemBar(parent, 0.28, 0.07, 0.22, 0.34, 0)
+		emblemBar(parent, 0.34, 0.07, 0.26, 0.5, 0)
+		emblemBar(parent, 0.28, 0.07, 0.22, 0.66, 0)
+		emblemBar(parent, 0.34, 0.34, 0.66, 0.5, 0)
+	end
+end
+
+local function buildEmblem(orb, abilityColor, glyph)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Emblem"
+	gui.Size = UDim2.fromOffset(O.EmblemSize, O.EmblemSize)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 180
+	gui.LightInfluence = 0
+	gui.Parent = orb
+	local tile = Instance.new("Frame")
+	tile.Name = "Tile"
+	tile.Size = UDim2.fromScale(1, 1)
+	tile.BackgroundColor3 = abilityColor
+	tile.BorderSizePixel = 0
+	tile.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.22, 0)
+	corner.Parent = tile
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Thickness = 2
+	stroke.Transparency = 0.25
+	stroke.Parent = tile
+	drawEmblemGlyph(tile, glyph)
+	return gui
+end
+
+local function buildOrb(base, ringIndex, index, abilityId)
 	-- The pedestal is a low, dark cylinder you can walk straight through.
 	local pedestal = Instance.new("Part")
 	pedestal.Name = "OrbPedestal_R" .. ringIndex
@@ -4075,23 +4217,31 @@ local function buildOrb(base, ringIndex, index)
 	orb.Shape = Enum.PartType.Ball
 	orb.Size = Vector3.new(O.OrbSize, O.OrbSize, O.OrbSize)
 	orb.Material = Enum.Material.Neon
-	orb.Color = O.OrbColor
+	local ability = Config.Abilities[abilityId]
+	local abilityColor = (type(ability) == "table" and ability.Color) or O.OrbColor
+	local glyph = (type(ability) == "table" and ability.Glyph) or "dashfist"
+	orb.Color = abilityColor
 	orb.Position = base + Vector3.new(0, O.OrbHeight, 0)
 	orb.Parent = orbFolder
+	pedestal.Color = abilityColor:Lerp(Color3.new(0, 0, 0), 0.55)
 
 	local light = Instance.new("PointLight")
-	light.Color = O.OrbColor
+	light.Color = abilityColor
 	light.Brightness = O.LightBrightness
 	light.Range = O.LightRange
 	light.Shadows = false
 	light.Parent = orb
 
+	local emblem = buildEmblem(orb, abilityColor, glyph)
+
 	return {
 		ring = ringIndex,
+		ability = abilityId, -- the one ability this pedestal holds
 		base = base, -- top-surface centre of the tile the pedestal stands on
 		pedestal = pedestal,
 		orb = orb,
 		light = light,
+		emblem = emblem,
 		active = true, -- false while it is respawning or after its ring fell
 		dropped = false, -- true once its ring has crumbled
 		respawnAt = 0,
@@ -4164,7 +4314,9 @@ function OrbService.reset()
 				for j = 0, count - 1 do
 					local tileIndex = math.floor((j + 0.5) * #centers / count) + 1
 					index += 1
-					table.insert(orbs, buildOrb(centers[tileIndex], ringIndex, index))
+					local cycle = O.AbilityCycle
+					local abilityId = cycle[((index - 1) % #cycle) + 1]
+					table.insert(orbs, buildOrb(centers[tileIndex], ringIndex, index, abilityId))
 				end
 			end
 		end
@@ -4194,6 +4346,9 @@ function OrbService.start(fighterList, pickupCallback)
 					if entry.light.Parent then
 						entry.light.Enabled = true
 					end
+					if entry.emblem then
+						entry.emblem.Enabled = true
+					end
 				end
 			elseif entry.orb.Parent then
 				local bob = math.sin(runTime * O.BobSpeed + entry.phase) * O.BobHeight
@@ -4215,8 +4370,11 @@ function OrbService.start(fighterList, pickupCallback)
 							entry.respawnAt = now + O.RespawnTime
 							entry.orb.Transparency = 1
 							entry.light.Enabled = false
+							if entry.emblem then
+								entry.emblem.Enabled = false
+							end
 
-							local abilityId = Abilities.giveRandom(fighter)
+							local abilityId = Abilities.give(fighter, entry.ability)
 							if onPickup then
 								onPickup(fighter, abilityId, entry)
 							end
@@ -4257,6 +4415,9 @@ function OrbService.onRingDrop(ringIndex)
 			entry.respawnAt = 0
 			if entry.light.Parent then
 				entry.light.Enabled = false
+			end
+			if entry.emblem then
+				entry.emblem.Enabled = false
 			end
 			if entry.pedestal.Parent then
 				makeFall(entry.pedestal, 4)
@@ -4769,8 +4930,16 @@ performAbility = function(fighter)
 		return false
 	end
 
-	local ok, abilityId = Abilities.use(fighter, fighters)
+	local ok, abilityId, reason = Abilities.use(fighter, fighters)
 	if not ok or not abilityId then
+		if reason == "noTarget" and abilityId then
+			-- Nobody in range: the charge is kept, tell the player.
+			sendFx({
+				kind = "AbilityNoTarget",
+				userId = fighter.userId,
+				ability = abilityId,
+			})
+		end
 		return false
 	end
 
@@ -4788,7 +4957,7 @@ performAbility = function(fighter)
 end
 
 -- A fighter (player or bot) touched a Power Orb. OrbService already gave them
--- the random ability; here we tell the HUD so it can show it right away.
+-- that pedestal's ability; here we tell the HUD so it can show it right away.
 -- Real players also earn coins and quest progress. Bots earn nothing.
 onOrbPickup = function(fighter, abilityId, orb)
 	sendFx({
@@ -6129,7 +6298,6 @@ local COLOR_PANEL = Color3.fromRGB(16, 16, 36)
 local COLOR_BUTTON_READY = Color3.fromRGB(255, 110, 70)
 local COLOR_BUTTON_COOLING = Color3.fromRGB(105, 80, 110)
 local COLOR_BUTTON_OFF = Color3.fromRGB(95, 95, 120)
-local COLOR_COOL_DARK = Color3.fromRGB(30, 30, 52)
 
 local FONT = Enum.Font.FredokaOne
 
@@ -6490,6 +6658,74 @@ local abilityLabelLimit = Instance.new("UITextSizeConstraint")
 abilityLabelLimit.MaxTextSize = 26
 abilityLabelLimit.MinTextSize = 10
 abilityLabelLimit.Parent = abilityLabel
+
+-- Ability emblem: the same white glyph that floats on the orb, drawn on the
+-- ability's own colour button. The short name sits under it.
+local abilityIcon = Instance.new("Frame")
+abilityIcon.Name = "AbilityIcon"
+abilityIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+abilityIcon.Position = UDim2.fromScale(0.5, 0.37)
+abilityIcon.Size = UDim2.fromScale(0.52, 0.52)
+abilityIcon.BackgroundTransparency = 1
+abilityIcon.ZIndex = 3
+abilityIcon.Parent = abilityButton
+abilityLabel.Position = UDim2.fromScale(0.5, 0.8)
+abilityLabel.Size = UDim2.fromScale(1, 0.34)
+
+local function abilityGlyphBar(parent, w, h, x, y, rot)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromScale(w, h)
+	bar.Position = UDim2.fromScale(x, y)
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Rotation = rot or 0
+	bar.BackgroundColor3 = COLOR_WHITE
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 4
+	bar.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 3)
+	corner.Parent = bar
+	return bar
+end
+
+local function drawAbilityGlyph(parent, glyph)
+	if glyph == "magnet" then
+		abilityGlyphBar(parent, 0.12, 0.44, 0.3, 0.42, 0)
+		abilityGlyphBar(parent, 0.12, 0.44, 0.7, 0.42, 0)
+		abilityGlyphBar(parent, 0.52, 0.14, 0.5, 0.72, 0)
+	elseif glyph == "tornado" then
+		abilityGlyphBar(parent, 0.62, 0.1, 0.5, 0.3, 8)
+		abilityGlyphBar(parent, 0.44, 0.1, 0.5, 0.5, -6)
+		abilityGlyphBar(parent, 0.26, 0.1, 0.5, 0.7, 8)
+	elseif glyph == "slam" then
+		abilityGlyphBar(parent, 0.56, 0.09, 0.5, 0.78, 0)
+		abilityGlyphBar(parent, 0.09, 0.38, 0.5, 0.44, 0)
+		abilityGlyphBar(parent, 0.08, 0.26, 0.3, 0.56, -35)
+		abilityGlyphBar(parent, 0.08, 0.26, 0.7, 0.56, 35)
+	else
+		-- dashfist: fist with speed lines
+		abilityGlyphBar(parent, 0.28, 0.07, 0.22, 0.34, 0)
+		abilityGlyphBar(parent, 0.34, 0.07, 0.26, 0.5, 0)
+		abilityGlyphBar(parent, 0.28, 0.07, 0.22, 0.66, 0)
+		abilityGlyphBar(parent, 0.34, 0.34, 0.66, 0.5, 0)
+	end
+end
+
+local shownAbilityGlyph = nil
+local function refreshAbilityIcon(abilityId)
+	local cfg = if abilityId and abilityId ~= "Order" then Config.Abilities[abilityId] else nil
+	local glyph = if type(cfg) == "table" then cfg.Glyph else nil
+	if glyph == shownAbilityGlyph then
+		return
+	end
+	shownAbilityGlyph = glyph
+	for _, child in abilityIcon:GetChildren() do
+		child:Destroy()
+	end
+	if glyph then
+		drawAbilityGlyph(abilityIcon, glyph)
+	end
+end
 
 -- Responsive HUD sizing: fits compact Android landscape phones (e.g. 705x338)
 -- without overlapping TopBar, PlayerList, QuestPanel, thumbstick, or ability buttons.
@@ -8581,9 +8817,7 @@ local roundInfo = {
 -- Local cool-down clocks for the two buttons. They start on the tap (instant
 -- feedback) and are snapped to the server value on every RoundState message.
 local shoveCooldownEndsAt = 0
-local abilityCooldownEndsAt = 0
 local lastShoveRequestAt = 0
-local lastAbilityRequestAt = 0
 local heldAbility = nil -- ability id from the server, e.g. "DashStrike"
 
 local goFlashUntil = 0 -- "SHOVE!" flash after the countdown
@@ -8701,15 +8935,8 @@ local function tryAbility()
 	if not abilityConfig then
 		return
 	end
-	local now = os.clock()
-	if now < abilityCooldownEndsAt then
-		return
-	end
-
-	-- Start the cool-down right away. The server confirms it (or cancels it,
-	-- for example when Magnet Pull finds nobody in range).
-	lastAbilityRequestAt = now
-	abilityCooldownEndsAt = now + abilityConfig.Cooldown
+	-- One-time use: the server spends the charge when the ability fires and
+	-- says so with the "Ability" effect. If nobody is in range it is kept.
 	requestAbility:FireServer()
 end
 
@@ -8875,7 +9102,7 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 		timerLabel.TextColor3 = COLOR_WHITE
 	end
 
-	-- Held Power Orb ability and cool-downs come straight from the server.
+	-- Held Power Orb ability comes straight from the server.
 	heldAbility = info.ability
 	if info.state == "Active" then
 		-- Only snap when the server says "on cool-down", or when our own tap is
@@ -8884,15 +9111,9 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 		if shoveLeft > 0 or now - lastShoveRequestAt > 0.45 then
 			shoveCooldownEndsAt = now + shoveLeft
 		end
-		local abilityLeft = info.abilityCooldownLeft or 0
-		if abilityLeft > 0 or now - lastAbilityRequestAt > 0.45 then
-			abilityCooldownEndsAt = now + abilityLeft
-		end
 	else
 		shoveCooldownEndsAt = 0
-		abilityCooldownEndsAt = 0
 		lastShoveRequestAt = 0
-		lastAbilityRequestAt = 0
 	end
 
 	-- Centre banner
@@ -8989,8 +9210,6 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			-- You grabbed a Power Orb: show and announce the new ability at once.
 			local abilityConfig = abilityConfigFor(message.ability)
 			heldAbility = message.ability
-			abilityCooldownEndsAt = 0 -- a fresh orb is ready to use right away
-			lastAbilityRequestAt = 0
 			ClientFx.play("Orb", 1.0, 1.0)
 			ClientFx.shake(0.25, 0.18)
 			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", abilityConfig and abilityConfig.Color or COLOR_GOLD, 2.0)
@@ -9005,6 +9224,16 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 					ClientFx.shake(0.3, 0.22)
 				end
 			end
+			-- One-time use: the charge is spent, so the button goes away.
+			heldAbility = nil
+			refreshAbilityIcon(nil)
+		end
+	elseif kind == "AbilityNoTarget" then
+		if message.userId == player.UserId then
+			-- Nobody in range: the charge is kept. Show a clear cue.
+			local abilityConfig = abilityConfigFor(message.ability)
+			showToast("NO TARGET IN RANGE", abilityConfig and abilityConfig.Color or COLOR_SOFT, 1.1)
+			ClientFx.play("Tick", 0.6, 0.7)
 		end
 	elseif kind == "AbilityImpact" then
 		if message.userId == player.UserId and message.ability == "GroundSlam" then
@@ -9105,28 +9334,18 @@ RunService.RenderStepped:Connect(function()
 		shoveStroke.Transparency = 0.3 + 0.25 * math.sin(now * 6) -- ready pulse
 	end
 
-	-- Power Orb ability button (hidden when no ability is held)
+	-- Power Orb ability button (hidden when no ability is held; one-time use,
+	-- so there is no cool-down fill: the orb respawn is the only limit).
 	local abilityConfig = abilityConfigFor(heldAbility)
+	refreshAbilityIcon(heldAbility)
 	if abilityConfig then
 		abilityButton.Visible = true
-		local abilityRemaining = abilityCooldownEndsAt - now
-		if abilityRemaining > 0 then
-			local progress = math.clamp(abilityRemaining / abilityConfig.Cooldown, 0, 1)
-			setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, progress)
-			abilityLabel.Text = string.format("%.1f", abilityRemaining)
-		else
-			setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, 0)
-			abilityLabel.Text = abilityConfig.ShortName
-		end
+		setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, 0)
+		abilityLabel.Text = abilityConfig.ShortName
 
 		if not canAct then
 			abilityButton.BackgroundColor3 = COLOR_BUTTON_OFF
 			abilityButton.BackgroundTransparency = 0.35
-			abilityStroke.Transparency = 0.6
-		elseif abilityRemaining > 0 then
-			-- Dimmed in the ability's own colour while cooling down.
-			abilityButton.BackgroundColor3 = abilityConfig.Color:Lerp(COLOR_COOL_DARK, 0.6)
-			abilityButton.BackgroundTransparency = 0
 			abilityStroke.Transparency = 0.6
 		else
 			abilityButton.BackgroundColor3 = abilityConfig.Color

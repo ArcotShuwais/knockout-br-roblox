@@ -3,8 +3,10 @@
 	Location: ServerScriptService.KnockoutBR.OrbService
 
 	Power Orbs: glowing pedestals on the inner rings of the arena (rings 1-3).
-	Walk into an orb and you get one of the four abilities at random. The orb
-	disappears for Config.Orbs.RespawnTime seconds, then comes back.
+	Each pedestal holds one known ability (Config.Orbs.AbilityCycle): the orb
+	takes that ability's colour and shows its emblem. Walk into an orb and you
+	get that ability. The orb disappears for Config.Orbs.RespawnTime seconds,
+	then comes back with the same ability.
 
 	* Reset: build every pedestal and orb again (start of a round).
 	* Start: watch for fighters (players AND bots) touching an orb, bob the orbs.
@@ -46,7 +48,77 @@ local runTime = 0
 -- Building
 -- ============================================================================
 
-local function buildOrb(base, ringIndex, index)
+-- Small drawn emblem for an ability, in the same tile style as the item icons:
+-- a solid ability-colour tile with white bars forming the glyph.
+local function emblemBar(parent, w, h, x, y, rot)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromScale(w, h)
+	bar.Position = UDim2.fromScale(x, y)
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Rotation = rot or 0
+	bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 2
+	bar.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 3)
+	corner.Parent = bar
+	return bar
+end
+
+local function drawEmblemGlyph(parent, glyph)
+	if glyph == "magnet" then
+		-- U-shaped magnet
+		emblemBar(parent, 0.12, 0.44, 0.3, 0.42, 0)
+		emblemBar(parent, 0.12, 0.44, 0.7, 0.42, 0)
+		emblemBar(parent, 0.52, 0.14, 0.5, 0.72, 0)
+	elseif glyph == "tornado" then
+		-- Stacked swirl bars, wider at the top
+		emblemBar(parent, 0.62, 0.1, 0.5, 0.3, 8)
+		emblemBar(parent, 0.44, 0.1, 0.5, 0.5, -6)
+		emblemBar(parent, 0.26, 0.1, 0.5, 0.7, 8)
+	elseif glyph == "slam" then
+		-- Ground burst: floor bar with spikes shooting up
+		emblemBar(parent, 0.56, 0.09, 0.5, 0.78, 0)
+		emblemBar(parent, 0.09, 0.38, 0.5, 0.44, 0)
+		emblemBar(parent, 0.08, 0.26, 0.3, 0.56, -35)
+		emblemBar(parent, 0.08, 0.26, 0.7, 0.56, 35)
+	else
+		-- dashfist: fist with speed lines
+		emblemBar(parent, 0.28, 0.07, 0.22, 0.34, 0)
+		emblemBar(parent, 0.34, 0.07, 0.26, 0.5, 0)
+		emblemBar(parent, 0.28, 0.07, 0.22, 0.66, 0)
+		emblemBar(parent, 0.34, 0.34, 0.66, 0.5, 0)
+	end
+end
+
+local function buildEmblem(orb, abilityColor, glyph)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Emblem"
+	gui.Size = UDim2.fromOffset(O.EmblemSize, O.EmblemSize)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 180
+	gui.LightInfluence = 0
+	gui.Parent = orb
+	local tile = Instance.new("Frame")
+	tile.Name = "Tile"
+	tile.Size = UDim2.fromScale(1, 1)
+	tile.BackgroundColor3 = abilityColor
+	tile.BorderSizePixel = 0
+	tile.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.22, 0)
+	corner.Parent = tile
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Thickness = 2
+	stroke.Transparency = 0.25
+	stroke.Parent = tile
+	drawEmblemGlyph(tile, glyph)
+	return gui
+end
+
+local function buildOrb(base, ringIndex, index, abilityId)
 	-- The pedestal is a low, dark cylinder you can walk straight through.
 	local pedestal = Instance.new("Part")
 	pedestal.Name = "OrbPedestal_R" .. ringIndex
@@ -70,23 +142,31 @@ local function buildOrb(base, ringIndex, index)
 	orb.Shape = Enum.PartType.Ball
 	orb.Size = Vector3.new(O.OrbSize, O.OrbSize, O.OrbSize)
 	orb.Material = Enum.Material.Neon
-	orb.Color = O.OrbColor
+	local ability = Config.Abilities[abilityId]
+	local abilityColor = (type(ability) == "table" and ability.Color) or O.OrbColor
+	local glyph = (type(ability) == "table" and ability.Glyph) or "dashfist"
+	orb.Color = abilityColor
 	orb.Position = base + Vector3.new(0, O.OrbHeight, 0)
 	orb.Parent = orbFolder
+	pedestal.Color = abilityColor:Lerp(Color3.new(0, 0, 0), 0.55)
 
 	local light = Instance.new("PointLight")
-	light.Color = O.OrbColor
+	light.Color = abilityColor
 	light.Brightness = O.LightBrightness
 	light.Range = O.LightRange
 	light.Shadows = false
 	light.Parent = orb
 
+	local emblem = buildEmblem(orb, abilityColor, glyph)
+
 	return {
 		ring = ringIndex,
+		ability = abilityId, -- the one ability this pedestal holds
 		base = base, -- top-surface centre of the tile the pedestal stands on
 		pedestal = pedestal,
 		orb = orb,
 		light = light,
+		emblem = emblem,
 		active = true, -- false while it is respawning or after its ring fell
 		dropped = false, -- true once its ring has crumbled
 		respawnAt = 0,
@@ -159,7 +239,9 @@ function OrbService.reset()
 				for j = 0, count - 1 do
 					local tileIndex = math.floor((j + 0.5) * #centers / count) + 1
 					index += 1
-					table.insert(orbs, buildOrb(centers[tileIndex], ringIndex, index))
+					local cycle = O.AbilityCycle
+					local abilityId = cycle[((index - 1) % #cycle) + 1]
+					table.insert(orbs, buildOrb(centers[tileIndex], ringIndex, index, abilityId))
 				end
 			end
 		end
@@ -189,6 +271,9 @@ function OrbService.start(fighterList, pickupCallback)
 					if entry.light.Parent then
 						entry.light.Enabled = true
 					end
+					if entry.emblem then
+						entry.emblem.Enabled = true
+					end
 				end
 			elseif entry.orb.Parent then
 				local bob = math.sin(runTime * O.BobSpeed + entry.phase) * O.BobHeight
@@ -210,8 +295,11 @@ function OrbService.start(fighterList, pickupCallback)
 							entry.respawnAt = now + O.RespawnTime
 							entry.orb.Transparency = 1
 							entry.light.Enabled = false
+							if entry.emblem then
+								entry.emblem.Enabled = false
+							end
 
-							local abilityId = Abilities.giveRandom(fighter)
+							local abilityId = Abilities.give(fighter, entry.ability)
 							if onPickup then
 								onPickup(fighter, abilityId, entry)
 							end
@@ -252,6 +340,9 @@ function OrbService.onRingDrop(ringIndex)
 			entry.respawnAt = 0
 			if entry.light.Parent then
 				entry.light.Enabled = false
+			end
+			if entry.emblem then
+				entry.emblem.Enabled = false
 			end
 			if entry.pedestal.Parent then
 				makeFall(entry.pedestal, 4)

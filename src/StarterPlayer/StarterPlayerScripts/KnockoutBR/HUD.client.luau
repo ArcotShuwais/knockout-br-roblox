@@ -64,7 +64,6 @@ local COLOR_PANEL = Color3.fromRGB(16, 16, 36)
 local COLOR_BUTTON_READY = Color3.fromRGB(255, 110, 70)
 local COLOR_BUTTON_COOLING = Color3.fromRGB(105, 80, 110)
 local COLOR_BUTTON_OFF = Color3.fromRGB(95, 95, 120)
-local COLOR_COOL_DARK = Color3.fromRGB(30, 30, 52)
 
 local FONT = Enum.Font.FredokaOne
 
@@ -425,6 +424,74 @@ local abilityLabelLimit = Instance.new("UITextSizeConstraint")
 abilityLabelLimit.MaxTextSize = 26
 abilityLabelLimit.MinTextSize = 10
 abilityLabelLimit.Parent = abilityLabel
+
+-- Ability emblem: the same white glyph that floats on the orb, drawn on the
+-- ability's own colour button. The short name sits under it.
+local abilityIcon = Instance.new("Frame")
+abilityIcon.Name = "AbilityIcon"
+abilityIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+abilityIcon.Position = UDim2.fromScale(0.5, 0.37)
+abilityIcon.Size = UDim2.fromScale(0.52, 0.52)
+abilityIcon.BackgroundTransparency = 1
+abilityIcon.ZIndex = 3
+abilityIcon.Parent = abilityButton
+abilityLabel.Position = UDim2.fromScale(0.5, 0.8)
+abilityLabel.Size = UDim2.fromScale(1, 0.34)
+
+local function abilityGlyphBar(parent, w, h, x, y, rot)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromScale(w, h)
+	bar.Position = UDim2.fromScale(x, y)
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Rotation = rot or 0
+	bar.BackgroundColor3 = COLOR_WHITE
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 4
+	bar.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 3)
+	corner.Parent = bar
+	return bar
+end
+
+local function drawAbilityGlyph(parent, glyph)
+	if glyph == "magnet" then
+		abilityGlyphBar(parent, 0.12, 0.44, 0.3, 0.42, 0)
+		abilityGlyphBar(parent, 0.12, 0.44, 0.7, 0.42, 0)
+		abilityGlyphBar(parent, 0.52, 0.14, 0.5, 0.72, 0)
+	elseif glyph == "tornado" then
+		abilityGlyphBar(parent, 0.62, 0.1, 0.5, 0.3, 8)
+		abilityGlyphBar(parent, 0.44, 0.1, 0.5, 0.5, -6)
+		abilityGlyphBar(parent, 0.26, 0.1, 0.5, 0.7, 8)
+	elseif glyph == "slam" then
+		abilityGlyphBar(parent, 0.56, 0.09, 0.5, 0.78, 0)
+		abilityGlyphBar(parent, 0.09, 0.38, 0.5, 0.44, 0)
+		abilityGlyphBar(parent, 0.08, 0.26, 0.3, 0.56, -35)
+		abilityGlyphBar(parent, 0.08, 0.26, 0.7, 0.56, 35)
+	else
+		-- dashfist: fist with speed lines
+		abilityGlyphBar(parent, 0.28, 0.07, 0.22, 0.34, 0)
+		abilityGlyphBar(parent, 0.34, 0.07, 0.26, 0.5, 0)
+		abilityGlyphBar(parent, 0.28, 0.07, 0.22, 0.66, 0)
+		abilityGlyphBar(parent, 0.34, 0.34, 0.66, 0.5, 0)
+	end
+end
+
+local shownAbilityGlyph = nil
+local function refreshAbilityIcon(abilityId)
+	local cfg = if abilityId and abilityId ~= "Order" then Config.Abilities[abilityId] else nil
+	local glyph = if type(cfg) == "table" then cfg.Glyph else nil
+	if glyph == shownAbilityGlyph then
+		return
+	end
+	shownAbilityGlyph = glyph
+	for _, child in abilityIcon:GetChildren() do
+		child:Destroy()
+	end
+	if glyph then
+		drawAbilityGlyph(abilityIcon, glyph)
+	end
+end
 
 -- Responsive HUD sizing: fits compact Android landscape phones (e.g. 705x338)
 -- without overlapping TopBar, PlayerList, QuestPanel, thumbstick, or ability buttons.
@@ -2516,9 +2583,7 @@ local roundInfo = {
 -- Local cool-down clocks for the two buttons. They start on the tap (instant
 -- feedback) and are snapped to the server value on every RoundState message.
 local shoveCooldownEndsAt = 0
-local abilityCooldownEndsAt = 0
 local lastShoveRequestAt = 0
-local lastAbilityRequestAt = 0
 local heldAbility = nil -- ability id from the server, e.g. "DashStrike"
 
 local goFlashUntil = 0 -- "SHOVE!" flash after the countdown
@@ -2636,15 +2701,8 @@ local function tryAbility()
 	if not abilityConfig then
 		return
 	end
-	local now = os.clock()
-	if now < abilityCooldownEndsAt then
-		return
-	end
-
-	-- Start the cool-down right away. The server confirms it (or cancels it,
-	-- for example when Magnet Pull finds nobody in range).
-	lastAbilityRequestAt = now
-	abilityCooldownEndsAt = now + abilityConfig.Cooldown
+	-- One-time use: the server spends the charge when the ability fires and
+	-- says so with the "Ability" effect. If nobody is in range it is kept.
 	requestAbility:FireServer()
 end
 
@@ -2810,7 +2868,7 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 		timerLabel.TextColor3 = COLOR_WHITE
 	end
 
-	-- Held Power Orb ability and cool-downs come straight from the server.
+	-- Held Power Orb ability comes straight from the server.
 	heldAbility = info.ability
 	if info.state == "Active" then
 		-- Only snap when the server says "on cool-down", or when our own tap is
@@ -2819,15 +2877,9 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 		if shoveLeft > 0 or now - lastShoveRequestAt > 0.45 then
 			shoveCooldownEndsAt = now + shoveLeft
 		end
-		local abilityLeft = info.abilityCooldownLeft or 0
-		if abilityLeft > 0 or now - lastAbilityRequestAt > 0.45 then
-			abilityCooldownEndsAt = now + abilityLeft
-		end
 	else
 		shoveCooldownEndsAt = 0
-		abilityCooldownEndsAt = 0
 		lastShoveRequestAt = 0
-		lastAbilityRequestAt = 0
 	end
 
 	-- Centre banner
@@ -2924,8 +2976,6 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			-- You grabbed a Power Orb: show and announce the new ability at once.
 			local abilityConfig = abilityConfigFor(message.ability)
 			heldAbility = message.ability
-			abilityCooldownEndsAt = 0 -- a fresh orb is ready to use right away
-			lastAbilityRequestAt = 0
 			ClientFx.play("Orb", 1.0, 1.0)
 			ClientFx.shake(0.25, 0.18)
 			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", abilityConfig and abilityConfig.Color or COLOR_GOLD, 2.0)
@@ -2940,6 +2990,16 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 					ClientFx.shake(0.3, 0.22)
 				end
 			end
+			-- One-time use: the charge is spent, so the button goes away.
+			heldAbility = nil
+			refreshAbilityIcon(nil)
+		end
+	elseif kind == "AbilityNoTarget" then
+		if message.userId == player.UserId then
+			-- Nobody in range: the charge is kept. Show a clear cue.
+			local abilityConfig = abilityConfigFor(message.ability)
+			showToast("NO TARGET IN RANGE", abilityConfig and abilityConfig.Color or COLOR_SOFT, 1.1)
+			ClientFx.play("Tick", 0.6, 0.7)
 		end
 	elseif kind == "AbilityImpact" then
 		if message.userId == player.UserId and message.ability == "GroundSlam" then
@@ -3040,28 +3100,18 @@ RunService.RenderStepped:Connect(function()
 		shoveStroke.Transparency = 0.3 + 0.25 * math.sin(now * 6) -- ready pulse
 	end
 
-	-- Power Orb ability button (hidden when no ability is held)
+	-- Power Orb ability button (hidden when no ability is held; one-time use,
+	-- so there is no cool-down fill: the orb respawn is the only limit).
 	local abilityConfig = abilityConfigFor(heldAbility)
+	refreshAbilityIcon(heldAbility)
 	if abilityConfig then
 		abilityButton.Visible = true
-		local abilityRemaining = abilityCooldownEndsAt - now
-		if abilityRemaining > 0 then
-			local progress = math.clamp(abilityRemaining / abilityConfig.Cooldown, 0, 1)
-			setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, progress)
-			abilityLabel.Text = string.format("%.1f", abilityRemaining)
-		else
-			setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, 0)
-			abilityLabel.Text = abilityConfig.ShortName
-		end
+		setRoundFill(abilityCooldownFill, ABILITY_FILL_DARKNESS, 0)
+		abilityLabel.Text = abilityConfig.ShortName
 
 		if not canAct then
 			abilityButton.BackgroundColor3 = COLOR_BUTTON_OFF
 			abilityButton.BackgroundTransparency = 0.35
-			abilityStroke.Transparency = 0.6
-		elseif abilityRemaining > 0 then
-			-- Dimmed in the ability's own colour while cooling down.
-			abilityButton.BackgroundColor3 = abilityConfig.Color:Lerp(COLOR_COOL_DARK, 0.6)
-			abilityButton.BackgroundTransparency = 0
 			abilityStroke.Transparency = 0.6
 		else
 			abilityButton.BackgroundColor3 = abilityConfig.Color
