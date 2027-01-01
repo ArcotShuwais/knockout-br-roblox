@@ -540,17 +540,17 @@ Config.BattlePass = {
 Config.Shop = {
 	Items = {
 		{ Id = "title_brawler", Type = "Title", Name = "Brawler", Price = 50 },
-		{ Id = "title_ring_king", Type = "Title", Name = "Ring King", Price = 120 },
+		{ Id = "title_ring_king", Type = "Title", Name = "Ring King", Price = 600 },
 		{ Id = "trail_shove_gold", Type = "ShoveTrail", Name = "Gold Burst Trail", Price = 80, Color = Color3.fromRGB(255, 214, 80) },
 		{ Id = "trail_shove_crimson", Type = "ShoveTrail", Name = "Crimson Blast Trail", Price = 100, Color = Color3.fromRGB(255, 75, 95) },
 		{ Id = "trail_dash_emerald", Type = "DashTrail", Name = "Emerald Dash Trail", Price = 90, Color = Color3.fromRGB(90, 235, 160) },
 		{ Id = "ko_starburst", Type = "RingOutEffect", Name = "Starburst Ring-Out", Price = 110, Color = Color3.fromRGB(255, 235, 120) },
-		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 130, Color = Color3.fromRGB(130, 225, 255) },
+		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 700, Color = Color3.fromRGB(130, 225, 255) },
 		-- Top shelf: rare coin-shop items (never in the Battle Pass).
-		{ Id = "title_gilded_legend", Type = "Title", Name = "Gilded Legend", Price = 500 },
-		{ Id = "trail_shove_lava", Type = "ShoveTrail", Name = "Lava Shove Trail", Price = 1000, Color = Color3.fromRGB(255, 110, 30) },
-		{ Id = "ko_royal_eclipse", Type = "RingOutEffect", Name = "Royal Eclipse Ring-Out", Price = 2000, Color = Color3.fromRGB(70, 90, 220) },
-		{ Id = "pose_victory_legend", Type = "Pose", Name = "Legend Pose", Price = 2000 },
+		{ Id = "title_gilded_legend", Type = "Title", Name = "Gilded Legend", Price = 1500 },
+		{ Id = "trail_shove_lava", Type = "ShoveTrail", Name = "Lava Shove Trail", Price = 3000, Color = Color3.fromRGB(255, 110, 30) },
+		{ Id = "ko_royal_eclipse", Type = "RingOutEffect", Name = "Royal Eclipse Ring-Out", Price = 6000, Color = Color3.fromRGB(70, 90, 220) },
+		{ Id = "pose_victory_legend", Type = "Pose", Name = "Legend Pose", Price = 6000 },
 		{ Id = "pose_idle_hero", Type = "Pose", Name = "Hero Stance", Price = 60 },
 		{ Id = "pose_victory_flex", Type = "Pose", Name = "Victory Flex", Price = 80 },
 		{ Id = "pose_victory_cheer", Type = "Pose", Name = "Champion Cheer", Price = 100 },

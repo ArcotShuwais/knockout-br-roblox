@@ -14,7 +14,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | 4 abilities (from Power Orbs) | **Dash Strike** (short 8-stud lunge that stops before the edge), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). Each orb shows its ability colour and emblem, and every ability is **one-time use** until you grab another orb. |
 | Coins and quests | 2 per ring-out, 10 per win, 1 per orb (2 for Premium owners), plus 3 daily quests picked per UTC day per player from an 8-quest pool (`SHOVE 5 OFF`, `GRAB 3 ORBS`, `REACH TOP 6`, `WIN 1 ROUND`, `LAND 10 HITS`, `PLAY 2 ROUNDS`, `USE 3 ABILITIES`, `REACH TOP 3`), plus 1 repeatable quest (`KO 3 RIVALS` → +15 coins, +50 XP) unlocked once all 3 dailies are done. |
 | Shop (the **SHOP** button) | 5 tabs: **Cosmetics**, **Equip**, **Bundles**, **Pass** and **Buy Coins**. The coin balance sits in the header of every tab. **Pass** shows the Premium perks, dynamic 10-tier Free vs Premium reward breakdown, permanence note, and buy button above the tier track. |
-| Coin shop (Shop → **Cosmetics** tab) | 11 items for 50–130 coins, plus a rare top shelf at 500, 1000 and 2000 coins. |
+| Coin shop (Shop → **Cosmetics** tab) | 9 basic items for 50–120 coins, two mid items at 600 and 700, plus a rare top shelf at 1500, 3000 and 6000 coins. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance whenever you stand still (pads, match, lobby) and a victory pose on the podium, matching the logo cards. |
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). |
@@ -397,20 +397,20 @@ The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five
 | Item | Kind | Coins |
 | --- | --- | --- |
 | Brawler | Title | 50 |
-| Ring King | Title | 120 |
+| Ring King | Title | 600 |
 | Gold Burst Trail | Shove trail | 80 |
 | Crimson Blast Trail | Shove trail | 100 |
 | Emerald Dash Trail | Dash trail | 90 |
 | Starburst Ring-Out | Ring-out effect | 110 |
-| Ice Shatter Ring-Out | Ring-out effect | 130 |
+| Ice Shatter Ring-Out | Ring-out effect | 700 |
 | Hero Stance | Pose (idle stance and podium) | 60 |
 | Victory Flex | Pose (podium) | 80 |
 | Champion Cheer | Pose (podium) | 100 |
 | Winner's Bow | Pose (podium) | 120 |
-| Gilded Legend | Title (rare top shelf) | 500 |
-| Lava Shove Trail | Shove trail (rare top shelf) | 1000 |
-| Royal Eclipse Ring-Out | Ring-out effect (rare top shelf) | 2000 |
-| Legend Pose | Pose, podium (rare top shelf) | 2000 |
+| Gilded Legend | Title (rare top shelf) | 1500 |
+| Lava Shove Trail | Shove trail (rare top shelf) | 3000 |
+| Royal Eclipse Ring-Out | Ring-out effect (rare top shelf) | 6000 |
+| Legend Pose | Pose, podium (rare top shelf) | 6000 |
 
 The four rare top-shelf items are sold only in the coin shop and never appear in the Battle Pass. Match pay is small (2 / 10 / 1) so a round pays about 12–20 coins; quest rewards and Battle Pass coin rewards are unchanged.
 
@@ -440,7 +440,7 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 
 - **XP (server only):** 20 per knockout, 100 per round win, 40 per finished quest.
 - **Claiming:** the server checks that the tier is reached and, for Premium, that you own the pass. Each reward can be claimed once. The newest cosmetic is equipped right away.
-- **Shop items in the pass** are the same items as in the shop, so claiming one owns it there too. If you already bought it, the claim pays its coin price instead.
+- **Shop items in the pass** are the same items as in the shop, so claiming one owns it there too. If you already bought it, the claim pays its current coin price instead (Ring King 600, Ice Shatter 700).
 - **Premium:** `PremiumGamePassId = 2136138874`, `PremiumPriceRobux = 249`. The price in `Config` is only the label; the real price is set in the Roblox Creator Hub, so change both together. The server checks `UserOwnsGamePassAsync` on join and `PromptGamePassPurchaseFinished` after a purchase. Premium owners also get the permanent perks in `Config.BattlePass.PremiumPerks` (+25% coins from knockouts, round wins, orbs and quests, rounded with `math.round`; +20% pass XP from every source), applied on the server inside `Economy.addCoins` and `BattlePass.addXp`. The Battle Pass Rewards tab shows a small "PREMIUM PERKS: +25% COINS • +20% XP" strip above the tier track.
 - `TierSkipProductId` is reserved (`0`) and not used.
 - In Studio, `BattlePass.setStudioPremium(player, true/false)` fakes ownership for tests. It does nothing on live servers.
@@ -491,7 +491,7 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 | List scrolling | Studio Play on desktop and a simulated 705x338 touch phone: Shop Pass tab and PASS panel reach Tier 10 by mouse wheel, scroll bar drag and touch drag, and Claim works there; Cosmetics and Equip scroll on both; Bundles and Buy Coins fit on desktop and scroll on the phone; zero console errors |
 | Perks strip | Fits at 705x338 and on desktop; the tier track scrolls inside its own box |
 | Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
-| Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
+| Rare shelf | All 4 items bought for 5500 coins (the prices at the time; now 16500), equipped, and showed their tile, tag, burst colour or pose |
 | Poses on R15 and R6 | All 5 idle and 5 podium poses match their cards on a real R15 win; the same 10 poses checked on R6 display rigs (not with a live R6 player) |
 | Every cosmetic, one at a time | Studio Play on an isolated QA DataStore: 5 titles (match, podium, lobby), 4 shove trails, 2 dash trails, 6 ring-outs on real knockouts, 5 poses on real wins; equipped choices survived a rejoin and equips of unowned items were refused |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
