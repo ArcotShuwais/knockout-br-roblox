@@ -120,7 +120,7 @@ Config.Lobby = {
 	BoardOffset = Vector3.new(-13.5, 11.6, -15.5), -- leaderboard in the front corner away from the pad
 	BoardTurn = Vector3.new(1, 0, -0.42), -- direction that board faces (straight against ArriveLook)
 	BoardSize = Vector3.new(15, 11.7, 0.7),
-	ArriveLook = Vector3.new(-1, 0, 0.42), -- where the camera points when you arrive: arena, pad and board in view
+	ArriveLook = Vector3.new(-1, 0, 0), -- faces the arena with the spectate pad left and the single board right
 	WalkSpeed = 16,
 	JumpPower = 50,
 	JumpHeight = 7.2,
@@ -2962,18 +2962,8 @@ local function buildLobby()
 		makeColumn("KOsColumn", "TOP KOs", Color3.fromRGB(64, 225, 255), 0.5)
 	end
 
-	-- The first board: on the north edge, facing inward.
-	makeBoard({
-		name = "LeaderboardBoard",
-		size = Vector3.new(21, 10.6, 0.7),
-		cframe = CFrame.new(center + Vector3.new(-1, 6.4, -halfZ + 0.9)),
-		postX = { -8.5, 8.5 },
-		rows = 10, rowHeight = 24, rowInset = 8, textSize = 15, rankWidth = 38, valueWidth = 52,
-		titleHeight = 50, headerHeight = 32, headerText = 20, margin = 10.5,
-	})
-
-	-- The second board: in the front corner, facing the seats and the spot where
-	-- knocked-out players arrive. Fewer, bigger rows, so a phone can read it.
+	-- Single lobby leaderboard: in the front corner, facing the seats and the spot
+	-- where knocked-out players arrive. Bigger rows so a phone can read it.
 	local frontPos = center + L.BoardOffset
 	makeBoard({
 		name = "LeaderboardFront",
@@ -16593,14 +16583,12 @@ end
 local function refreshLobbyLeaderboard()
 	local ko = Workspace:FindFirstChild("KnockoutBR")
 	local lobby = ko and ko:FindFirstChild("Lobby")
-	for _, boardName in { "LeaderboardBoard", "LeaderboardFront" } do
-		local board = lobby and lobby:FindFirstChild(boardName)
-		local gui = board and board:FindFirstChild("LeaderboardGui")
-		local root = gui and gui:FindFirstChild("Root")
-		if root then
-			renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
-			renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
-		end
+	local board = lobby and lobby:FindFirstChild("LeaderboardFront")
+	local gui = board and board:FindFirstChild("LeaderboardGui")
+	local root = gui and gui:FindFirstChild("Root")
+	if root then
+		renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
+		renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
 	end
 end
 

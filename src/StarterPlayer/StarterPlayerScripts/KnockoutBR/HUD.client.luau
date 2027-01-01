@@ -4114,14 +4114,12 @@ end
 local function refreshLobbyLeaderboard()
 	local ko = Workspace:FindFirstChild("KnockoutBR")
 	local lobby = ko and ko:FindFirstChild("Lobby")
-	for _, boardName in { "LeaderboardBoard", "LeaderboardFront" } do
-		local board = lobby and lobby:FindFirstChild(boardName)
-		local gui = board and board:FindFirstChild("LeaderboardGui")
-		local root = gui and gui:FindFirstChild("Root")
-		if root then
-			renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
-			renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
-		end
+	local board = lobby and lobby:FindFirstChild("LeaderboardFront")
+	local gui = board and board:FindFirstChild("LeaderboardGui")
+	local root = gui and gui:FindFirstChild("Root")
+	if root then
+		renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
+		renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
 	end
 end
 

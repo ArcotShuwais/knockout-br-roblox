@@ -853,18 +853,8 @@ local function buildLobby()
 		makeColumn("KOsColumn", "TOP KOs", Color3.fromRGB(64, 225, 255), 0.5)
 	end
 
-	-- The first board: on the north edge, facing inward.
-	makeBoard({
-		name = "LeaderboardBoard",
-		size = Vector3.new(21, 10.6, 0.7),
-		cframe = CFrame.new(center + Vector3.new(-1, 6.4, -halfZ + 0.9)),
-		postX = { -8.5, 8.5 },
-		rows = 10, rowHeight = 24, rowInset = 8, textSize = 15, rankWidth = 38, valueWidth = 52,
-		titleHeight = 50, headerHeight = 32, headerText = 20, margin = 10.5,
-	})
-
-	-- The second board: in the front corner, facing the seats and the spot where
-	-- knocked-out players arrive. Fewer, bigger rows, so a phone can read it.
+	-- Single lobby leaderboard: in the front corner, facing the seats and the spot
+	-- where knocked-out players arrive. Bigger rows so a phone can read it.
 	local frontPos = center + L.BoardOffset
 	makeBoard({
 		name = "LeaderboardFront",
