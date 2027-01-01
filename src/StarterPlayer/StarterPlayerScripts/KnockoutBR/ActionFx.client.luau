@@ -16,6 +16,7 @@ local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -66,11 +67,17 @@ bannerPad.PaddingBottom = UDim.new(0, 5)
 bannerPad.Parent = banner
 
 local bannerToken = 0
-local function showBanner(text, color, duration)
+local function showBanner(text, color, duration, wide)
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local compact = viewport.Y < 450 or viewport.X < 900 -- same rule as the HUD
 	banner.Position = UDim2.new(0.5, 0, 0, if compact then 116 else 158)
-	banner.Size = if compact then UDim2.fromOffset(330, 30) else UDim2.fromOffset(560, 46)
+	if wide then
+		banner.Size = if compact then UDim2.fromOffset(340, 46) else UDim2.fromOffset(580, 56)
+		banner.TextWrapped = true
+	else
+		banner.Size = if compact then UDim2.fromOffset(330, 30) else UDim2.fromOffset(560, 46)
+		banner.TextWrapped = false
+	end
 	banner.Text = text
 	bannerStroke.Color = color
 	banner.Visible = true
@@ -79,6 +86,24 @@ local function showBanner(text, color, duration)
 	task.delay(duration, function()
 		if bannerToken == token then
 			banner.Visible = false
+		end
+	end)
+end
+
+local function sendSystemChat(text, color)
+	task.spawn(function()
+		for _ = 1, 6 do
+			local ok = pcall(function()
+				StarterGui:SetCore("ChatMakeSystemMessage", {
+					Text = text,
+					Color = color,
+					Font = Enum.Font.FredokaOne,
+				})
+			end)
+			if ok then
+				return
+			end
+			task.wait(0.5)
 		end
 	end)
 end
@@ -156,6 +181,55 @@ local function tickBoost()
 end
 Workspace:GetAttributeChangedSignal("CoinBoostEnds"):Connect(tickBoost)
 task.spawn(tickBoost)
+
+-- ============================================================================
+-- Launch Gift remaining spots pill (top-right, clear of all HUD controls)
+-- ============================================================================
+
+local launchPill = Instance.new("TextLabel")
+launchPill.Name = "LaunchGiftPill"
+launchPill.AnchorPoint = Vector2.new(1, 0)
+launchPill.BackgroundColor3 = Color3.fromRGB(22, 16, 40)
+launchPill.BackgroundTransparency = 0.2
+launchPill.BorderSizePixel = 0
+launchPill.Font = Enum.Font.FredokaOne
+launchPill.TextColor3 = Color3.fromRGB(255, 218, 90)
+launchPill.Text = ""
+launchPill.Visible = false
+launchPill.ZIndex = 12
+launchPill.Parent = hud
+local launchCorner = Instance.new("UICorner")
+launchCorner.CornerRadius = UDim.new(0.5, 0)
+launchCorner.Parent = launchPill
+local launchStroke = Instance.new("UIStroke")
+launchStroke.Color = Color3.fromRGB(255, 214, 80)
+launchStroke.Transparency = 0.35
+launchStroke.Thickness = 1.5
+launchStroke.Parent = launchPill
+
+local function updateLaunchPill()
+	local remaining = Workspace:GetAttribute("LaunchGiftRemaining")
+	if type(remaining) ~= "number" then
+		launchPill.Visible = false
+		return
+	end
+	local limit = Workspace:GetAttribute("LaunchGiftLimit")
+	if type(limit) ~= "number" or limit < 1 then
+		limit = (Config.LaunchPromo and Config.LaunchPromo.Limit) or 100
+	end
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local compact = viewport.Y < 450 or viewport.X < 900
+	launchPill.Position = if compact then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -12, 0, 12)
+	launchPill.Size = if compact then UDim2.fromOffset(146, 22) else UDim2.fromOffset(186, 28)
+	launchPill.TextSize = if compact then 11 else 14
+	launchPill.Text = string.format("Launch gift: %d/%d left", math.max(0, math.floor(remaining)), math.floor(limit))
+	launchPill.Visible = true
+end
+
+Workspace:GetAttributeChangedSignal("LaunchGiftRemaining"):Connect(updateLaunchPill)
+Workspace:GetAttributeChangedSignal("LaunchGiftLimit"):Connect(updateLaunchPill)
+Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLaunchPill)
+updateLaunchPill()
 
 -- ============================================================================
 -- World effects
@@ -380,6 +454,13 @@ remotes:WaitForChild("GameFx").OnClientEvent:Connect(function(message)
 		local def = defs[message.action]
 		showBanner(message.text, if def then def.Color else Color3.new(1, 1, 1), 3)
 		ClientFx.play("Orb", 0.8, 0.9)
+	elseif message.kind == "LaunchGift" then
+		local gold = Color3.fromRGB(255, 214, 80)
+		showBanner(tostring(message.text), gold, 6, true)
+		if type(message.chatText) == "string" and message.chatText ~= "" then
+			sendSystemChat(message.chatText, gold)
+		end
+		ClientFx.play("Victory", 0.5, 1.15)
 	elseif message.kind == "ActionFx" and worldFx[message.fx] then
 		worldFx[message.fx](message)
 	end

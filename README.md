@@ -17,7 +17,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Coin shop (Shop → **Cosmetics** tab) | 9 items: 5 basics for 50–120 coins and a rare top shelf at 1500, 3000 and 6000 coins. Battle Pass items are never sold here. |
 | Poses | Code-built poses on the R6/R15 rig: an idle stance whenever you stand still (pads, match, lobby) and a victory pose on the podium, matching the logo cards. |
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
-| Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). |
+| Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). Launch promo: the first 100 real players to join receive Season 1 Premium Pass free (shared `KnockoutBR_LaunchPromo_v1` counter). |
 | Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs). All 22 cosmetics have an uploaded logo wired in `Config.ItemIcons` (section 9); the other 9 exist only as Roblox uploads. |
 | Orb logos | `assets/orbs/`: `dash.png`, `slam.png`, `tornado.png`, `magnetpull.png` (4 PNGs), all uploaded to Roblox and wired in `Config.Orbs.EmblemImages`. |
 | Daily retention | 7-day login streak (25 / 50 / 75 / 100 / 125 / 150 / 200 coins, wraps after day 7, resets on missed day, **DAILY** button) plus a Daily First Win Bonus (+50 coins once per UTC day). Both reset at 00:00 UTC and are saved atomically server-side. |
@@ -693,3 +693,15 @@ If `VipGamePassId` is ever set back to `0`, all VIP features stay off and the bu
 - **Gold chat text:** applied server-side only via `LegacyChatService` (`ChatColor`, `NameColor`, and `[VIP]` chat tag) after verifying GamePass ownership. Never trusts a client claim.
 - **VIP Lounge corner:** elevated dark-marble south-east terrace (`11.4 × 13.6` studs) with a gold-trimmed step, crimson red carpet runner, draped gold ropes on brass stanchions, a double-sided gold `★ VIP LOUNGE ★` entrance arch, two plush velvet sofas + two club armchairs (6 arena-facing VIP-only seats), two round gold-rimmed marble cocktail tables with warm lamps, and an overhead gold chandelier with a warm spotlight. Clear of the spectate pad, single `LeaderboardFront` board, spawn, and steps. Only VIP players can sit; others are popped off with a short notice.
 - **Ownership:** checked on the server with `UserOwnsGamePassAsync`, cached per session, and re-checked on rejoin.
+
+---
+
+## 18. Launch Gift Promo (First 100 Players)
+
+Configured in `Config.LaunchPromo` (`Config.luau`) and run by `LaunchPromoService.luau`.
+
+- **Cap:** the first **100** real players (`UserId > 0`, never bots) who join receive the Season 1 Premium Pass for free. Players who already own Premium (GamePass or saved gift) do **not** use up a spot.
+- **Cross-server atomic counter:** stored in DataStore `KnockoutBR_LaunchPromo_v1`, key `season1_first100`, updated with `UpdateAsync` (`{ count, claimed = { [userId] = true } }`), so the 100-player cap is shared across all servers and never exceeded or double-counted.
+- **Grant path:** reuses `Economy.grantGift(player, "launch_s1_first100", { Kind = "premium", Id = "launch_promo_s1" }, nil)`, writing the exact same saved `passPremium`/`giftedPremium` flags as a gifted Premium Pass. Winners get all Premium rewards plus **+25% coins** and **+20% XP**, and the real GamePass ID (`2136138874`) and purchase flow are untouched.
+- **HUD & feedback:** a compact top-right pill displays `Launch gift: X/100 left` (synced from `Workspace` attributes `LaunchGiftRemaining` / `LaunchGiftLimit`). Winners see a gold banner (`FREE PREMIUM PASS - LAUNCH GIFT: one of the first 100 players!`), a gold chat system message, and Premium unlocked immediately in the **PASS** panel. Players joining after 100 get nothing extra and no error.
+- **Safety:** if the promo DataStore or ownership check fails transiently, gameplay is never blocked and the service retries safely on the periodic refresh loop or next join.

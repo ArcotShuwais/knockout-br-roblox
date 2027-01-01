@@ -32,6 +32,7 @@ local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local GiftService = require(script.Parent:WaitForChild("GiftService"))
+local LaunchPromoService = require(script.Parent:WaitForChild("LaunchPromoService"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 local ShopService = require(script.Parent:WaitForChild("ShopService"))
@@ -891,6 +892,10 @@ function RoundManager.init(remotes)
 		getSeats = Arena.getVipSeats,
 	})
 	VipService.init(Remotes)
+	LaunchPromoService.configure({
+		refreshShop = ShopService.sendState,
+	})
+	LaunchPromoService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
@@ -1041,6 +1046,7 @@ function RoundManager.start()
 	ShopService.start()
 	RobuxService.start()
 	VipService.start()
+	LaunchPromoService.start()
 	ActionService.start()
 
 	-- A player who joins while a round is already being set up or played is too

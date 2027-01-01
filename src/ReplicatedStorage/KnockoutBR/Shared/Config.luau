@@ -1011,6 +1011,21 @@ Config.Vip = {
 	LoungeCenter = Vector3.new(1.5, 0, 14.3), -- elevated south-east terrace (clear of pad, single board, spawn & steps)
 }
 
+-- ============================================================================
+-- LAUNCH PROMO (first 100 real players get Season 1 Premium Pass free)
+-- Shared across all servers via DataStore:UpdateAsync.
+-- Never touches Config.BattlePass.PremiumGamePassId or the purchase flow.
+-- ============================================================================
+Config.LaunchPromo = {
+	Enabled = true,
+	DataStoreName = "KnockoutBR_LaunchPromo_v1",
+	Key = "season1_first100",
+	Limit = 100,
+	RefreshInterval = 30, -- seconds between passive counter refreshes
+	BannerText = "FREE PREMIUM PASS - LAUNCH GIFT: one of the first 100 players!",
+	ChatText = "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!",
+}
+
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it
 -- appeared. Server (hits) and clients (drawing) both use this one path.
 function Config.Actions.tornadoOffset(path, t)
