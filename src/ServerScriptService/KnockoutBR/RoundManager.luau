@@ -546,7 +546,12 @@ finishRound = function()
 				humanoid.JumpHeight = 0
 			end
 			root.Anchored = true
-			root.CFrame = podiumCFrame
+			-- showPodium places an R6 root (3 studs up); taller R15 legs need more.
+			local lift = 0
+			if humanoid and humanoid.RigType == Enum.HumanoidRigType.R15 then
+				lift = humanoid.HipHeight + root.Size.Y / 2 - 3
+			end
+			root.CFrame = podiumCFrame + Vector3.new(0, lift, 0)
 		end
 	end
 
@@ -630,8 +635,6 @@ local function enterWaiting()
 	Abilities.reset()
 	Arena.reset()
 	Arena.hidePodium()
-	pcall(BattlePass.setGroundPose, false)
-
 	broadcastState()
 end
 
@@ -693,8 +696,8 @@ local function enterIntermission()
 		end
 	end
 
-	-- Between rounds, real players on the pads play their equipped idle stance.
-	pcall(BattlePass.setGroundPose, true)
+	-- Real players show their equipped idle stance whenever they stand still.
+	pcall(BattlePass.resetPoses)
 
 	broadcastState()
 end
@@ -712,9 +715,6 @@ local function enterActive()
 			unfreezeFighter(fighter)
 		end
 	end
-
-	-- The round is live: clear the idle stance so everyone can move freely.
-	pcall(BattlePass.setGroundPose, false)
 
 	Arena.startCrumble()
 	OrbService.start(fighters, onOrbPickup)

@@ -577,84 +577,116 @@ Config.ItemIcons = {
 	ko_ice_shatter = "rbxassetid://71820128208170",
 	ko_starburst = "rbxassetid://95513176382890",
 	ko_black_hole = "rbxassetid://118747751129466",
+	pose_idle_hero = "rbxassetid://78457611861516", -- image inside Decal 135086972075828
+	pose_victory_flex = "rbxassetid://137985105161307", -- image inside Decal 113717908556620
+	pose_victory_cheer = "rbxassetid://102328499548762", -- image inside Decal 73887704290051
 }
 
 -- ============================================================================
 -- POSES (code-built character poses, no animation assets)
--- One entry per pose Id sold in Config.Shop. Each pose has up to two tables of
--- joint angles in degrees per rig, keyed by joint name:
---   idle / idleR15     - the stance played on the ground between rounds
+-- One entry per pose Id sold in Config.Shop. The pose must look like its logo card.
+--   idle / idleR15     - the stance while standing still (pads, match and lobby)
 --   podium / podiumR15 - the pose played on the podium after winning a round
--- R6 and R15 joints have different names and axes, so each rig has its own
--- table. R15: +Z lifts a right limb outward (-Z a left one), +X swings it forward.
--- Angle order is { X, Y, Z }. Small, mirrored angles keep the pose readable.
+-- Joint angles are degrees { X, Y, Z }, keyed by joint name.
+--   R15 limbs: +Z lifts a right limb outward (-Z a left one), +X swings it forward.
+--   R6 limbs:  -X lifts either limb outward; +Z swings a right limb forward (-Z a left one).
+--   Bending forward: R15 Waist / Neck use -X, R6 RootJoint / Neck use +X.
+-- Optional podium extras:
+--   Motion / MotionR15 - extra degrees added as a steady wave (arms pumping)
+--   Trophy = true      - a gold cup in the right hand
+--   Sparkle            - colours of the particles around the winner
 -- ============================================================================
 Config.Poses = {
+	-- Hands on hips, chest out, feet apart.
 	pose_idle_hero = {
+		Sparkle = { Color3.fromRGB(70, 220, 255) },
 		idle = {
-			["Right Shoulder"] = { 0, 0, -22 },
-			["Left Shoulder"] = { 0, 0, 22 },
-			["Right Hip"] = { 0, 0, 8 },
-			["Left Hip"] = { 0, 0, -8 },
-			["Neck"] = { 0, -10, 0 },
+			["Right Shoulder"] = { -38, 0, 0 },
+			["Left Shoulder"] = { -38, 0, 0 },
+			["Right Hip"] = { -12, 0, 0 },
+			["Left Hip"] = { -12, 0, 0 },
+			["Neck"] = { -6, 0, 0 },
 		},
 		podium = {
-			["Right Shoulder"] = { 0, 0, -155 },
-			["Left Shoulder"] = { 0, 0, 155 },
-			["Right Hip"] = { 0, 0, 8 },
-			["Left Hip"] = { 0, 0, -8 },
+			["Right Shoulder"] = { -38, 0, 0 },
+			["Left Shoulder"] = { -38, 0, 0 },
+			["Right Hip"] = { -14, 0, 0 },
+			["Left Hip"] = { -14, 0, 0 },
+			["Neck"] = { -8, 0, 0 },
 		},
 		idleR15 = {
-			RightShoulder = { 0, 0, 42 },
-			RightElbow = { 0, 0, -95 },
-			LeftShoulder = { 0, 0, -42 },
-			LeftElbow = { 0, 0, 95 },
-			RightHip = { 0, 0, 8 },
-			LeftHip = { 0, 0, -8 },
+			RightShoulder = { -8, 0, 54 },
+			RightElbow = { 0, 0, -108 },
+			LeftShoulder = { -8, 0, -54 },
+			LeftElbow = { 0, 0, 108 },
+			RightHip = { 0, 0, 13 },
+			LeftHip = { 0, 0, -13 },
+			Waist = { 6, 0, 0 },
+			Neck = { 4, 0, 0 },
 		},
 		podiumR15 = {
-			RightShoulder = { 0, 0, 168 },
-			LeftShoulder = { 0, 0, -42 },
-			LeftElbow = { 0, 0, 95 },
-			RightHip = { 0, 0, 8 },
-			LeftHip = { 0, 0, -8 },
-			Neck = { 10, 0, 0 },
+			RightShoulder = { -8, 0, 54 },
+			RightElbow = { 0, 0, -108 },
+			LeftShoulder = { -8, 0, -54 },
+			LeftElbow = { 0, 0, 108 },
+			RightHip = { 0, 0, 15 },
+			LeftHip = { 0, 0, -15 },
+			Waist = { 9, 0, 0 },
+			Neck = { 5, 0, 0 },
 		},
 	},
+	-- Double biceps: upper arms level, fists up beside the head.
 	pose_victory_flex = {
+		Sparkle = { Color3.fromRGB(255, 205, 60) },
+		Motion = { ["Right Shoulder"] = { 7, 0, 0 }, ["Left Shoulder"] = { 7, 0, 0 } },
+		MotionR15 = { RightElbow = { 0, 0, 10 }, LeftElbow = { 0, 0, -10 } },
 		idle = {
-			["Right Shoulder"] = { 0, 0, -12 },
-			["Left Shoulder"] = { 0, 0, 12 },
+			["Right Shoulder"] = { -24, 0, 0 },
+			["Left Shoulder"] = { -24, 0, 0 },
+			["Right Hip"] = { -8, 0, 0 },
+			["Left Hip"] = { -8, 0, 0 },
 		},
 		podium = {
-			["Right Shoulder"] = { 0, 0, -130 },
-			["Right Elbow"] = { 0, 0, -70 },
-			["Left Shoulder"] = { 0, 0, 130 },
-			["Left Elbow"] = { 0, 0, 70 },
-			["Waist"] = { 0, 18, 0 },
+			["Right Shoulder"] = { 50, 0, 180 }, -- swung up past the front, so it never cuts the head
+			["Left Shoulder"] = { 50, 0, -180 },
+			["Right Hip"] = { -14, 0, 0 },
+			["Left Hip"] = { -14, 0, 0 },
+			["Neck"] = { -6, 0, 0 },
 		},
 		idleR15 = {
-			RightShoulder = { 0, 0, 28 },
-			LeftShoulder = { 0, 0, -28 },
+			RightShoulder = { 0, 0, 34 },
+			RightElbow = { 25, 0, 0 },
+			LeftShoulder = { 0, 0, -34 },
+			LeftElbow = { 25, 0, 0 },
+			RightHip = { 0, 0, 8 },
+			LeftHip = { 0, 0, -8 },
 		},
 		podiumR15 = {
-			RightShoulder = { 0, 0, 92 },
-			RightElbow = { 0, 0, 105 },
-			LeftShoulder = { 0, 0, -92 },
-			LeftElbow = { 0, 0, -105 },
-			Waist = { 0, 14, 0 },
+			RightShoulder = { 0, 0, 98 },
+			RightElbow = { 0, 0, 104 },
+			LeftShoulder = { 0, 0, -98 },
+			LeftElbow = { 0, 0, -104 },
+			RightHip = { 0, 0, 15 },
+			LeftHip = { 0, 0, -15 },
+			Waist = { 7, 0, 0 },
+			Neck = { 4, 0, 0 },
 		},
 	},
+	-- Both arms thrown up, trophy in the right hand, knees bent like a jump.
 	pose_victory_cheer = {
+		Trophy = true,
+		Sparkle = { Color3.fromRGB(255, 80, 190), Color3.fromRGB(255, 210, 70), Color3.fromRGB(80, 225, 140), Color3.fromRGB(80, 170, 255) },
+		Motion = { ["Right Shoulder"] = { 12, 0, 0 }, ["Left Shoulder"] = { 12, 0, 0 } },
+		MotionR15 = { RightShoulder = { 0, 0, 13 }, LeftShoulder = { 0, 0, -13 } },
 		idle = {
-			["Right Shoulder"] = { 0, 0, -8 },
-			["Left Shoulder"] = { 0, 0, 8 },
+			["Right Shoulder"] = { -14, 0, 0 },
+			["Left Shoulder"] = { -14, 0, 0 },
 		},
 		podium = {
-			["Right Shoulder"] = { 0, 0, -172 },
-			["Left Shoulder"] = { 0, 0, 172 },
-			["Right Hip"] = { 0, 0, 14 },
-			["Left Hip"] = { 0, 0, -14 },
+			["Right Shoulder"] = { 18, 0, 180 },
+			["Left Shoulder"] = { 18, 0, -180 },
+			["Right Hip"] = { -22, 0, 0 },
+			["Left Hip"] = { -22, 0, 0 },
 			["Neck"] = { -14, 0, 0 },
 		},
 		idleR15 = {
@@ -664,24 +696,32 @@ Config.Poses = {
 			LeftElbow = { 70, 0, 0 },
 		},
 		podiumR15 = {
-			RightShoulder = { 0, 0, 150 },
-			LeftShoulder = { 0, 0, -150 },
-			RightHip = { 0, 0, 16 },
-			LeftHip = { 0, 0, -16 },
-			Neck = { 16, 0, 0 },
+			RightShoulder = { 0, 0, 138 },
+			RightElbow = { 0, 0, 18 },
+			LeftShoulder = { 0, 0, -138 },
+			LeftElbow = { 0, 0, -18 },
+			RightHip = { 30, 0, 20 },
+			RightKnee = { -48, 0, 0 },
+			LeftHip = { 12, 0, -20 },
+			LeftKnee = { -30, 0, 0 },
+			Waist = { 8, 0, 0 },
+			Neck = { 12, 0, 0 },
 		},
 	},
+	-- Deep stage bow: back bent, one arm across the belly, the other swept back.
 	pose_victory_bow = {
+		Sparkle = { Color3.fromRGB(170, 150, 255) },
 		idle = {
-			["Right Shoulder"] = { 0, 0, -10 },
-			["Left Shoulder"] = { 0, 0, 10 },
+			["Right Shoulder"] = { 0, 0, -22 },
+			["Left Shoulder"] = { 0, 0, 22 },
 		},
 		podium = {
-			["Waist"] = { 42, 0, 0 }, -- R15 torso bend
-			["RootJoint"] = { 30, 0, 0 }, -- R6 torso bend
-			["Neck"] = { 18, 0, 0 },
-			["Right Shoulder"] = { 26, 0, -16 },
-			["Left Shoulder"] = { 26, 0, 16 },
+			["RootJoint"] = { 52, 0, 0 },
+			["Right Hip"] = { 0, 0, 52 }, -- keeps the legs upright under the bend
+			["Left Hip"] = { 0, 0, -52 },
+			["Neck"] = { 14, 0, 0 },
+			["Right Shoulder"] = { 0, 35, 55 },
+			["Left Shoulder"] = { -35, 0, 40 },
 		},
 		idleR15 = {
 			RightShoulder = { -25, 0, 0 },
@@ -690,24 +730,27 @@ Config.Poses = {
 			LeftElbow = { 40, 0, 0 },
 		},
 		podiumR15 = {
-			Waist = { -48, 0, 0 },
-			Neck = { -14, 0, 0 },
-			RightShoulder = { 35, 0, -15 },
-			RightElbow = { 95, 0, 0 },
-			LeftShoulder = { -45, 0, -20 },
+			Waist = { -72, 0, 0 },
+			Neck = { -16, 0, 0 },
+			RightShoulder = { 42, 0, 0 },
+			RightElbow = { 88, 0, -62 },
+			LeftShoulder = { -40, 0, -48 },
+			RightHip = { 8, 0, 4 },
+			LeftHip = { -12, 0, -4 },
 		},
 	},
+	-- One fist to the sky, the other hand on the hip, wide power stance.
 	pose_victory_legend = {
+		Sparkle = { Color3.fromRGB(255, 215, 80), Color3.fromRGB(215, 90, 255) },
 		idle = {
-			["Right Shoulder"] = { 0, 0, -18 },
-			["Left Shoulder"] = { 0, 0, 18 },
+			["Right Shoulder"] = { 0, 40, 70 },
+			["Left Shoulder"] = { 0, -40, -70 },
 		},
 		podium = {
-			["Right Shoulder"] = { 0, 0, -168 },
-			["Left Shoulder"] = { 0, 0, 168 },
-			["Right Hip"] = { 0, 0, 16 },
-			["Left Hip"] = { 0, 0, -16 },
-			["Waist"] = { 0, 0, 0 },
+			["Right Shoulder"] = { 4, 0, 180 },
+			["Left Shoulder"] = { -40, 0, 0 },
+			["Right Hip"] = { -22, 0, 0 },
+			["Left Hip"] = { -22, 0, 0 },
 			["Neck"] = { -18, 0, 0 },
 		},
 		idleR15 = {
@@ -717,13 +760,13 @@ Config.Poses = {
 			LeftElbow = { 95, 0, 40 },
 		},
 		podiumR15 = {
-			RightShoulder = { 0, 0, 130 },
-			LeftShoulder = { 0, 0, -65 },
-			LeftElbow = { 0, 0, -15 },
-			Waist = { 0, 0, -14 },
+			RightShoulder = { 0, 0, 172 },
+			LeftShoulder = { -8, 0, -54 },
+			LeftElbow = { 0, 0, 108 },
 			RightHip = { 0, 0, 24 },
-			LeftHip = { 0, 0, -10 },
-			Neck = { 14, 0, 0 },
+			LeftHip = { 0, 0, -24 },
+			Waist = { 6, 0, 6 },
+			Neck = { 16, 0, 0 },
 		},
 	},
 }

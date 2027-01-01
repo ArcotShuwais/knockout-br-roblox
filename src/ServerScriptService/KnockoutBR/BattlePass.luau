@@ -52,6 +52,18 @@ local gameFx = nil -- RemoteEvent GameFx, for the "PassXp" toast
 local thresholds = {} -- thresholds[tier] = total XP needed to reach that tier
 local selected = {} -- [Player] = tier number shown in the panel (kept for later; unused by claims)
 
+-- Overhead title colours { top, bottom, outline }, matching each title's logo.
+local TITLE_STYLES = {
+	default = { Color3.fromRGB(255, 236, 150), Color3.fromRGB(255, 196, 60), Color3.fromRGB(18, 12, 40) },
+	title_rookie = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(214, 138, 92), Color3.fromRGB(50, 26, 14) },
+	title_unstoppable = { Color3.fromRGB(255, 206, 84), Color3.fromRGB(255, 110, 24), Color3.fromRGB(44, 16, 8) },
+	title_ring_king = { Color3.fromRGB(255, 240, 150), Color3.fromRGB(240, 172, 32), Color3.fromRGB(66, 24, 110) },
+	title_brawler = { Color3.fromRGB(150, 255, 232), Color3.fromRGB(30, 190, 165), Color3.fromRGB(4, 44, 40) },
+	title_gilded_legend = { Color3.fromRGB(255, 255, 225), Color3.fromRGB(255, 190, 20), Color3.fromRGB(96, 54, 0) },
+}
+
+local RING_OUT_FX_HEIGHT = 7 -- studs above the floor where ring-out effects play
+
 local AURA_COLOR = Color3.fromRGB(170, 110, 255) -- Galaxy Pulse Aura
 
 -- ============================================================================
@@ -119,6 +131,22 @@ local function findShopItem(itemType, itemId)
 	return nil
 end
 
+-- Studs from the root up to where the title sits: above the head and above
+-- any tall hat or accessory (capped so a huge one cannot push it off screen).
+local function titleHeight(root, head)
+	local headTop = root.CFrame:PointToObjectSpace(head.Position).Y + 1.7
+	local top = headTop
+	for _, accessory in root.Parent:GetChildren() do
+		local handle = accessory:IsA("Accessory") and accessory:FindFirstChild("Handle")
+		if handle and handle:IsA("BasePart") then
+			local cframe, half = root.CFrame:ToObjectSpace(handle.CFrame), handle.Size / 2
+			local reach = math.abs(cframe.RightVector.Y) * half.X + math.abs(cframe.UpVector.Y) * half.Y + math.abs(cframe.LookVector.Y) * half.Z
+			top = math.max(top, cframe.Y + reach + 0.3)
+		end
+	end
+	return math.min(top, headTop + 4)
+end
+
 local function applyOverheadTitle(player)
 	local pass = Economy.getPass(player)
 	local character = player.Character
@@ -157,28 +185,55 @@ local function applyOverheadTitle(player)
 		return
 	end
 
+	-- Titles with an uploaded logo show that badge above the name.
+	local logo = Config.ItemIcons and Config.ItemIcons[titleId]
+	local style = TITLE_STYLES[titleId] or TITLE_STYLES.default
+
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PassTitleTag"
-	gui.Size = UDim2.fromOffset(180, 24)
-	gui.StudsOffset = Vector3.zero
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.7, 0)
+	gui.Size = UDim2.fromOffset(180, if logo then 74 else 26)
+	gui.SizeOffset = Vector2.new(0, 0.5) -- grows upward, never over the face
+	-- Hung from the root, which stays upright, so a bow never swings it into the face.
+	local root = character:FindFirstChild("HumanoidRootPart")
+	gui.StudsOffsetWorldSpace = Vector3.new(0, if root then titleHeight(root, head) else 1.7, 0)
 	gui.AlwaysOnTop = false
 	gui.MaxDistance = 180
 	gui.LightInfluence = 0
 	gui.ResetOnSpawn = false
-	gui.Adornee = head
-	gui.Parent = head
+	gui.Adornee = root or head
+
+	if logo then
+		local badge = Instance.new("ImageLabel")
+		badge.Name = "Badge"
+		badge.BackgroundTransparency = 1
+		badge.AnchorPoint = Vector2.new(0.5, 0)
+		badge.Position = UDim2.fromScale(0.5, 0)
+		badge.Size = UDim2.fromOffset(52, 50)
+		badge.ScaleType = Enum.ScaleType.Fit
+		badge.Image = logo
+		badge.Parent = gui
+	end
 
 	local label = Instance.new("TextLabel")
+	label.Name = "Title"
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.fromScale(0.5, 1)
+	label.Size = UDim2.new(1, 0, 0, 24)
 	label.Font = Enum.Font.FredokaOne
 	label.Text = titleText
-	label.TextSize = 16
-	label.TextColor3 = Color3.fromRGB(255, 214, 80)
-	label.TextStrokeColor3 = Color3.fromRGB(18, 12, 40)
-	label.TextStrokeTransparency = 0
+	label.TextSize = 19
+	label.TextColor3 = Color3.new(1, 1, 1)
 	label.Parent = gui
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(style[1], style[2])
+	gradient.Rotation = 90
+	gradient.Parent = label
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = style[3]
+	stroke.Thickness = 2
+	stroke.Parent = label
+	gui.Parent = head
 end
 
 -- Looping aura ring around the character when an Aura is equipped.
@@ -225,8 +280,6 @@ end
 -- Poses (code-built arm and body poses on the R6/R15 rig, no assets)
 -- ============================================================================
 
-local groundPose = false -- true between rounds: equipped poses play their idle stance
-
 -- The character attribute tells every client which pose to draw
 -- (see PoseClient.client.luau). No attribute = normal animations.
 local function clearPose(character)
@@ -235,7 +288,7 @@ local function clearPose(character)
 	end
 end
 
--- mode = "idle" (on the ground between rounds) or "podium" (after a win).
+-- mode = "idle" (drawn while standing still) or "podium" (after a win).
 local function setCharacterPose(player, mode)
 	local character = player and player.Character
 	if not character then
@@ -250,20 +303,18 @@ local function setCharacterPose(player, mode)
 	end
 end
 
-local function applyIdlePose(player)
-	if groundPose then
-		setCharacterPose(player, "idle")
-	else
-		clearPose(player and player.Character)
-	end
+-- Keeps the podium pose if the winner changes items while standing on it.
+local function applyPose(player)
+	local character = player and player.Character
+	local current = character and character:GetAttribute("Pose")
+	local onPodium = type(current) == "string" and string.sub(current, -7) == "/podium"
+	setCharacterPose(player, if onPodium then "podium" else "idle")
 end
 
--- Called by RoundManager when the phase changes to or from the ground
--- (Intermission = fighters waiting on the pads, Podium/Active = not on the ground).
-function BattlePass.setGroundPose(enabled)
-	groundPose = enabled == true
+-- New round: everyone's stance goes back to idle (called by RoundManager).
+function BattlePass.resetPoses()
 	for _, player in Players:GetPlayers() do
-		pcall(applyIdlePose, player)
+		pcall(setCharacterPose, player, "idle")
 	end
 end
 
@@ -366,7 +417,7 @@ local function applyReward(player, pass, reward)
 	elseif reward.Type == "Title" then
 		applyOverheadTitle(player)
 	elseif reward.Type == "Pose" then
-		pcall(applyIdlePose, player)
+		pcall(applyPose, player)
 	end
 end
 
@@ -418,7 +469,7 @@ function BattlePass.applyEquipped(player, itemType)
 	elseif itemType == "Title" then
 		pcall(applyOverheadTitle, player)
 	elseif itemType == "Pose" then
-		pcall(applyIdlePose, player)
+		pcall(applyPose, player)
 	end
 end
 
@@ -437,65 +488,53 @@ function BattlePass.setStudioPremium(player, owned)
 	return true
 end
 
+-- Ask every client to draw a cosmetic (see CosmeticFx.client.luau).
+local function showCosmetic(itemId, position, direction, character)
+	if itemId and gameFx then
+		gameFx:FireAllClients({
+			kind = "Cosmetic",
+			id = itemId,
+			position = position,
+			direction = direction,
+			character = character,
+		})
+	end
+end
+
 -- A player shoved: show their equipped Shove Trail / Striped Glove burst.
 function BattlePass.onShove(fighter)
 	local pass = fighter and fighter.player and Economy.getPass(fighter.player)
-	if not pass then
+	local root = fighter and fighter.root
+	if not pass or not root or not root.Parent then
 		return
 	end
-	local root = fighter.root
-	if not root or not root.Parent then
-		return
+	local look = root.CFrame.LookVector
+	showCosmetic(pass.equipped.ShoveTrail, root.Position, look, fighter.character)
+	if pass.equipped.ShoveSkin == "skin_shove_striped_glove" then
+		burst(root.Position + look * 5, Color3.fromRGB(255, 90, 90), 1.0)
 	end
-	local origin = root.Position + root.CFrame.LookVector * 5
-	pcall(function()
-		local trailId = pass.equipped.ShoveTrail
-		if trailId == "trail_shove_neon_cyan" then
-			burst(origin, Color3.fromRGB(60, 230, 255), 1.3)
-		elseif trailId then
-			local shopItem = findShopItem("ShoveTrail", trailId)
-			if shopItem and shopItem.Color then
-				burst(origin, shopItem.Color, 1.3)
-			end
-		end
-		if pass.equipped.ShoveSkin == "skin_shove_striped_glove" then
-			burst(origin, Color3.fromRGB(255, 90, 90), 1.0)
-		end
-	end)
 end
 
--- A player used a Power Orb ability: show Dash Trail / Ability Skin bursts.
+-- A player used a Power Orb ability: show Dash Trail / Ability Skin visuals.
 function BattlePass.onAbility(fighter, abilityId)
 	local pass = fighter and fighter.player and Economy.getPass(fighter.player)
-	if not pass then
+	local root = fighter and fighter.root
+	if not pass or not root or not root.Parent then
 		return
 	end
-	local root = fighter.root
-	if not root or not root.Parent then
-		return
+	if abilityId == "DashStrike" then
+		showCosmetic(pass.equipped.DashTrail, root.Position, fighter.abilityAim or root.CFrame.LookVector, fighter.character)
 	end
-	local position = root.Position
-	pcall(function()
-		local dashTrailId = pass.equipped.DashTrail
-		if dashTrailId == "trail_dash_electric_spark" and abilityId == "DashStrike" then
-			burst(position, Color3.fromRGB(255, 240, 120), 1.2)
-		elseif dashTrailId and abilityId == "DashStrike" then
-			local shopItem = findShopItem("DashTrail", dashTrailId)
-			if shopItem and shopItem.Color then
-				burst(position, shopItem.Color, 1.2)
-			end
-		end
-		local skin = pass.equipped.AbilitySkin
-		if skin == "skin_dash_frostbite" and abilityId == "DashStrike" then
-			burst(position, Color3.fromRGB(140, 220, 255), 1.6)
-		elseif skin == "skin_slam_lava_ring" and abilityId == "GroundSlam" then
-			burst(position, Color3.fromRGB(255, 120, 40), 2.2)
-		end
-	end)
+	local skin = pass.equipped.AbilitySkin
+	if skin == "skin_dash_frostbite" and abilityId == "DashStrike" then
+		burst(root.Position, Color3.fromRGB(140, 220, 255), 1.6)
+	elseif skin == "skin_slam_lava_ring" and abilityId == "GroundSlam" then
+		burst(root.Position, Color3.fromRGB(255, 120, 40), 2.2)
+	end
 end
 
 -- A ring-out just happened. The ring-out effect belongs to the KNOCKER (the
--- real player who got credit), and it fires at the victim's position. When a
+-- real player who got credit), and it plays where the victim went out. When a
 -- bot or nobody gets credit, the victim's own effect still shows if they are a
 -- real player, so an equipped effect is never silent.
 function BattlePass.onEliminated(victim, credit)
@@ -505,34 +544,17 @@ function BattlePass.onEliminated(victim, credit)
 	elseif victim and not victim.isBot and victim.player then
 		owner = victim.player
 	end
-	if not owner then
-		return
-	end
-	local pass = Economy.getPass(owner)
+	local pass = owner and Economy.getPass(owner)
 	if not pass then
 		return
 	end
-	local kind = pass.equipped.RingOutEffect
-	if not kind then
-		return
-	end
 	local root = victim and victim.root
-	local position = (root and root.Parent) and root.Position or Vector3.new(0, Config.Round.FallKillY, 0)
-	pcall(function()
-		if kind == "ko_confetti_pop" then
-			burst(position, Color3.fromRGB(255, 220, 90), 1.0)
-			burst(position, Color3.fromRGB(90, 220, 255), 1.0)
-		elseif kind == "ko_lightning_strike" then
-			burst(position, Color3.fromRGB(255, 240, 120), 1.7)
-		elseif kind == "ko_black_hole" then
-			burst(position, Color3.fromRGB(150, 90, 255), 2.1)
-		else
-			local shopItem = findShopItem("RingOutEffect", kind)
-			if shopItem and shopItem.Color then
-				burst(position, shopItem.Color, 1.6)
-			end
-		end
-	end)
+	local center = Config.Arena.Center
+	local position = if root and root.Parent then root.Position else center
+	-- The victim counts as out far below the floor; lift the effect back up to
+	-- arena height so the players still fighting can see it.
+	position = Vector3.new(position.X, math.max(position.Y, center.Y + RING_OUT_FX_HEIGHT), position.Z)
+	showCosmetic(pass.equipped.RingOutEffect, position)
 end
 
 -- The winner is on the podium: the equipped Pose plays its podium stance,
@@ -634,7 +656,7 @@ function BattlePass.start()
 			task.wait(0.3)
 			pcall(applyAura, player)
 			pcall(applyOverheadTitle, player)
-			pcall(applyIdlePose, player)
+			pcall(applyPose, player)
 		end)
 		task.spawn(function()
 			BattlePass.checkPremium(player)
@@ -645,7 +667,7 @@ function BattlePass.start()
 					sendState(player)
 					pcall(applyAura, player)
 					pcall(applyOverheadTitle, player)
-					pcall(applyIdlePose, player)
+					pcall(applyPose, player)
 				end
 			end)
 			task.delay(4, function()
@@ -653,7 +675,7 @@ function BattlePass.start()
 					sendState(player)
 					pcall(applyAura, player)
 					pcall(applyOverheadTitle, player)
-					pcall(applyIdlePose, player)
+					pcall(applyPose, player)
 				end
 			end)
 		end)

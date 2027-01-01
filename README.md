@@ -15,7 +15,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Coins and quests | 2 per ring-out, 10 per win, 1 per orb (2 for Premium owners), plus 3 daily quests picked per UTC day per player from an 8-quest pool (`SHOVE 5 OFF`, `GRAB 3 ORBS`, `REACH TOP 6`, `WIN 1 ROUND`, `LAND 10 HITS`, `PLAY 2 ROUNDS`, `USE 3 ABILITIES`, `REACH TOP 3`), plus 1 repeatable quest (`KO 3 RIVALS` → +15 coins, +50 XP) unlocked once all 3 dailies are done. |
 | Shop (the **SHOP** button) | 5 tabs: **Cosmetics**, **Equip**, **Bundles**, **Pass** and **Buy Coins**. The coin balance sits in the header of every tab. **Pass** shows the Premium perks, dynamic 10-tier Free vs Premium reward breakdown, permanence note, and buy button above the tier track. |
 | Coin shop (Shop → **Cosmetics** tab) | 11 items for 50–130 coins, plus a rare top shelf at 500, 1000 and 2000 coins. |
-| Poses | Code-built poses on the R6/R15 rig: an idle stance between rounds and a victory pose on the podium. |
+| Poses | Code-built poses on the R6/R15 rig: an idle stance whenever you stand still (pads, match, lobby) and a victory pose on the podium, matching the logo cards. |
 | Robux shop (Shop → **Bundles** / **Buy Coins** tabs) | 3 one-time GamePass bundles (real IDs wired, each gives permanent cosmetics plus a one-time coin bonus of 250 / 600 / 1500) and 3 repeatable Developer Product coin packs (300 / 800 / 2000 coins, real IDs wired, section 13). |
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). |
 | Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs), all uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
@@ -58,6 +58,7 @@ src/
     └── StarterPlayerScripts/
         └── KnockoutBR/
             ├── HUD.client.luau    (LocalScript)  HUD, action buttons, Battle Pass and Cosmetics panels, spectator camera
+            ├── CosmeticFx.client.luau (LocalScript)  draws the shove trails, dash trails and ring-out effects
             ├── PoseClient.client.luau (LocalScript)  draws the equipped poses on every character, each frame
             └── ClientFx.luau      (ModuleScript) screen shake + local 2D sounds
 ```
@@ -150,6 +151,7 @@ Create these folders and scripts in Studio's Explorer. **Names must match exactl
 | 13 | `StarterPlayer` → `StarterPlayerScripts` → Folder | Folder | `KnockoutBR` | – |
 | 14 | inside that folder | LocalScript | `HUD` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/HUD.client.luau` |
 | 14b | inside that folder | LocalScript | `PoseClient` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/PoseClient.client.luau` |
+| 14c | inside that folder | LocalScript | `CosmeticFx` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/CosmeticFx.client.luau` |
 | 15 | inside the same folder | ModuleScript | `ClientFx` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/ClientFx.luau` |
 
 Do **not** paste a script into a different place — the `require` paths in the code expect exactly the tree above. Delete any default `Baseplate` and `SpawnLocation` (or leave them; `Main` deletes them). You do not need to create any RemoteEvents.
@@ -334,6 +336,7 @@ How the numbers fit together, so rounds stay about 80–95 seconds:
 - `BotService` — builds each bot from a random `HumanoidDescription`, gives it a random name, and runs its AI 10 times a second: chase and shove the nearest rival; use a held ability when a rival is inside that ability's `BotRange`; walk between safe spots inside `safeRadius × 0.6` (sometimes toward a free orb); retreat to the centre past `safeRadius × 0.8`; never chase onto a doomed ring.
 - `Economy` — coins and quests for real players only. `addCoins` and `addProgress` are called from the same three server events: ring-out credit (`eliminate`), orb pickup (`onOrbPickup`) and round win (`finishRound`). It sends `Coins` and `QuestComplete` messages to that one player. On join it loads the saved total with `GetAsync`, then adds it to anything already earned; at round end it saves every player (throttled by `Coins.SaveMinInterval`); on leaving it saves once more, waiting briefly for a load that is still running so a fresh save cannot overwrite saved coins with zero. Every DataStore call is in `pcall`: with API access off the game runs on session coins, and a failed save never changes the in-memory total. `resetRound()` sets "coins this round" back to 0; quest progress carries over between rounds.
 - `BattlePass` — pass XP, claims, Premium ownership, the cosmetic effects (section 10) and which pose a character should hold (the `Pose` attribute; `PoseClient` draws it).
+- `CosmeticFx` — draws each trail and ring-out on every client from the `GameFx` event (`kind = "Cosmetic"`); one builder per item Id, everything removed within about 2 seconds.
 - `ShopService` — coin buy, equip and unequip, checked on the server, plus the Robux prompt requests (section 9).
 - `RobuxService` — GamePass bundle ownership on join plus `PromptGamePassPurchaseFinished`, and Developer Product receipts through `ProcessReceipt` with `Economy.grantPurchase` (section 13).
 - `RoundManager` — one loop runs `Waiting → Intermission → Active → Podium → back to Intermission`. It spawns real players, fills empty slots with bots, runs the ring-out check, handles credit, the podium, and sends HUD state 5 times a second (including the real SHOVE and ability cool-downs, the coin totals and the active quests). Phase changes run through a small `safeCall` wrapper so an unexpected error is logged instead of freezing the round loop.
@@ -400,7 +403,7 @@ The **SHOP** button opens the Shop panel in the Roblox dark tab style, with five
 | Emerald Dash Trail | Dash trail | 90 |
 | Starburst Ring-Out | Ring-out effect | 110 |
 | Ice Shatter Ring-Out | Ring-out effect | 130 |
-| Hero Stance | Pose (idle between rounds) | 60 |
+| Hero Stance | Pose (idle stance and podium) | 60 |
 | Victory Flex | Pose (podium) | 80 |
 | Champion Cheer | Pose (podium) | 100 |
 | Winner's Bow | Pose (podium) | 120 |
@@ -489,7 +492,8 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 | Perks strip | Fits at 705x338 and on desktop; the tier track scrolls inside its own box |
 | Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
-| Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
+| Poses on R15 and R6 | All 5 idle and 5 podium poses match their cards on a real R15 win; the same 10 poses checked on R6 display rigs (not with a live R6 player) |
+| Every cosmetic, one at a time | Studio Play on an isolated QA DataStore: 5 titles (match, podium, lobby), 4 shove trails, 2 dash trails, 6 ring-outs on real knockouts, 5 poses on real wins; equipped choices survived a rejoin and equips of unowned items were refused |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
 | Ability orbs | All four uploaded orb logos (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`, resolved from Creator Hub Decal IDs to Image IDs) load cleanly on both the orbs (42 px max above the ball, circular clip with no white corners) and the HUD ability button; zero console errors |
 | Cosmic arena look pass | Dark starry sky, soft `ParticleEmitter` nebula/under-glow (no hard edges), 6 swirling neon vortex rings, bobbing crystal islands/near debris/monoliths, light void sparks, 8-ring cyan-to-crimson ramp with neon outer rims and next-drop-ring pulse; 60.1 FPS in Studio desktop view with zero console errors and all gameplay constants unchanged |
