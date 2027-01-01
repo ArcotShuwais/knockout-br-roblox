@@ -596,6 +596,12 @@ Config.ItemIcons = {
 	pose_idle_hero = "rbxassetid://78457611861516", -- image inside Decal 135086972075828
 	pose_victory_flex = "rbxassetid://137985105161307", -- image inside Decal 113717908556620
 	pose_victory_cheer = "rbxassetid://102328499548762", -- image inside Decal 73887704290051
+	title_brawler = "rbxassetid://106075810392928", -- image inside Decal 122920354930493
+	title_gilded_legend = "rbxassetid://120921859281062", -- image inside Decal 104489020199127
+	trail_shove_lava = "rbxassetid://95609720487828", -- image inside Decal 105620238740269
+	ko_royal_eclipse = "rbxassetid://93317385456719", -- image inside Decal 79169280263717
+	pose_victory_bow = "rbxassetid://134510036335704", -- image inside Decal 115473371520101
+	pose_victory_legend = "rbxassetid://97231359888224", -- image inside Decal 77125968187190
 }
 
 -- ============================================================================
