@@ -515,9 +515,18 @@ Config.BattlePass = {
 	},
 
 	-- Rewards are coins, titles, shove trails, dash trails or ring-out effects.
-	-- An Id that is also in Config.Shop.Items is the same item: claiming it owns
-	-- it in the shop too, and a player who already bought it gets its price in
-	-- coins instead.
+	-- Pass items are never sold in the coin shop: do not add them to
+	-- Config.Shop.Items.
+	-- Fixed coins paid when a claimed item is already owned (bought
+	-- back when the shop sold it, or from a Robux bundle). Not linked to any price.
+	DuplicateCoins = {
+		trail_shove_gold = 80,
+		trail_dash_emerald = 90,
+		trail_shove_crimson = 100,
+		ko_starburst = 110,
+		title_ring_king = 120,
+		ko_ice_shatter = 130,
+	},
 	Tiers = {
 		{ Tier = 1, XPRequired = 100, Free = { { Type = "Coins", Id = "coins_25", Amount = 25, Name = "25 Coins" } }, Premium = { { Type = "ShoveTrail", Id = "trail_shove_neon_cyan", Name = "Neon Cyan Shove Blast Trail" } } },
 		{ Tier = 2, XPRequired = 150, Free = { { Type = "Title", Id = "title_rookie", Name = "Rookie" } }, Premium = { { Type = "Coins", Id = "coins_100", Amount = 100, Name = "100 Coins" }, { Type = "DashTrail", Id = "trail_dash_electric_spark", Name = "Electric Spark Dash Trail" } } },
@@ -534,18 +543,13 @@ Config.BattlePass = {
 
 -- ============================================================================
 -- COSMETIC SHOP (spend earned coins on titles, trails and ring-out effects)
+-- Battle Pass rewards are earned in the pass only and must never be listed here.
 -- Uses the same cosmetic Type names as Config.BattlePass, saved in Economy's
 -- DataStore record (shopOwned + passEquipped). Server checks every purchase.
 -- ============================================================================
 Config.Shop = {
 	Items = {
 		{ Id = "title_brawler", Type = "Title", Name = "Brawler", Price = 50 },
-		{ Id = "title_ring_king", Type = "Title", Name = "Ring King", Price = 600 },
-		{ Id = "trail_shove_gold", Type = "ShoveTrail", Name = "Gold Burst Trail", Price = 80, Color = Color3.fromRGB(255, 214, 80) },
-		{ Id = "trail_shove_crimson", Type = "ShoveTrail", Name = "Crimson Blast Trail", Price = 100, Color = Color3.fromRGB(255, 75, 95) },
-		{ Id = "trail_dash_emerald", Type = "DashTrail", Name = "Emerald Dash Trail", Price = 90, Color = Color3.fromRGB(90, 235, 160) },
-		{ Id = "ko_starburst", Type = "RingOutEffect", Name = "Starburst Ring-Out", Price = 110, Color = Color3.fromRGB(255, 235, 120) },
-		{ Id = "ko_ice_shatter", Type = "RingOutEffect", Name = "Ice Shatter Ring-Out", Price = 700, Color = Color3.fromRGB(130, 225, 255) },
 		-- Top shelf: rare coin-shop items (never in the Battle Pass).
 		{ Id = "title_gilded_legend", Type = "Title", Name = "Gilded Legend", Price = 1500 },
 		{ Id = "trail_shove_lava", Type = "ShoveTrail", Name = "Lava Shove Trail", Price = 3000, Color = Color3.fromRGB(255, 110, 30) },

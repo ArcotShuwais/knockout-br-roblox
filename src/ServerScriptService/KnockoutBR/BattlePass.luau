@@ -403,11 +403,11 @@ local function applyReward(player, pass, reward)
 		Economy.addCoins(player, reward.Amount or 0, "pass")
 		return
 	end
-	-- Already bought in the coin shop: pay its price back so the tier is never empty.
-	local shopItem = findShopItem(reward.Type, reward.Id)
+	-- Already owned (an old shop purchase or a bundle): pay the fixed coins instead.
+	local duplicateCoins = BP.DuplicateCoins and BP.DuplicateCoins[reward.Id]
 	local owned = Economy.getShopOwned(player)
-	if shopItem and owned and owned[reward.Id] then
-		Economy.addCoins(player, shopItem.Price or 0, "pass")
+	if duplicateCoins and owned and owned[reward.Id] then
+		Economy.addCoins(player, duplicateCoins, "pass")
 		return
 	end
 	-- Every other reward is a cosmetic / title: the newest claim is equipped.
