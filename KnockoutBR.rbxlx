@@ -325,24 +325,36 @@ Config.Daily = {
 
 -- ============================================================================
 -- QUESTS
--- Every real player gets ActiveCount quests at a time, picked at random from
--- Pool. A finished quest pays its reward in coins and is replaced by a new
--- quest from the pool. Progress is tracked on the server from the same events
--- as coins: eliminations (Eliminations), round wins (RoundWins) and Power Orb
--- pickups (OrbPickups). Quests last for the whole session and across rounds.
--- Quest progress is not saved; a new session starts with new quests.
--- The HUD shows Label and progress, for example "KNOCK OUTS 1/3".
--- Keep ActiveCount at or below the number of entries in Pool.
+-- Each real player gets ActiveCount (3) daily quests per UTC day, picked from
+-- Pool (seeded per player + UTC day, saved inside KnockoutBR_Coins_v1 so they
+-- never reset on reconnect inside the same day and never double-pay).
+-- Once all 3 daily quests for the day are done, Repeatable unlocks and can be
+-- earned again and again with a smaller payout.
+-- Progress is tracked strictly on the server from real gameplay events:
+--   Eliminations, OrbPickups, RoundsSurvived (reach Top 6), RoundWins,
+--   ShoveHits, RoundsPlayed, AbilitiesUsed, Top3Finishes.
 -- ============================================================================
 Config.Quests = {
 	ActiveCount = 3,
 	Pool = {
-		{ id = "Knockouts3", kind = "Eliminations", label = "KNOCK OUTS", goal = 3, reward = 30 },
-		{ id = "Knockouts6", kind = "Eliminations", label = "KNOCK OUTS", goal = 6, reward = 60 },
-		{ id = "Wins1", kind = "RoundWins", label = "ROUND WINS", goal = 1, reward = 40 },
-		{ id = "Wins2", kind = "RoundWins", label = "ROUND WINS", goal = 2, reward = 90 },
-		{ id = "Orbs5", kind = "OrbPickups", label = "ORB GRABS", goal = 5, reward = 20 },
-		{ id = "Orbs10", kind = "OrbPickups", label = "ORB GRABS", goal = 10, reward = 45 },
+		{ id = "daily_kos_5",       kind = "Eliminations",   label = "SHOVE 5 OFF",     goal = 5,  reward = 45, xp = 50 },
+		{ id = "daily_orbs_3",      kind = "OrbPickups",     label = "GRAB 3 ORBS",     goal = 3,  reward = 25, xp = 35 },
+		{ id = "daily_survive_3",   kind = "RoundsSurvived", label = "REACH TOP 6",     goal = 3,  reward = 40, xp = 45 },
+		{ id = "daily_win_1",       kind = "RoundWins",      label = "WIN 1 ROUND",     goal = 1,  reward = 40, xp = 50 },
+		{ id = "daily_hits_10",     kind = "ShoveHits",      label = "LAND 10 HITS",    goal = 10, reward = 30, xp = 40 },
+		{ id = "daily_play_2",      kind = "RoundsPlayed",   label = "PLAY 2 ROUNDS",   goal = 2,  reward = 25, xp = 35 },
+		{ id = "daily_abilities_3", kind = "AbilitiesUsed",  label = "USE 3 ABILITIES", goal = 3,  reward = 25, xp = 35 },
+		{ id = "daily_top3_1",      kind = "Top3Finishes",   label = "REACH TOP 3",     goal = 1,  reward = 35, xp = 45 },
+	},
+	-- Unlocks after all 3 daily quests are completed; resets to 0 on each claim.
+	Repeatable = {
+		id = "repeat_kos_3",
+		kind = "Eliminations",
+		label = "KO 3 RIVALS",
+		goal = 3,
+		reward = 15,
+		xp = 50,
+		repeatable = true,
 	},
 }
 
@@ -3386,8 +3398,9 @@ function BattlePass.init(remotes)
 	gameFx = remotes and remotes.GameFx or nil
 
 	-- Finished quests give pass XP too (Economy calls this hook).
-	Economy.onQuestComplete = function(player)
-		BattlePass.addXp(player, BP.XP.Quest, "quest")
+	Economy.onQuestComplete = function(player, quest)
+		local xp = if quest and tonumber(quest.xp) then math.floor(quest.xp) else BP.XP.Quest
+		BattlePass.addXp(player, xp, "quest")
 	end
 
 	if passAction then
@@ -4133,6 +4146,8 @@ local DEFAULT_SAVE = {
 	lastLoginDay = 0,
 	streakDay = 0,
 	lastFirstWinDay = 0,
+	-- Daily quests + repeatable grind quest progress (UTC calendar day).
+	dailyQuests = nil,
 }
 
 local function isBadNumber(n, tooBig)
@@ -4192,6 +4207,47 @@ end
 -- Turn whatever the DataStore returned (nil, a table, or a plain number from an
 -- older build) into a clean save record. Anything missing or bad uses
 -- DEFAULT_SAVE. Never changes the argument.
+local function cleanDailyQuests(value)
+	if type(value) ~= "table" then
+		return nil
+	end
+	if isBadNumber(value.day, 1e7) or value.day == 0 then
+		return nil
+	end
+	local slots = {}
+	if type(value.slots) == "table" then
+		for _, s in value.slots do
+			if type(s) == "table" and type(s.id) == "string" and #s.id > 0 and #s.id <= 60 then
+				local prog = if isBadNumber(s.progress, 1e6) then 0 else math.floor(s.progress)
+				table.insert(slots, {
+					id = s.id,
+					progress = prog,
+					claimed = s.claimed == true,
+				})
+			end
+		end
+	end
+	local rProg = if isBadNumber(value.repeatProgress, 1e6) then 0 else math.floor(value.repeatProgress)
+	local rClaims = if isBadNumber(value.repeatClaims, 1e6) then 0 else math.floor(value.repeatClaims)
+	return {
+		day = math.floor(value.day),
+		slots = slots,
+		repeatProgress = rProg,
+		repeatClaims = rClaims,
+	}
+end
+
+local function questSnapshotText(dq)
+	if type(dq) ~= "table" then
+		return "none"
+	end
+	local parts = { tostring(dq.day), tostring(dq.repeatProgress or 0), tostring(dq.repeatClaims or 0) }
+	for _, s in dq.slots or {} do
+		table.insert(parts, tostring(s.id) .. ":" .. tostring(s.progress or 0) .. ":" .. (if s.claimed then "1" else "0"))
+	end
+	return table.concat(parts, ";")
+end
+
 local function toSaveRecord(value)
 	local coins = nil
 	local record = {
@@ -4208,6 +4264,7 @@ local function toSaveRecord(value)
 		lastLoginDay = 0,
 		streakDay = 0,
 		lastFirstWinDay = 0,
+		dailyQuests = nil,
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -4235,6 +4292,7 @@ local function toSaveRecord(value)
 		if not isBadNumber(value.lastFirstWinDay, 1e7) then
 			record.lastFirstWinDay = math.floor(value.lastFirstWinDay)
 		end
+		record.dailyQuests = cleanDailyQuests(value.dailyQuests)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -4306,85 +4364,116 @@ local function keyFor(player)
 	return "u_" .. tostring(player.UserId)
 end
 
-local function copyQuest(quest)
+local function questById(id)
+	for _, quest in Q.Pool or {} do
+		if quest.id == id then
+			return quest
+		end
+	end
+	return nil
+end
+
+local function copyQuest(quest, progress, claimed)
 	return {
 		id = quest.id,
 		kind = quest.kind,
 		label = quest.label,
 		goal = math.max(1, math.floor(quest.goal or 1)),
 		reward = math.max(0, math.floor(quest.reward or 0)),
-		progress = 0,
+		xp = math.max(0, math.floor(quest.xp or 40)),
+		progress = math.max(0, math.floor(progress or 0)),
+		claimed = claimed == true,
+		repeatable = quest.repeatable == true,
 	}
 end
 
--- Pick a random quest from the pool that is not already active.
--- Prefers a kind (Eliminations / RoundWins / OrbPickups) not currently shown.
-local function pickQuest(excludedIds, excludedKinds)
-	local pool = Q.Pool
-	if type(pool) ~= "table" or #pool == 0 then
-		return nil
+-- Deterministically pick ActiveCount distinct quests for (userId, utcDay),
+-- preferring distinct kinds so one event rarely finishes all 3 at once.
+-- Different players get different picks; rejoining before the first save
+-- finishes still gives the same 3 quests for that day.
+function Economy.pickDailySlots(userId, today)
+	local pool = Q.Pool or {}
+	local wanted = math.clamp(math.floor(Q.ActiveCount or 3), 1, math.max(1, #pool))
+	local seed = math.floor(today or utcDayNow()) * 100003 + (math.abs(math.floor(userId or 0)) % 100000)
+	local rng = Random.new(seed)
+
+	-- Fisher-Yates shuffle copy
+	local shuffled = {}
+	for _, quest in pool do
+		table.insert(shuffled, quest)
+	end
+	for i = #shuffled, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 	end
 
-	local availableByKind = {}
-	local availableById = {}
-	for _, quest in pool do
-		local idTaken = false
-		for _, id in excludedIds do
-			if id == quest.id then
-				idTaken = true
+	local slots = {}
+	local usedIds = {}
+	local usedKinds = {}
+	for _, quest in shuffled do
+		if #slots >= wanted then
+			break
+		end
+		if not usedIds[quest.id] and not usedKinds[quest.kind] then
+			usedIds[quest.id] = true
+			usedKinds[quest.kind] = true
+			table.insert(slots, { id = quest.id, progress = 0, claimed = false })
+		end
+	end
+	if #slots < wanted then
+		for _, quest in shuffled do
+			if #slots >= wanted then
+				break
+			end
+			if not usedIds[quest.id] then
+				usedIds[quest.id] = true
+				table.insert(slots, { id = quest.id, progress = 0, claimed = false })
+			end
+		end
+	end
+	return slots
+end
+
+local function allDailiesClaimed(dq)
+	if not dq or not dq.slots or #dq.slots == 0 then
+		return false
+	end
+	for _, slot in dq.slots do
+		if not slot.claimed then
+			return false
+		end
+	end
+	return true
+end
+
+local function ensureDailyQuests(player, data, today)
+	today = math.floor(today or utcDayNow())
+	local dq = data.dailyQuests
+	local wanted = math.clamp(math.floor(Q.ActiveCount or 3), 1, math.max(1, #(Q.Pool or {})))
+	local valid = type(dq) == "table" and dq.day == today and type(dq.slots) == "table" and #dq.slots == wanted
+	if valid then
+		for _, slot in dq.slots do
+			if not questById(slot.id) then
+				valid = false
 				break
 			end
 		end
-		if not idTaken then
-			table.insert(availableById, quest)
-			local kindTaken = false
-			if excludedKinds then
-				for _, kind in excludedKinds do
-					if kind == quest.kind then
-						kindTaken = true
-						break
-					end
-				end
-			end
-			if not kindTaken then
-				table.insert(availableByKind, quest)
-			end
-		end
 	end
-
-	if #availableByKind > 0 then
-		return copyQuest(availableByKind[math.random(1, #availableByKind)])
+	if not valid then
+		local uid = if player then player.UserId else 0
+		data.dailyQuests = {
+			day = today,
+			slots = Economy.pickDailySlots(uid, today),
+			repeatProgress = 0,
+			repeatClaims = 0,
+		}
+		return true
 	end
-	if #availableById > 0 then
-		return copyQuest(availableById[math.random(1, #availableById)])
-	end
-	-- The pool has fewer quests than active slots: allow a repeat.
-	return copyQuest(pool[math.random(1, #pool)])
+	return false
 end
 
-local function activeQuestIdsAndKinds(data)
-	local ids = {}
-	local kinds = {}
-	for _, quest in data.quests do
-		table.insert(ids, quest.id)
-		table.insert(kinds, quest.kind)
-	end
-	return ids, kinds
-end
-
--- Fill up to ActiveCount active quests.
 local function fillQuests(data)
-	local wanted = math.clamp(math.floor(Q.ActiveCount or 3), 1, 10)
-	local guard = 0
-	while #data.quests < wanted and guard < 20 do
-		guard += 1
-		local ids, kinds = activeQuestIdsAndKinds(data)
-		local quest = pickQuest(ids, kinds)
-		if not quest then
-			break
-		end
-		table.insert(data.quests, quest)
-	end
+	data.quests = {}
 end
 
 local function newData()
@@ -4414,6 +4503,7 @@ local function newData()
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
 		streakDay = 0, -- 1..7 current streak day
 		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
+		dailyQuests = nil, -- UTC daily 3-quest slots + repeatable quest progress
 		lastSavedStatsSig = "",
 	}
 	fillQuests(data)
@@ -4491,6 +4581,8 @@ local function loadCoins(player, data)
 	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
 	data.streakDay = record.streakDay
 	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
+	data.dailyQuests = record.dailyQuests
+	ensureDailyQuests(player, data, utcDayNow())
 	data.loaded = true
 end
 
@@ -4543,6 +4635,7 @@ local function saveNow(player, data, force)
 		tostring(data.lastLoginDay),
 		tostring(data.streakDay),
 		tostring(data.lastFirstWinDay),
+		questSnapshotText(data.dailyQuests),
 	}, "|")
 	if signature == data.lastSavedSig then
 		return true -- nothing new to write
@@ -4565,6 +4658,7 @@ local function saveNow(player, data, force)
 		lastLoginDay = math.floor(data.lastLoginDay),
 		streakDay = math.floor(data.streakDay),
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
+		dailyQuests = cleanDailyQuests(data.dailyQuests),
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -4930,14 +5024,15 @@ function Economy.addCoins(player, amount, reason)
 	addCoinsTo(player, data, amount, reason)
 end
 
--- Add quest progress for one kind ("Eliminations", "RoundWins", "OrbPickups").
--- Every quest of that kind moves forward. Finished quests pay out and rotate.
+-- Add quest progress for one server-validated event kind.
+-- Daily quests advance first; once all 3 daily quests for the current UTC day
+-- are claimed, the repeatable quest unlocks and can be earned repeatedly.
 function Economy.addProgress(player, kind, amount)
 	if not player or not kind then
 		return
 	end
 	local data = playerData[player]
-	if not data or data.loadFailed then
+	if not data or not data.loaded or data.loadFailed then
 		return
 	end
 
@@ -4946,43 +5041,84 @@ function Economy.addProgress(player, kind, amount)
 		return
 	end
 
-	-- Find finished quests first, then pay and replace them.
-	local finished = {}
-	for index, quest in data.quests do
-		if quest.kind == kind then
-			quest.progress = math.min(quest.goal, quest.progress + amount)
-			if quest.progress >= quest.goal then
-				table.insert(finished, index)
+	ensureDailyQuests(player, data, utcDayNow())
+	local dq = data.dailyQuests
+	if not dq then
+		return
+	end
+
+	local completedAny = false
+	local allWereDone = allDailiesClaimed(dq)
+
+	-- 1) Advance matching unclaimed daily quest slots.
+	if not allWereDone then
+		for _, slot in dq.slots do
+			if not slot.claimed then
+				local def = questById(slot.id)
+				if def and def.kind == kind then
+					local goal = math.max(1, math.floor(def.goal or 1))
+					slot.progress = math.min(goal, math.floor(slot.progress or 0) + amount)
+					if slot.progress >= goal then
+						slot.claimed = true
+						completedAny = true
+						local questObj = copyQuest(def, goal, true)
+						local paid = addCoinsTo(player, data, questObj.reward, "quest")
+						if gameFx then
+							gameFx:FireClient(player, {
+								kind = "QuestComplete",
+								questId = questObj.id,
+								label = questObj.label,
+								goal = questObj.goal,
+								reward = paid,
+								xp = questObj.xp,
+								repeatable = false,
+								total = data.coinsTotal,
+							})
+						end
+						if Economy.onQuestComplete then
+							Economy.onQuestComplete(player, questObj)
+						end
+					end
+				end
+			end
+		end
+	else
+		-- 2) All 3 dailies are already claimed today: advance the repeatable quest.
+		local rep = Q.Repeatable
+		if rep and rep.kind == kind then
+			local goal = math.max(1, math.floor(rep.goal or 1))
+			dq.repeatProgress = math.min(goal, math.floor(dq.repeatProgress or 0) + amount)
+			if dq.repeatProgress >= goal then
+				-- Reset to 0 (no overflow burst farming) and immediately keep available.
+				dq.repeatProgress = 0
+				dq.repeatClaims = math.floor(dq.repeatClaims or 0) + 1
+				completedAny = true
+				local questObj = copyQuest(rep, goal, true)
+				local paid = addCoinsTo(player, data, questObj.reward, "quest")
+				if gameFx then
+					gameFx:FireClient(player, {
+						kind = "QuestComplete",
+						questId = questObj.id,
+						label = questObj.label,
+						goal = questObj.goal,
+						reward = paid,
+						xp = questObj.xp,
+						repeatable = true,
+						total = data.coinsTotal,
+					})
+				end
+				if Economy.onQuestComplete then
+					Economy.onQuestComplete(player, questObj)
+				end
 			end
 		end
 	end
 
-	-- Remove from the end so earlier indices stay valid.
-	for i = #finished, 1, -1 do
-		local index = finished[i]
-		local quest = data.quests[index]
-		table.remove(data.quests, index)
-		if quest then
-			local paid = addCoinsTo(player, data, quest.reward, "quest")
-			if gameFx then
-				gameFx:FireClient(player, {
-					kind = "QuestComplete",
-					questId = quest.id,
-					label = quest.label,
-					goal = quest.goal,
-					reward = paid,
-					total = data.coinsTotal,
-				})
-			end
-			-- BattlePass sets this hook to award pass XP for each finished quest.
-			if Economy.onQuestComplete then
-				Economy.onQuestComplete(player, quest)
-			end
-		end
-	end
-
-	if #finished > 0 then
-		fillQuests(data)
+	-- Save promptly when a quest completes so rejoins can never double-pay or re-open it.
+	if completedAny then
+		task.spawn(function()
+			saveNow(player, data, true)
+		end)
 	end
 end
 
@@ -5248,26 +5384,31 @@ end
 -- The coin and quest part of the RoundState message for one player.
 function Economy.buildState(player)
 	local data = playerData[player]
-	if not data then
-		return { coinsTotal = 0, coinsRound = 0, quests = {} }
+	if not data or not data.loaded then
+		return { coinsTotal = 0, coinsRound = 0, quests = {}, dailiesDone = false }
 	end
 
+	ensureDailyQuests(player, data, utcDayNow())
+	local dq = data.dailyQuests
 	local quests = {}
-	for _, quest in data.quests do
-		table.insert(quests, {
-			id = quest.id,
-			kind = quest.kind,
-			label = quest.label,
-			progress = quest.progress,
-			goal = quest.goal,
-			reward = quest.reward,
-		})
+	local dailiesDone = allDailiesClaimed(dq)
+	if dailiesDone and Q.Repeatable then
+		table.insert(quests, copyQuest(Q.Repeatable, dq.repeatProgress or 0, false))
+	elseif dq then
+		for _, slot in dq.slots do
+			local def = questById(slot.id)
+			if def then
+				table.insert(quests, copyQuest(def, slot.progress or 0, slot.claimed == true))
+			end
+		end
 	end
 
 	return {
-		coinsTotal = data.coinsTotal,
-		coinsRound = data.coinsRound,
+		coinsTotal = math.floor(data.coinsTotal),
+		coinsRound = math.floor(data.coinsRound),
 		quests = quests,
+		dailiesDone = dailiesDone,
+		repeatClaims = dq and math.floor(dq.repeatClaims or 0) or 0,
 	}
 end
 
@@ -6162,6 +6303,8 @@ broadcastState = function()
 			coinsTotal = rewards.coinsTotal,
 			coinsRound = rewards.coinsRound,
 			quests = rewards.quests,
+			dailiesDone = rewards.dailiesDone == true,
+			repeatClaims = rewards.repeatClaims or 0,
 			round = roundNumber,
 			alive = alive,
 			total = #fighters,
@@ -6401,6 +6544,10 @@ performShove = function(fighter)
 		end
 	end
 
+	if not fighter.isBot and fighter.player and #hits > 0 then
+		Economy.addProgress(fighter.player, "ShoveHits", #hits)
+	end
+
 	sendFx({
 		kind = "Shove",
 		userId = fighter.userId,
@@ -6446,6 +6593,10 @@ performAbility = function(fighter)
 	-- Battle Pass Dash Trail / Ability Skin visuals for real players.
 	pcall(BattlePass.onAbility, fighter, abilityId)
 
+	if not fighter.isBot and fighter.player then
+		Economy.addProgress(fighter.player, "AbilitiesUsed", 1)
+	end
+
 	return true
 end
 
@@ -6489,6 +6640,26 @@ eliminate = function(fighter, now)
 			Economy.addProgress(credit.player, "Eliminations", 1)
 			Economy.recordKO(credit.player)
 			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
+		end
+	end
+
+	-- Placement milestones (Top 6 = survive quest, Top 3 = top 3 quest), once per round.
+	local aliveNow = 0
+	for _, f in fighters do
+		if f.alive then
+			aliveNow += 1
+		end
+	end
+	for _, f in fighters do
+		if f.alive and not f.isBot and f.player and f.player.Parent then
+			if aliveNow <= 6 and not f.gotSurvive then
+				f.gotSurvive = true
+				Economy.addProgress(f.player, "RoundsSurvived", 1)
+			end
+			if aliveNow <= 3 and not f.gotTop3 then
+				f.gotTop3 = true
+				Economy.addProgress(f.player, "Top3Finishes", 1)
+			end
 		end
 	end
 
@@ -6566,6 +6737,23 @@ finishRound = function()
 	for _, fighter in fighters do
 		if not fighter.isBot and not fighter.alive and fighter.player and fighter.player.Parent and not lobbyModeByPlayer[fighter.player] then
 			putInLobby(fighter.player, fighter, "lobby")
+		end
+	end
+
+	-- Round-played and remaining survival/Top 3 progress for real participants.
+	for _, fighter in fighters do
+		if not fighter.isBot and fighter.player and fighter.player.Parent then
+			Economy.addProgress(fighter.player, "RoundsPlayed", 1)
+			if fighter.alive then
+				if not fighter.gotSurvive then
+					fighter.gotSurvive = true
+					Economy.addProgress(fighter.player, "RoundsSurvived", 1)
+				end
+				if not fighter.gotTop3 then
+					fighter.gotTop3 = true
+					Economy.addProgress(fighter.player, "Top3Finishes", 1)
+				end
+			end
 		end
 	end
 
@@ -8264,11 +8452,11 @@ addCorner(questPanel, 0.2)
 local questHeader = newLabel(
 	questPanel,
 	"QuestHeader",
-	"QUESTS",
+	"DAILY QUESTS",
 	13,
 	COLOR_GOLD,
 	UDim2.fromOffset(12, 5),
-	UDim2.fromOffset(140, 16),
+	UDim2.new(1, -20, 0, 16),
 	Vector2.new(0, 0),
 	Enum.TextXAlignment.Left
 )
@@ -8280,14 +8468,19 @@ for i = 1, questRowCount do
 		questPanel,
 		"QuestRow" .. i,
 		"",
-		16,
+		14,
 		COLOR_WHITE,
 		UDim2.fromOffset(12, 24 + (i - 1) * 22),
 		UDim2.new(1, -20, 0, 20),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
 	)
+	row.TextScaled = true
 	row.Visible = false
+	local rLim = Instance.new("UITextSizeConstraint")
+	rLim.MaxTextSize = 14
+	rLim.MinTextSize = 8
+	rLim.Parent = row
 	questRows[i] = row
 end
 questPanel.Visible = false -- shown once the server sends quests
@@ -8548,14 +8741,18 @@ local function updateQuestPanelSize()
 	end
 	local rowStep = if isCompactHud then 16 else 22
 	local rowTop = if isCompactHud then 18 else 24
-	local panelW = if isCompactHud then 154 else 204
-	local rowTextSize = if isCompactHud then 12 else 16
+	local panelW = if isCompactHud then 178 else 230
+	local rowTextSize = if isCompactHud then 11 else 14
 	questHeader.TextSize = if isCompactHud then 10 else 13
 	questHeader.Position = UDim2.fromOffset(10, if isCompactHud then 4 else 5)
 	for i, row in questRows do
+		local lim = row:FindFirstChildOfClass("UITextSizeConstraint")
+		if lim then
+			lim.MaxTextSize = rowTextSize
+		end
 		row.TextSize = rowTextSize
 		row.Position = UDim2.fromOffset(10, rowTop + (i - 1) * rowStep)
-		row.Size = UDim2.new(1, -16, 0, if isCompactHud then 15 else 20)
+		row.Size = UDim2.new(1, -18, 0, if isCompactHud then 15 else 20)
 	end
 	questPanel.Size = UDim2.fromOffset(panelW, rowTop + currentQuestCount * rowStep + 4)
 	questPanel.Visible = true
@@ -9577,19 +9774,69 @@ passPremiumPage.Parent = passPanel
 addPixelCorner(passPremiumPage, 12)
 addLightStroke(passPremiumPage, 0.3, 1, UI.Gold)
 
+local function summarizePassTrack(trackKey)
+	local coins = 0
+	local counts = {}
+	for _, tier in BP.Tiers do
+		for _, reward in tier[trackKey] or {} do
+			if reward.Type == "Coins" then
+				coins += math.floor(tonumber(reward.Amount) or 0)
+			else
+				counts[reward.Type] = (counts[reward.Type] or 0) + 1
+			end
+		end
+	end
+	local parts = {}
+	if coins > 0 then
+		table.insert(parts, string.format("%d Coins", coins))
+	end
+	local labels = {
+		{ "Title", "Title", "Titles" },
+		{ "ShoveTrail", "Shove Trail", "Shove Trails" },
+		{ "DashTrail", "Dash Trail", "Dash Trails" },
+		{ "RingOutEffect", "Ring-Out FX", "Ring-Out FX" },
+		{ "Pose", "Pose", "Poses" },
+	}
+	for _, info in labels do
+		local n = counts[info[1]] or 0
+		if n == 1 then
+			table.insert(parts, "1 " .. info[2])
+		elseif n > 1 then
+			table.insert(parts, string.format("%d %s", n, info[3]))
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
 do
-	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass", 21, UI.Gold, UDim2.fromOffset(18, 12), UDim2.new(1, -36, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	local perks = BP.PremiumPerks or {}
+	local coinPct = math.round(((tonumber(perks.CoinMultiplier) or 1) - 1) * 100)
+	local xpPct = math.round(((tonumber(perks.XpMultiplier) or 1) - 1) * 100)
+	local price = math.floor(tonumber(BP.PremiumPriceRobux) or 249)
+	local freeText = summarizePassTrack("Free")
+	local premText = summarizePassTrack("Premium")
+
+	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass — " .. tostring(price) .. " Robux", 19, UI.Gold, UDim2.fromOffset(18, 10), UDim2.new(1, -36, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	title.Font = UI.FontBold
 	title.ZIndex = 22
 
 	local desc = newLabel(
 		passPremiumPage,
 		"PremDesc",
-		"Unlocks the whole Premium row across all 10 tiers: coins, titles, shove trails, dash trails and ring-out effects. Includes permanent perks: +25% coins and +20% pass XP.",
-		13,
+		string.format(
+			"PERMANENT PERKS: +%d%% COINS on everything you earn  •  +%d%% BATTLE PASS XP\n"
+				.. "10 TIERS — Free: %s\n"
+				.. "PREMIUM (gold row): %s\n"
+				.. "Rewards stay forever — no time limit, one-time purchase!",
+			coinPct,
+			xpPct,
+			freeText,
+			premText
+		),
+		12,
 		UI.TextSoft,
-		UDim2.fromOffset(18, 42),
-		UDim2.new(1, -36, 0, 34),
+		UDim2.fromOffset(18, 38),
+		UDim2.new(1, -36, 0, 68),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
 	)
@@ -9605,7 +9852,7 @@ do
 		for _, reward in tier.Premium or {} do
 			if not shown[reward.Type] then
 				shown[reward.Type] = true
-				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 0.5, 10))
+				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 1, -86))
 				x += 50
 			end
 		end
@@ -9679,6 +9926,8 @@ end
 local shopPassRows = {}
 local shopPassTierLabel = nil
 local shopPassXpFill = nil
+local shopPassBuyButton = nil
+local shopPassBuyNote = nil
 
 -- One track row (used by both the Pass panel track and the shop Pass tab).
 local function refreshTrackRow(row, xp, premium, soon, claimed)
@@ -9703,13 +9952,31 @@ local function refreshPassUi()
 	local price = math.floor(tonumber(passInfo.premiumPrice) or BP.PremiumPriceRobux or 249)
 	if passInfo.premium then
 		setTrackButton(premBuyButton, "Owned", "claimed")
-		premStatusLabel.Text = "Premium unlocked! Claim reached tiers in Rewards."
+		premStatusLabel.Text = "Premium unlocked! Rewards stay forever — claim reached tiers in Rewards."
+		if shopPassBuyButton then
+			setTrackButton(shopPassBuyButton, "Owned", "claimed")
+		end
+		if shopPassBuyNote then
+			shopPassBuyNote.Text = "Premium unlocked forever! Claim your reached rewards below."
+		end
 	elseif passInfo.premiumActive then
 		setTrackButton(premBuyButton, "Buy for " .. tostring(price) .. " Robux", "premium")
-		premStatusLabel.Text = "Opens the Roblox purchase prompt."
+		premStatusLabel.Text = "One-time purchase • Rewards stay forever, no time limit."
+		if shopPassBuyButton then
+			setTrackButton(shopPassBuyButton, "Buy Premium — " .. tostring(price) .. " Robux", "premium")
+		end
+		if shopPassBuyNote then
+			shopPassBuyNote.Text = tostring(price) .. " Robux one-time  •  Rewards stay forever, no time limit."
+		end
 	else
 		setTrackButton(premBuyButton, "Coming soon", "locked")
 		premStatusLabel.Text = "Not for sale yet."
+		if shopPassBuyButton then
+			setTrackButton(shopPassBuyButton, "Coming soon", "locked")
+		end
+		if shopPassBuyNote then
+			shopPassBuyNote.Text = "Not for sale yet."
+		end
 	end
 
 	local claimed = passInfo.claimed or {}
@@ -9870,21 +10137,118 @@ equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
 makeHowToGetLine("Equip", "How to get: coins from matches and quests, Battle Pass rewards and Robux bundles.")
 
--- Pass tab content: Season 1 pass inside the shop (shares passInfo with the Pass panel)
-local shopPassPage = Instance.new("Frame")
+-- Pass tab content: Season 1 pass inside the shop (shares passInfo with the Pass panel).
+-- Uses a vertical ScrollingFrame so the Premium benefits card + buy button always sit
+-- clearly above the fold on 705x338 phones while keeping the horizontal 10-tier track
+-- at full readable card height below it.
+local shopPassPage = Instance.new("ScrollingFrame")
 shopPassPage.Name = "ShopPassPage"
 shopPassPage.Position = UDim2.fromOffset(12, 70)
 shopPassPage.Size = UDim2.new(1, -24, 1, -80)
 shopPassPage.BackgroundTransparency = 1
+shopPassPage.BorderSizePixel = 0
+shopPassPage.ScrollingDirection = Enum.ScrollingDirection.Y
+shopPassPage.ScrollBarThickness = 5
+shopPassPage.ScrollBarImageColor3 = PASS_THEME.accent
+shopPassPage.CanvasSize = UDim2.fromOffset(0, 326)
 shopPassPage.Visible = false
 shopPassPage.ZIndex = 21
 shopPassPage.Parent = shopPanel
-makeHowToGetLine("Pass", "How to get: earn XP in matches and quests. Premium costs Robux.")
+makeHowToGetLine("Pass", "Earn XP in matches & quests. Scroll down for all 10 tiers.")
 
 do
+	local perks = BP.PremiumPerks or {}
+	local coinPct = math.round(((tonumber(perks.CoinMultiplier) or 1) - 1) * 100)
+	local xpPct = math.round(((tonumber(perks.XpMultiplier) or 1) - 1) * 100)
+	local price = math.floor(tonumber(BP.PremiumPriceRobux) or 249)
+	local freeText = summarizePassTrack("Free")
+	local premText = summarizePassTrack("Premium")
+
+	local benefits = Instance.new("Frame")
+	benefits.Name = "ShopPassBenefits"
+	benefits.Position = UDim2.fromOffset(0, 0)
+	benefits.Size = UDim2.new(1, -6, 0, 98)
+	benefits.BackgroundColor3 = UI.Card
+	benefits.BorderSizePixel = 0
+	benefits.ZIndex = 22
+	benefits.Parent = shopPassPage
+	addPixelCorner(benefits, 12)
+	addLightStroke(benefits, 0.15, 1.5, UI.Gold)
+
+	local perkLine = newLabel(
+		benefits,
+		"PerksLine",
+		string.format("PREMIUM PASS PERKS:  +%d%% COINS on everything you earn  •  +%d%% BATTLE PASS XP", coinPct, xpPct),
+		12,
+		UI.Gold,
+		UDim2.fromOffset(12, 6),
+		UDim2.new(1, -24, 0, 18),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	perkLine.Font = UI.FontBold
+	perkLine.TextScaled = true
+	perkLine.ZIndex = 23
+	local pLim = Instance.new("UITextSizeConstraint")
+	pLim.MaxTextSize = 12
+	pLim.MinTextSize = 8
+	pLim.Parent = perkLine
+
+	local tierSummary = newLabel(
+		benefits,
+		"TierSummary",
+		string.format("10 Tiers — Free: %s   •   [PREMIUM]: %s", freeText, premText),
+		11,
+		UI.Text,
+		UDim2.fromOffset(12, 26),
+		UDim2.new(1, -24, 0, 30),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	tierSummary.Font = UI.Font
+	tierSummary.TextWrapped = true
+	tierSummary.TextScaled = true
+	tierSummary.TextYAlignment = Enum.TextYAlignment.Top
+	tierSummary.ZIndex = 23
+	local tLim = Instance.new("UITextSizeConstraint")
+	tLim.MaxTextSize = 11
+	tLim.MinTextSize = 8
+	tLim.Parent = tierSummary
+
+	shopPassBuyButton = makeActionButton(benefits, "ShopPassBuyButton", 13)
+	shopPassBuyButton.Position = UDim2.fromOffset(12, 61)
+	shopPassBuyButton.Size = UDim2.fromOffset(218, 29)
+	shopPassBuyButton.ZIndex = 24
+	shopPassBuyButton.Activated:Connect(function()
+		if passInfo.premiumActive and not passInfo.premium then
+			passAction:FireServer("buyPremium")
+		end
+	end)
+
+	shopPassBuyNote = newLabel(
+		benefits,
+		"ShopPassBuyNote",
+		tostring(price) .. " Robux one-time  •  Rewards stay forever, no time limit.",
+		11,
+		UI.TextSoft,
+		UDim2.fromOffset(240, 61),
+		UDim2.new(1, -252, 0, 29),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	shopPassBuyNote.Font = UI.Font
+	shopPassBuyNote.TextWrapped = true
+	shopPassBuyNote.TextScaled = true
+	shopPassBuyNote.ZIndex = 23
+	local nLim = Instance.new("UITextSizeConstraint")
+	nLim.MaxTextSize = 11
+	nLim.MinTextSize = 8
+	nLim.Parent = shopPassBuyNote
+
 	local xpBar = Instance.new("Frame")
 	xpBar.Name = "ShopPassXpBar"
-	xpBar.Size = UDim2.new(1, 0, 0, 8)
+	xpBar.Position = UDim2.fromOffset(0, 106)
+	xpBar.Size = UDim2.new(1, -6, 0, 8)
 	xpBar.BackgroundColor3 = UI.Track
 	xpBar.BorderSizePixel = 0
 	xpBar.ZIndex = 22
@@ -9901,7 +10265,7 @@ do
 	addPixelCorner(shopPassXpFill, 4)
 	addGradient(shopPassXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
-	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 12, UI.Gold, UDim2.new(1, -2, 0, -19), UDim2.fromOffset(230, 16), Vector2.new(1, 0), Enum.TextXAlignment.Right)
+	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 11, UI.Gold, UDim2.new(1, -8, 0, 116), UDim2.fromOffset(230, 14), Vector2.new(1, 0), Enum.TextXAlignment.Right)
 	shopPassTierLabel.Font = UI.FontBold
 	shopPassTierLabel.ZIndex = 23
 
@@ -9909,8 +10273,8 @@ do
 	local railW = 60
 	local rail = Instance.new("Frame")
 	rail.Name = "ShopPassRail"
-	rail.Position = UDim2.fromOffset(0, 40)
-	rail.Size = UDim2.new(0, railW, 1, -47)
+	rail.Position = UDim2.fromOffset(0, 160)
+	rail.Size = UDim2.fromOffset(railW, 152)
 	rail.BackgroundTransparency = 1
 	rail.ZIndex = 22
 	rail.Parent = shopPassPage
@@ -9935,8 +10299,8 @@ do
 
 	local shopPassScroll = Instance.new("ScrollingFrame")
 	shopPassScroll.Name = "ShopPassTiers"
-	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 12)
-	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -12)
+	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 132)
+	shopPassScroll.Size = UDim2.new(1, -(railW + 12), 0, 188)
 	shopPassScroll.BackgroundTransparency = 1
 	shopPassScroll.BorderSizePixel = 0
 	shopPassScroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -10954,16 +11318,32 @@ local function refreshRewards(info)
 	end
 
 	local quests = info.quests or {}
+	local dailiesDone = info.dailiesDone == true
+	if dailiesDone then
+		questHeader.Text = "DAILIES DONE • REPEAT"
+		questHeader.TextColor3 = UI.Green
+	else
+		questHeader.Text = "DAILY QUESTS"
+		questHeader.TextColor3 = COLOR_GOLD
+	end
 	local shown = 0
 	for i, row in questRows do
 		local quest = quests[i]
 		if quest then
-			row.Text = string.format(
-				"%s  %d/%d",
-				tostring(quest.label or "QUEST"),
-				math.floor(tonumber(quest.progress) or 0),
-				math.max(1, math.floor(tonumber(quest.goal) or 1))
-			)
+			local label = tostring(quest.label or "QUEST")
+			local prog = math.floor(tonumber(quest.progress) or 0)
+			local goal = math.max(1, math.floor(tonumber(quest.goal) or 1))
+			local reward = math.floor(tonumber(quest.reward) or 0)
+			if quest.claimed then
+				row.Text = "✓ " .. label
+				row.TextColor3 = UI.Green
+			elseif quest.repeatable then
+				row.Text = string.format("%s %d/%d (+%dc)", label, prog, goal, reward)
+				row.TextColor3 = COLOR_GOLD
+			else
+				row.Text = string.format("%s %d/%d", label, prog, goal)
+				row.TextColor3 = COLOR_WHITE
+			end
 			row.Visible = true
 			shown = i
 		else
@@ -11461,7 +11841,13 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 		showCoinPopup(message.amount or 0)
 	elseif kind == "QuestComplete" then
 		ClientFx.play("QuestDone", 0.9, 1.0)
-		showToast("QUEST DONE!  +" .. tostring(math.floor(tonumber(message.reward) or 0)) .. " COINS", COLOR_GOLD, 2.4)
+		local coinsPaid = math.floor(tonumber(message.reward) or 0)
+		local xpPaid = math.floor(tonumber(message.xp) or 0)
+		local prefix = if message.repeatable then "REPEAT DONE!  " else "QUEST DONE!  "
+		local body = if xpPaid > 0
+			then string.format("+%d COINS • +%d XP", coinsPaid, xpPaid)
+			else string.format("+%d COINS", coinsPaid)
+		showToast(prefix .. body, COLOR_GOLD, 2.4)
 	elseif kind == "PassXp" then
 		local amount = math.floor(tonumber(message.amount) or 0)
 		if amount > 0 then

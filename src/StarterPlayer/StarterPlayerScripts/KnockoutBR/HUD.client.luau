@@ -300,11 +300,11 @@ addCorner(questPanel, 0.2)
 local questHeader = newLabel(
 	questPanel,
 	"QuestHeader",
-	"QUESTS",
+	"DAILY QUESTS",
 	13,
 	COLOR_GOLD,
 	UDim2.fromOffset(12, 5),
-	UDim2.fromOffset(140, 16),
+	UDim2.new(1, -20, 0, 16),
 	Vector2.new(0, 0),
 	Enum.TextXAlignment.Left
 )
@@ -316,14 +316,19 @@ for i = 1, questRowCount do
 		questPanel,
 		"QuestRow" .. i,
 		"",
-		16,
+		14,
 		COLOR_WHITE,
 		UDim2.fromOffset(12, 24 + (i - 1) * 22),
 		UDim2.new(1, -20, 0, 20),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
 	)
+	row.TextScaled = true
 	row.Visible = false
+	local rLim = Instance.new("UITextSizeConstraint")
+	rLim.MaxTextSize = 14
+	rLim.MinTextSize = 8
+	rLim.Parent = row
 	questRows[i] = row
 end
 questPanel.Visible = false -- shown once the server sends quests
@@ -584,14 +589,18 @@ local function updateQuestPanelSize()
 	end
 	local rowStep = if isCompactHud then 16 else 22
 	local rowTop = if isCompactHud then 18 else 24
-	local panelW = if isCompactHud then 154 else 204
-	local rowTextSize = if isCompactHud then 12 else 16
+	local panelW = if isCompactHud then 178 else 230
+	local rowTextSize = if isCompactHud then 11 else 14
 	questHeader.TextSize = if isCompactHud then 10 else 13
 	questHeader.Position = UDim2.fromOffset(10, if isCompactHud then 4 else 5)
 	for i, row in questRows do
+		local lim = row:FindFirstChildOfClass("UITextSizeConstraint")
+		if lim then
+			lim.MaxTextSize = rowTextSize
+		end
 		row.TextSize = rowTextSize
 		row.Position = UDim2.fromOffset(10, rowTop + (i - 1) * rowStep)
-		row.Size = UDim2.new(1, -16, 0, if isCompactHud then 15 else 20)
+		row.Size = UDim2.new(1, -18, 0, if isCompactHud then 15 else 20)
 	end
 	questPanel.Size = UDim2.fromOffset(panelW, rowTop + currentQuestCount * rowStep + 4)
 	questPanel.Visible = true
@@ -1613,19 +1622,69 @@ passPremiumPage.Parent = passPanel
 addPixelCorner(passPremiumPage, 12)
 addLightStroke(passPremiumPage, 0.3, 1, UI.Gold)
 
+local function summarizePassTrack(trackKey)
+	local coins = 0
+	local counts = {}
+	for _, tier in BP.Tiers do
+		for _, reward in tier[trackKey] or {} do
+			if reward.Type == "Coins" then
+				coins += math.floor(tonumber(reward.Amount) or 0)
+			else
+				counts[reward.Type] = (counts[reward.Type] or 0) + 1
+			end
+		end
+	end
+	local parts = {}
+	if coins > 0 then
+		table.insert(parts, string.format("%d Coins", coins))
+	end
+	local labels = {
+		{ "Title", "Title", "Titles" },
+		{ "ShoveTrail", "Shove Trail", "Shove Trails" },
+		{ "DashTrail", "Dash Trail", "Dash Trails" },
+		{ "RingOutEffect", "Ring-Out FX", "Ring-Out FX" },
+		{ "Pose", "Pose", "Poses" },
+	}
+	for _, info in labels do
+		local n = counts[info[1]] or 0
+		if n == 1 then
+			table.insert(parts, "1 " .. info[2])
+		elseif n > 1 then
+			table.insert(parts, string.format("%d %s", n, info[3]))
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
 do
-	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass", 21, UI.Gold, UDim2.fromOffset(18, 12), UDim2.new(1, -36, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	local perks = BP.PremiumPerks or {}
+	local coinPct = math.round(((tonumber(perks.CoinMultiplier) or 1) - 1) * 100)
+	local xpPct = math.round(((tonumber(perks.XpMultiplier) or 1) - 1) * 100)
+	local price = math.floor(tonumber(BP.PremiumPriceRobux) or 249)
+	local freeText = summarizePassTrack("Free")
+	local premText = summarizePassTrack("Premium")
+
+	local title = newLabel(passPremiumPage, "PremTitle", "Season 1 Premium Pass — " .. tostring(price) .. " Robux", 19, UI.Gold, UDim2.fromOffset(18, 10), UDim2.new(1, -36, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
 	title.Font = UI.FontBold
 	title.ZIndex = 22
 
 	local desc = newLabel(
 		passPremiumPage,
 		"PremDesc",
-		"Unlocks the whole Premium row across all 10 tiers: coins, titles, shove trails, dash trails and ring-out effects. Includes permanent perks: +25% coins and +20% pass XP.",
-		13,
+		string.format(
+			"PERMANENT PERKS: +%d%% COINS on everything you earn  •  +%d%% BATTLE PASS XP\n"
+				.. "10 TIERS — Free: %s\n"
+				.. "PREMIUM (gold row): %s\n"
+				.. "Rewards stay forever — no time limit, one-time purchase!",
+			coinPct,
+			xpPct,
+			freeText,
+			premText
+		),
+		12,
 		UI.TextSoft,
-		UDim2.fromOffset(18, 42),
-		UDim2.new(1, -36, 0, 34),
+		UDim2.fromOffset(18, 38),
+		UDim2.new(1, -36, 0, 68),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
 	)
@@ -1641,7 +1700,7 @@ do
 		for _, reward in tier.Premium or {} do
 			if not shown[reward.Type] then
 				shown[reward.Type] = true
-				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 0.5, 10))
+				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 1, -86))
 				x += 50
 			end
 		end
@@ -1715,6 +1774,8 @@ end
 local shopPassRows = {}
 local shopPassTierLabel = nil
 local shopPassXpFill = nil
+local shopPassBuyButton = nil
+local shopPassBuyNote = nil
 
 -- One track row (used by both the Pass panel track and the shop Pass tab).
 local function refreshTrackRow(row, xp, premium, soon, claimed)
@@ -1739,13 +1800,31 @@ local function refreshPassUi()
 	local price = math.floor(tonumber(passInfo.premiumPrice) or BP.PremiumPriceRobux or 249)
 	if passInfo.premium then
 		setTrackButton(premBuyButton, "Owned", "claimed")
-		premStatusLabel.Text = "Premium unlocked! Claim reached tiers in Rewards."
+		premStatusLabel.Text = "Premium unlocked! Rewards stay forever — claim reached tiers in Rewards."
+		if shopPassBuyButton then
+			setTrackButton(shopPassBuyButton, "Owned", "claimed")
+		end
+		if shopPassBuyNote then
+			shopPassBuyNote.Text = "Premium unlocked forever! Claim your reached rewards below."
+		end
 	elseif passInfo.premiumActive then
 		setTrackButton(premBuyButton, "Buy for " .. tostring(price) .. " Robux", "premium")
-		premStatusLabel.Text = "Opens the Roblox purchase prompt."
+		premStatusLabel.Text = "One-time purchase • Rewards stay forever, no time limit."
+		if shopPassBuyButton then
+			setTrackButton(shopPassBuyButton, "Buy Premium — " .. tostring(price) .. " Robux", "premium")
+		end
+		if shopPassBuyNote then
+			shopPassBuyNote.Text = tostring(price) .. " Robux one-time  •  Rewards stay forever, no time limit."
+		end
 	else
 		setTrackButton(premBuyButton, "Coming soon", "locked")
 		premStatusLabel.Text = "Not for sale yet."
+		if shopPassBuyButton then
+			setTrackButton(shopPassBuyButton, "Coming soon", "locked")
+		end
+		if shopPassBuyNote then
+			shopPassBuyNote.Text = "Not for sale yet."
+		end
 	end
 
 	local claimed = passInfo.claimed or {}
@@ -1906,21 +1985,118 @@ equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
 makeHowToGetLine("Equip", "How to get: coins from matches and quests, Battle Pass rewards and Robux bundles.")
 
--- Pass tab content: Season 1 pass inside the shop (shares passInfo with the Pass panel)
-local shopPassPage = Instance.new("Frame")
+-- Pass tab content: Season 1 pass inside the shop (shares passInfo with the Pass panel).
+-- Uses a vertical ScrollingFrame so the Premium benefits card + buy button always sit
+-- clearly above the fold on 705x338 phones while keeping the horizontal 10-tier track
+-- at full readable card height below it.
+local shopPassPage = Instance.new("ScrollingFrame")
 shopPassPage.Name = "ShopPassPage"
 shopPassPage.Position = UDim2.fromOffset(12, 70)
 shopPassPage.Size = UDim2.new(1, -24, 1, -80)
 shopPassPage.BackgroundTransparency = 1
+shopPassPage.BorderSizePixel = 0
+shopPassPage.ScrollingDirection = Enum.ScrollingDirection.Y
+shopPassPage.ScrollBarThickness = 5
+shopPassPage.ScrollBarImageColor3 = PASS_THEME.accent
+shopPassPage.CanvasSize = UDim2.fromOffset(0, 326)
 shopPassPage.Visible = false
 shopPassPage.ZIndex = 21
 shopPassPage.Parent = shopPanel
-makeHowToGetLine("Pass", "How to get: earn XP in matches and quests. Premium costs Robux.")
+makeHowToGetLine("Pass", "Earn XP in matches & quests. Scroll down for all 10 tiers.")
 
 do
+	local perks = BP.PremiumPerks or {}
+	local coinPct = math.round(((tonumber(perks.CoinMultiplier) or 1) - 1) * 100)
+	local xpPct = math.round(((tonumber(perks.XpMultiplier) or 1) - 1) * 100)
+	local price = math.floor(tonumber(BP.PremiumPriceRobux) or 249)
+	local freeText = summarizePassTrack("Free")
+	local premText = summarizePassTrack("Premium")
+
+	local benefits = Instance.new("Frame")
+	benefits.Name = "ShopPassBenefits"
+	benefits.Position = UDim2.fromOffset(0, 0)
+	benefits.Size = UDim2.new(1, -6, 0, 98)
+	benefits.BackgroundColor3 = UI.Card
+	benefits.BorderSizePixel = 0
+	benefits.ZIndex = 22
+	benefits.Parent = shopPassPage
+	addPixelCorner(benefits, 12)
+	addLightStroke(benefits, 0.15, 1.5, UI.Gold)
+
+	local perkLine = newLabel(
+		benefits,
+		"PerksLine",
+		string.format("PREMIUM PASS PERKS:  +%d%% COINS on everything you earn  •  +%d%% BATTLE PASS XP", coinPct, xpPct),
+		12,
+		UI.Gold,
+		UDim2.fromOffset(12, 6),
+		UDim2.new(1, -24, 0, 18),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	perkLine.Font = UI.FontBold
+	perkLine.TextScaled = true
+	perkLine.ZIndex = 23
+	local pLim = Instance.new("UITextSizeConstraint")
+	pLim.MaxTextSize = 12
+	pLim.MinTextSize = 8
+	pLim.Parent = perkLine
+
+	local tierSummary = newLabel(
+		benefits,
+		"TierSummary",
+		string.format("10 Tiers — Free: %s   •   [PREMIUM]: %s", freeText, premText),
+		11,
+		UI.Text,
+		UDim2.fromOffset(12, 26),
+		UDim2.new(1, -24, 0, 30),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	tierSummary.Font = UI.Font
+	tierSummary.TextWrapped = true
+	tierSummary.TextScaled = true
+	tierSummary.TextYAlignment = Enum.TextYAlignment.Top
+	tierSummary.ZIndex = 23
+	local tLim = Instance.new("UITextSizeConstraint")
+	tLim.MaxTextSize = 11
+	tLim.MinTextSize = 8
+	tLim.Parent = tierSummary
+
+	shopPassBuyButton = makeActionButton(benefits, "ShopPassBuyButton", 13)
+	shopPassBuyButton.Position = UDim2.fromOffset(12, 61)
+	shopPassBuyButton.Size = UDim2.fromOffset(218, 29)
+	shopPassBuyButton.ZIndex = 24
+	shopPassBuyButton.Activated:Connect(function()
+		if passInfo.premiumActive and not passInfo.premium then
+			passAction:FireServer("buyPremium")
+		end
+	end)
+
+	shopPassBuyNote = newLabel(
+		benefits,
+		"ShopPassBuyNote",
+		tostring(price) .. " Robux one-time  •  Rewards stay forever, no time limit.",
+		11,
+		UI.TextSoft,
+		UDim2.fromOffset(240, 61),
+		UDim2.new(1, -252, 0, 29),
+		Vector2.new(0, 0),
+		Enum.TextXAlignment.Left
+	)
+	shopPassBuyNote.Font = UI.Font
+	shopPassBuyNote.TextWrapped = true
+	shopPassBuyNote.TextScaled = true
+	shopPassBuyNote.ZIndex = 23
+	local nLim = Instance.new("UITextSizeConstraint")
+	nLim.MaxTextSize = 11
+	nLim.MinTextSize = 8
+	nLim.Parent = shopPassBuyNote
+
 	local xpBar = Instance.new("Frame")
 	xpBar.Name = "ShopPassXpBar"
-	xpBar.Size = UDim2.new(1, 0, 0, 8)
+	xpBar.Position = UDim2.fromOffset(0, 106)
+	xpBar.Size = UDim2.new(1, -6, 0, 8)
 	xpBar.BackgroundColor3 = UI.Track
 	xpBar.BorderSizePixel = 0
 	xpBar.ZIndex = 22
@@ -1937,7 +2113,7 @@ do
 	addPixelCorner(shopPassXpFill, 4)
 	addGradient(shopPassXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
-	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 12, UI.Gold, UDim2.new(1, -2, 0, -19), UDim2.fromOffset(230, 16), Vector2.new(1, 0), Enum.TextXAlignment.Right)
+	shopPassTierLabel = newLabel(shopPassPage, "ShopPassTier", "Tier 0 / 10  •  0 / 3300 XP", 11, UI.Gold, UDim2.new(1, -8, 0, 116), UDim2.fromOffset(230, 14), Vector2.new(1, 0), Enum.TextXAlignment.Right)
 	shopPassTierLabel.Font = UI.FontBold
 	shopPassTierLabel.ZIndex = 23
 
@@ -1945,8 +2121,8 @@ do
 	local railW = 60
 	local rail = Instance.new("Frame")
 	rail.Name = "ShopPassRail"
-	rail.Position = UDim2.fromOffset(0, 40)
-	rail.Size = UDim2.new(0, railW, 1, -47)
+	rail.Position = UDim2.fromOffset(0, 160)
+	rail.Size = UDim2.fromOffset(railW, 152)
 	rail.BackgroundTransparency = 1
 	rail.ZIndex = 22
 	rail.Parent = shopPassPage
@@ -1971,8 +2147,8 @@ do
 
 	local shopPassScroll = Instance.new("ScrollingFrame")
 	shopPassScroll.Name = "ShopPassTiers"
-	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 12)
-	shopPassScroll.Size = UDim2.new(1, -(railW + 6), 1, -12)
+	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 132)
+	shopPassScroll.Size = UDim2.new(1, -(railW + 12), 0, 188)
 	shopPassScroll.BackgroundTransparency = 1
 	shopPassScroll.BorderSizePixel = 0
 	shopPassScroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -2990,16 +3166,32 @@ local function refreshRewards(info)
 	end
 
 	local quests = info.quests or {}
+	local dailiesDone = info.dailiesDone == true
+	if dailiesDone then
+		questHeader.Text = "DAILIES DONE • REPEAT"
+		questHeader.TextColor3 = UI.Green
+	else
+		questHeader.Text = "DAILY QUESTS"
+		questHeader.TextColor3 = COLOR_GOLD
+	end
 	local shown = 0
 	for i, row in questRows do
 		local quest = quests[i]
 		if quest then
-			row.Text = string.format(
-				"%s  %d/%d",
-				tostring(quest.label or "QUEST"),
-				math.floor(tonumber(quest.progress) or 0),
-				math.max(1, math.floor(tonumber(quest.goal) or 1))
-			)
+			local label = tostring(quest.label or "QUEST")
+			local prog = math.floor(tonumber(quest.progress) or 0)
+			local goal = math.max(1, math.floor(tonumber(quest.goal) or 1))
+			local reward = math.floor(tonumber(quest.reward) or 0)
+			if quest.claimed then
+				row.Text = "✓ " .. label
+				row.TextColor3 = UI.Green
+			elseif quest.repeatable then
+				row.Text = string.format("%s %d/%d (+%dc)", label, prog, goal, reward)
+				row.TextColor3 = COLOR_GOLD
+			else
+				row.Text = string.format("%s %d/%d", label, prog, goal)
+				row.TextColor3 = COLOR_WHITE
+			end
 			row.Visible = true
 			shown = i
 		else
@@ -3497,7 +3689,13 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 		showCoinPopup(message.amount or 0)
 	elseif kind == "QuestComplete" then
 		ClientFx.play("QuestDone", 0.9, 1.0)
-		showToast("QUEST DONE!  +" .. tostring(math.floor(tonumber(message.reward) or 0)) .. " COINS", COLOR_GOLD, 2.4)
+		local coinsPaid = math.floor(tonumber(message.reward) or 0)
+		local xpPaid = math.floor(tonumber(message.xp) or 0)
+		local prefix = if message.repeatable then "REPEAT DONE!  " else "QUEST DONE!  "
+		local body = if xpPaid > 0
+			then string.format("+%d COINS • +%d XP", coinsPaid, xpPaid)
+			else string.format("+%d COINS", coinsPaid)
+		showToast(prefix .. body, COLOR_GOLD, 2.4)
 	elseif kind == "PassXp" then
 		local amount = math.floor(tonumber(message.amount) or 0)
 		if amount > 0 then

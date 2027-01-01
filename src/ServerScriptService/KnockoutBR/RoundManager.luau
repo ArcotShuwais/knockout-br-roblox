@@ -111,6 +111,8 @@ broadcastState = function()
 			coinsTotal = rewards.coinsTotal,
 			coinsRound = rewards.coinsRound,
 			quests = rewards.quests,
+			dailiesDone = rewards.dailiesDone == true,
+			repeatClaims = rewards.repeatClaims or 0,
 			round = roundNumber,
 			alive = alive,
 			total = #fighters,
@@ -350,6 +352,10 @@ performShove = function(fighter)
 		end
 	end
 
+	if not fighter.isBot and fighter.player and #hits > 0 then
+		Economy.addProgress(fighter.player, "ShoveHits", #hits)
+	end
+
 	sendFx({
 		kind = "Shove",
 		userId = fighter.userId,
@@ -395,6 +401,10 @@ performAbility = function(fighter)
 	-- Battle Pass Dash Trail / Ability Skin visuals for real players.
 	pcall(BattlePass.onAbility, fighter, abilityId)
 
+	if not fighter.isBot and fighter.player then
+		Economy.addProgress(fighter.player, "AbilitiesUsed", 1)
+	end
+
 	return true
 end
 
@@ -438,6 +448,26 @@ eliminate = function(fighter, now)
 			Economy.addProgress(credit.player, "Eliminations", 1)
 			Economy.recordKO(credit.player)
 			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
+		end
+	end
+
+	-- Placement milestones (Top 6 = survive quest, Top 3 = top 3 quest), once per round.
+	local aliveNow = 0
+	for _, f in fighters do
+		if f.alive then
+			aliveNow += 1
+		end
+	end
+	for _, f in fighters do
+		if f.alive and not f.isBot and f.player and f.player.Parent then
+			if aliveNow <= 6 and not f.gotSurvive then
+				f.gotSurvive = true
+				Economy.addProgress(f.player, "RoundsSurvived", 1)
+			end
+			if aliveNow <= 3 and not f.gotTop3 then
+				f.gotTop3 = true
+				Economy.addProgress(f.player, "Top3Finishes", 1)
+			end
 		end
 	end
 
@@ -515,6 +545,23 @@ finishRound = function()
 	for _, fighter in fighters do
 		if not fighter.isBot and not fighter.alive and fighter.player and fighter.player.Parent and not lobbyModeByPlayer[fighter.player] then
 			putInLobby(fighter.player, fighter, "lobby")
+		end
+	end
+
+	-- Round-played and remaining survival/Top 3 progress for real participants.
+	for _, fighter in fighters do
+		if not fighter.isBot and fighter.player and fighter.player.Parent then
+			Economy.addProgress(fighter.player, "RoundsPlayed", 1)
+			if fighter.alive then
+				if not fighter.gotSurvive then
+					fighter.gotSurvive = true
+					Economy.addProgress(fighter.player, "RoundsSurvived", 1)
+				end
+				if not fighter.gotTop3 then
+					fighter.gotTop3 = true
+					Economy.addProgress(fighter.player, "Top3Finishes", 1)
+				end
+			end
 		end
 	end
 

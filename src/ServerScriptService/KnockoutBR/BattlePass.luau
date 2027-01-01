@@ -598,8 +598,9 @@ function BattlePass.init(remotes)
 	gameFx = remotes and remotes.GameFx or nil
 
 	-- Finished quests give pass XP too (Economy calls this hook).
-	Economy.onQuestComplete = function(player)
-		BattlePass.addXp(player, BP.XP.Quest, "quest")
+	Economy.onQuestComplete = function(player, quest)
+		local xp = if quest and tonumber(quest.xp) then math.floor(quest.xp) else BP.XP.Quest
+		BattlePass.addXp(player, xp, "quest")
 	end
 
 	if passAction then

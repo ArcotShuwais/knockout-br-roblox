@@ -117,6 +117,8 @@ local DEFAULT_SAVE = {
 	lastLoginDay = 0,
 	streakDay = 0,
 	lastFirstWinDay = 0,
+	-- Daily quests + repeatable grind quest progress (UTC calendar day).
+	dailyQuests = nil,
 }
 
 local function isBadNumber(n, tooBig)
@@ -176,6 +178,47 @@ end
 -- Turn whatever the DataStore returned (nil, a table, or a plain number from an
 -- older build) into a clean save record. Anything missing or bad uses
 -- DEFAULT_SAVE. Never changes the argument.
+local function cleanDailyQuests(value)
+	if type(value) ~= "table" then
+		return nil
+	end
+	if isBadNumber(value.day, 1e7) or value.day == 0 then
+		return nil
+	end
+	local slots = {}
+	if type(value.slots) == "table" then
+		for _, s in value.slots do
+			if type(s) == "table" and type(s.id) == "string" and #s.id > 0 and #s.id <= 60 then
+				local prog = if isBadNumber(s.progress, 1e6) then 0 else math.floor(s.progress)
+				table.insert(slots, {
+					id = s.id,
+					progress = prog,
+					claimed = s.claimed == true,
+				})
+			end
+		end
+	end
+	local rProg = if isBadNumber(value.repeatProgress, 1e6) then 0 else math.floor(value.repeatProgress)
+	local rClaims = if isBadNumber(value.repeatClaims, 1e6) then 0 else math.floor(value.repeatClaims)
+	return {
+		day = math.floor(value.day),
+		slots = slots,
+		repeatProgress = rProg,
+		repeatClaims = rClaims,
+	}
+end
+
+local function questSnapshotText(dq)
+	if type(dq) ~= "table" then
+		return "none"
+	end
+	local parts = { tostring(dq.day), tostring(dq.repeatProgress or 0), tostring(dq.repeatClaims or 0) }
+	for _, s in dq.slots or {} do
+		table.insert(parts, tostring(s.id) .. ":" .. tostring(s.progress or 0) .. ":" .. (if s.claimed then "1" else "0"))
+	end
+	return table.concat(parts, ";")
+end
+
 local function toSaveRecord(value)
 	local coins = nil
 	local record = {
@@ -192,6 +235,7 @@ local function toSaveRecord(value)
 		lastLoginDay = 0,
 		streakDay = 0,
 		lastFirstWinDay = 0,
+		dailyQuests = nil,
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -219,6 +263,7 @@ local function toSaveRecord(value)
 		if not isBadNumber(value.lastFirstWinDay, 1e7) then
 			record.lastFirstWinDay = math.floor(value.lastFirstWinDay)
 		end
+		record.dailyQuests = cleanDailyQuests(value.dailyQuests)
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -290,85 +335,116 @@ local function keyFor(player)
 	return "u_" .. tostring(player.UserId)
 end
 
-local function copyQuest(quest)
+local function questById(id)
+	for _, quest in Q.Pool or {} do
+		if quest.id == id then
+			return quest
+		end
+	end
+	return nil
+end
+
+local function copyQuest(quest, progress, claimed)
 	return {
 		id = quest.id,
 		kind = quest.kind,
 		label = quest.label,
 		goal = math.max(1, math.floor(quest.goal or 1)),
 		reward = math.max(0, math.floor(quest.reward or 0)),
-		progress = 0,
+		xp = math.max(0, math.floor(quest.xp or 40)),
+		progress = math.max(0, math.floor(progress or 0)),
+		claimed = claimed == true,
+		repeatable = quest.repeatable == true,
 	}
 end
 
--- Pick a random quest from the pool that is not already active.
--- Prefers a kind (Eliminations / RoundWins / OrbPickups) not currently shown.
-local function pickQuest(excludedIds, excludedKinds)
-	local pool = Q.Pool
-	if type(pool) ~= "table" or #pool == 0 then
-		return nil
+-- Deterministically pick ActiveCount distinct quests for (userId, utcDay),
+-- preferring distinct kinds so one event rarely finishes all 3 at once.
+-- Different players get different picks; rejoining before the first save
+-- finishes still gives the same 3 quests for that day.
+function Economy.pickDailySlots(userId, today)
+	local pool = Q.Pool or {}
+	local wanted = math.clamp(math.floor(Q.ActiveCount or 3), 1, math.max(1, #pool))
+	local seed = math.floor(today or utcDayNow()) * 100003 + (math.abs(math.floor(userId or 0)) % 100000)
+	local rng = Random.new(seed)
+
+	-- Fisher-Yates shuffle copy
+	local shuffled = {}
+	for _, quest in pool do
+		table.insert(shuffled, quest)
+	end
+	for i = #shuffled, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 	end
 
-	local availableByKind = {}
-	local availableById = {}
-	for _, quest in pool do
-		local idTaken = false
-		for _, id in excludedIds do
-			if id == quest.id then
-				idTaken = true
+	local slots = {}
+	local usedIds = {}
+	local usedKinds = {}
+	for _, quest in shuffled do
+		if #slots >= wanted then
+			break
+		end
+		if not usedIds[quest.id] and not usedKinds[quest.kind] then
+			usedIds[quest.id] = true
+			usedKinds[quest.kind] = true
+			table.insert(slots, { id = quest.id, progress = 0, claimed = false })
+		end
+	end
+	if #slots < wanted then
+		for _, quest in shuffled do
+			if #slots >= wanted then
+				break
+			end
+			if not usedIds[quest.id] then
+				usedIds[quest.id] = true
+				table.insert(slots, { id = quest.id, progress = 0, claimed = false })
+			end
+		end
+	end
+	return slots
+end
+
+local function allDailiesClaimed(dq)
+	if not dq or not dq.slots or #dq.slots == 0 then
+		return false
+	end
+	for _, slot in dq.slots do
+		if not slot.claimed then
+			return false
+		end
+	end
+	return true
+end
+
+local function ensureDailyQuests(player, data, today)
+	today = math.floor(today or utcDayNow())
+	local dq = data.dailyQuests
+	local wanted = math.clamp(math.floor(Q.ActiveCount or 3), 1, math.max(1, #(Q.Pool or {})))
+	local valid = type(dq) == "table" and dq.day == today and type(dq.slots) == "table" and #dq.slots == wanted
+	if valid then
+		for _, slot in dq.slots do
+			if not questById(slot.id) then
+				valid = false
 				break
 			end
 		end
-		if not idTaken then
-			table.insert(availableById, quest)
-			local kindTaken = false
-			if excludedKinds then
-				for _, kind in excludedKinds do
-					if kind == quest.kind then
-						kindTaken = true
-						break
-					end
-				end
-			end
-			if not kindTaken then
-				table.insert(availableByKind, quest)
-			end
-		end
 	end
-
-	if #availableByKind > 0 then
-		return copyQuest(availableByKind[math.random(1, #availableByKind)])
+	if not valid then
+		local uid = if player then player.UserId else 0
+		data.dailyQuests = {
+			day = today,
+			slots = Economy.pickDailySlots(uid, today),
+			repeatProgress = 0,
+			repeatClaims = 0,
+		}
+		return true
 	end
-	if #availableById > 0 then
-		return copyQuest(availableById[math.random(1, #availableById)])
-	end
-	-- The pool has fewer quests than active slots: allow a repeat.
-	return copyQuest(pool[math.random(1, #pool)])
+	return false
 end
 
-local function activeQuestIdsAndKinds(data)
-	local ids = {}
-	local kinds = {}
-	for _, quest in data.quests do
-		table.insert(ids, quest.id)
-		table.insert(kinds, quest.kind)
-	end
-	return ids, kinds
-end
-
--- Fill up to ActiveCount active quests.
 local function fillQuests(data)
-	local wanted = math.clamp(math.floor(Q.ActiveCount or 3), 1, 10)
-	local guard = 0
-	while #data.quests < wanted and guard < 20 do
-		guard += 1
-		local ids, kinds = activeQuestIdsAndKinds(data)
-		local quest = pickQuest(ids, kinds)
-		if not quest then
-			break
-		end
-		table.insert(data.quests, quest)
-	end
+	data.quests = {}
 end
 
 local function newData()
@@ -398,6 +474,7 @@ local function newData()
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
 		streakDay = 0, -- 1..7 current streak day
 		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
+		dailyQuests = nil, -- UTC daily 3-quest slots + repeatable quest progress
 		lastSavedStatsSig = "",
 	}
 	fillQuests(data)
@@ -475,6 +552,8 @@ local function loadCoins(player, data)
 	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
 	data.streakDay = record.streakDay
 	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
+	data.dailyQuests = record.dailyQuests
+	ensureDailyQuests(player, data, utcDayNow())
 	data.loaded = true
 end
 
@@ -527,6 +606,7 @@ local function saveNow(player, data, force)
 		tostring(data.lastLoginDay),
 		tostring(data.streakDay),
 		tostring(data.lastFirstWinDay),
+		questSnapshotText(data.dailyQuests),
 	}, "|")
 	if signature == data.lastSavedSig then
 		return true -- nothing new to write
@@ -549,6 +629,7 @@ local function saveNow(player, data, force)
 		lastLoginDay = math.floor(data.lastLoginDay),
 		streakDay = math.floor(data.streakDay),
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
+		dailyQuests = cleanDailyQuests(data.dailyQuests),
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -914,14 +995,15 @@ function Economy.addCoins(player, amount, reason)
 	addCoinsTo(player, data, amount, reason)
 end
 
--- Add quest progress for one kind ("Eliminations", "RoundWins", "OrbPickups").
--- Every quest of that kind moves forward. Finished quests pay out and rotate.
+-- Add quest progress for one server-validated event kind.
+-- Daily quests advance first; once all 3 daily quests for the current UTC day
+-- are claimed, the repeatable quest unlocks and can be earned repeatedly.
 function Economy.addProgress(player, kind, amount)
 	if not player or not kind then
 		return
 	end
 	local data = playerData[player]
-	if not data or data.loadFailed then
+	if not data or not data.loaded or data.loadFailed then
 		return
 	end
 
@@ -930,43 +1012,84 @@ function Economy.addProgress(player, kind, amount)
 		return
 	end
 
-	-- Find finished quests first, then pay and replace them.
-	local finished = {}
-	for index, quest in data.quests do
-		if quest.kind == kind then
-			quest.progress = math.min(quest.goal, quest.progress + amount)
-			if quest.progress >= quest.goal then
-				table.insert(finished, index)
+	ensureDailyQuests(player, data, utcDayNow())
+	local dq = data.dailyQuests
+	if not dq then
+		return
+	end
+
+	local completedAny = false
+	local allWereDone = allDailiesClaimed(dq)
+
+	-- 1) Advance matching unclaimed daily quest slots.
+	if not allWereDone then
+		for _, slot in dq.slots do
+			if not slot.claimed then
+				local def = questById(slot.id)
+				if def and def.kind == kind then
+					local goal = math.max(1, math.floor(def.goal or 1))
+					slot.progress = math.min(goal, math.floor(slot.progress or 0) + amount)
+					if slot.progress >= goal then
+						slot.claimed = true
+						completedAny = true
+						local questObj = copyQuest(def, goal, true)
+						local paid = addCoinsTo(player, data, questObj.reward, "quest")
+						if gameFx then
+							gameFx:FireClient(player, {
+								kind = "QuestComplete",
+								questId = questObj.id,
+								label = questObj.label,
+								goal = questObj.goal,
+								reward = paid,
+								xp = questObj.xp,
+								repeatable = false,
+								total = data.coinsTotal,
+							})
+						end
+						if Economy.onQuestComplete then
+							Economy.onQuestComplete(player, questObj)
+						end
+					end
+				end
+			end
+		end
+	else
+		-- 2) All 3 dailies are already claimed today: advance the repeatable quest.
+		local rep = Q.Repeatable
+		if rep and rep.kind == kind then
+			local goal = math.max(1, math.floor(rep.goal or 1))
+			dq.repeatProgress = math.min(goal, math.floor(dq.repeatProgress or 0) + amount)
+			if dq.repeatProgress >= goal then
+				-- Reset to 0 (no overflow burst farming) and immediately keep available.
+				dq.repeatProgress = 0
+				dq.repeatClaims = math.floor(dq.repeatClaims or 0) + 1
+				completedAny = true
+				local questObj = copyQuest(rep, goal, true)
+				local paid = addCoinsTo(player, data, questObj.reward, "quest")
+				if gameFx then
+					gameFx:FireClient(player, {
+						kind = "QuestComplete",
+						questId = questObj.id,
+						label = questObj.label,
+						goal = questObj.goal,
+						reward = paid,
+						xp = questObj.xp,
+						repeatable = true,
+						total = data.coinsTotal,
+					})
+				end
+				if Economy.onQuestComplete then
+					Economy.onQuestComplete(player, questObj)
+				end
 			end
 		end
 	end
 
-	-- Remove from the end so earlier indices stay valid.
-	for i = #finished, 1, -1 do
-		local index = finished[i]
-		local quest = data.quests[index]
-		table.remove(data.quests, index)
-		if quest then
-			local paid = addCoinsTo(player, data, quest.reward, "quest")
-			if gameFx then
-				gameFx:FireClient(player, {
-					kind = "QuestComplete",
-					questId = quest.id,
-					label = quest.label,
-					goal = quest.goal,
-					reward = paid,
-					total = data.coinsTotal,
-				})
-			end
-			-- BattlePass sets this hook to award pass XP for each finished quest.
-			if Economy.onQuestComplete then
-				Economy.onQuestComplete(player, quest)
-			end
-		end
-	end
-
-	if #finished > 0 then
-		fillQuests(data)
+	-- Save promptly when a quest completes so rejoins can never double-pay or re-open it.
+	if completedAny then
+		task.spawn(function()
+			saveNow(player, data, true)
+		end)
 	end
 end
 
@@ -1232,26 +1355,31 @@ end
 -- The coin and quest part of the RoundState message for one player.
 function Economy.buildState(player)
 	local data = playerData[player]
-	if not data then
-		return { coinsTotal = 0, coinsRound = 0, quests = {} }
+	if not data or not data.loaded then
+		return { coinsTotal = 0, coinsRound = 0, quests = {}, dailiesDone = false }
 	end
 
+	ensureDailyQuests(player, data, utcDayNow())
+	local dq = data.dailyQuests
 	local quests = {}
-	for _, quest in data.quests do
-		table.insert(quests, {
-			id = quest.id,
-			kind = quest.kind,
-			label = quest.label,
-			progress = quest.progress,
-			goal = quest.goal,
-			reward = quest.reward,
-		})
+	local dailiesDone = allDailiesClaimed(dq)
+	if dailiesDone and Q.Repeatable then
+		table.insert(quests, copyQuest(Q.Repeatable, dq.repeatProgress or 0, false))
+	elseif dq then
+		for _, slot in dq.slots do
+			local def = questById(slot.id)
+			if def then
+				table.insert(quests, copyQuest(def, slot.progress or 0, slot.claimed == true))
+			end
+		end
 	end
 
 	return {
-		coinsTotal = data.coinsTotal,
-		coinsRound = data.coinsRound,
+		coinsTotal = math.floor(data.coinsTotal),
+		coinsRound = math.floor(data.coinsRound),
 		quests = quests,
+		dailiesDone = dailiesDone,
+		repeatClaims = dq and math.floor(dq.repeatClaims or 0) or 0,
 	}
 end
 

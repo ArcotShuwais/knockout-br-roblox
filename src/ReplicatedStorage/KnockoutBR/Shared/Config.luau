@@ -309,24 +309,36 @@ Config.Daily = {
 
 -- ============================================================================
 -- QUESTS
--- Every real player gets ActiveCount quests at a time, picked at random from
--- Pool. A finished quest pays its reward in coins and is replaced by a new
--- quest from the pool. Progress is tracked on the server from the same events
--- as coins: eliminations (Eliminations), round wins (RoundWins) and Power Orb
--- pickups (OrbPickups). Quests last for the whole session and across rounds.
--- Quest progress is not saved; a new session starts with new quests.
--- The HUD shows Label and progress, for example "KNOCK OUTS 1/3".
--- Keep ActiveCount at or below the number of entries in Pool.
+-- Each real player gets ActiveCount (3) daily quests per UTC day, picked from
+-- Pool (seeded per player + UTC day, saved inside KnockoutBR_Coins_v1 so they
+-- never reset on reconnect inside the same day and never double-pay).
+-- Once all 3 daily quests for the day are done, Repeatable unlocks and can be
+-- earned again and again with a smaller payout.
+-- Progress is tracked strictly on the server from real gameplay events:
+--   Eliminations, OrbPickups, RoundsSurvived (reach Top 6), RoundWins,
+--   ShoveHits, RoundsPlayed, AbilitiesUsed, Top3Finishes.
 -- ============================================================================
 Config.Quests = {
 	ActiveCount = 3,
 	Pool = {
-		{ id = "Knockouts3", kind = "Eliminations", label = "KNOCK OUTS", goal = 3, reward = 30 },
-		{ id = "Knockouts6", kind = "Eliminations", label = "KNOCK OUTS", goal = 6, reward = 60 },
-		{ id = "Wins1", kind = "RoundWins", label = "ROUND WINS", goal = 1, reward = 40 },
-		{ id = "Wins2", kind = "RoundWins", label = "ROUND WINS", goal = 2, reward = 90 },
-		{ id = "Orbs5", kind = "OrbPickups", label = "ORB GRABS", goal = 5, reward = 20 },
-		{ id = "Orbs10", kind = "OrbPickups", label = "ORB GRABS", goal = 10, reward = 45 },
+		{ id = "daily_kos_5",       kind = "Eliminations",   label = "SHOVE 5 OFF",     goal = 5,  reward = 45, xp = 50 },
+		{ id = "daily_orbs_3",      kind = "OrbPickups",     label = "GRAB 3 ORBS",     goal = 3,  reward = 25, xp = 35 },
+		{ id = "daily_survive_3",   kind = "RoundsSurvived", label = "REACH TOP 6",     goal = 3,  reward = 40, xp = 45 },
+		{ id = "daily_win_1",       kind = "RoundWins",      label = "WIN 1 ROUND",     goal = 1,  reward = 40, xp = 50 },
+		{ id = "daily_hits_10",     kind = "ShoveHits",      label = "LAND 10 HITS",    goal = 10, reward = 30, xp = 40 },
+		{ id = "daily_play_2",      kind = "RoundsPlayed",   label = "PLAY 2 ROUNDS",   goal = 2,  reward = 25, xp = 35 },
+		{ id = "daily_abilities_3", kind = "AbilitiesUsed",  label = "USE 3 ABILITIES", goal = 3,  reward = 25, xp = 35 },
+		{ id = "daily_top3_1",      kind = "Top3Finishes",   label = "REACH TOP 3",     goal = 1,  reward = 35, xp = 45 },
+	},
+	-- Unlocks after all 3 daily quests are completed; resets to 0 on each claim.
+	Repeatable = {
+		id = "repeat_kos_3",
+		kind = "Eliminations",
+		label = "KO 3 RIVALS",
+		goal = 3,
+		reward = 15,
+		xp = 50,
+		repeatable = true,
 	},
 }
 
