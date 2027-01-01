@@ -232,6 +232,181 @@ Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateL
 updateLaunchPill()
 
 -- ============================================================================
+-- Unmissable once-only Launch Gift modal popup (PC and 705x338 phone)
+-- Shown via GameFx OR LaunchGiftClaimedSpot attribute so fast joins never miss it.
+-- ============================================================================
+
+local launchOverlay = Instance.new("Frame")
+launchOverlay.Name = "LaunchGiftPopup"
+launchOverlay.Size = UDim2.fromScale(1, 1)
+launchOverlay.BackgroundColor3 = Color3.fromRGB(6, 4, 16)
+launchOverlay.BackgroundTransparency = 0.45
+launchOverlay.BorderSizePixel = 0
+launchOverlay.Visible = false
+launchOverlay.ZIndex = 50
+launchOverlay.Parent = hud
+
+local launchCard = Instance.new("Frame")
+launchCard.Name = "LaunchGiftCard"
+launchCard.AnchorPoint = Vector2.new(0.5, 0.5)
+launchCard.Position = UDim2.fromScale(0.5, 0.5)
+launchCard.Size = UDim2.fromScale(0.84, 0.72)
+launchCard.BackgroundColor3 = Color3.fromRGB(26, 16, 48)
+launchCard.BorderSizePixel = 0
+launchCard.ZIndex = 51
+launchCard.Parent = launchOverlay
+local lcCorner = Instance.new("UICorner")
+lcCorner.CornerRadius = UDim.new(0, 18)
+lcCorner.Parent = launchCard
+local lcStroke = Instance.new("UIStroke")
+lcStroke.Color = Color3.fromRGB(255, 214, 80)
+lcStroke.Thickness = 3.5
+lcStroke.Parent = launchCard
+local lcSize = Instance.new("UISizeConstraint")
+lcSize.MaxSize = Vector2.new(480, 250)
+lcSize.MinSize = Vector2.new(280, 170)
+lcSize.Parent = launchCard
+
+local lcBadge = Instance.new("TextLabel")
+lcBadge.Name = "Badge"
+lcBadge.AnchorPoint = Vector2.new(0.5, 0)
+lcBadge.Position = UDim2.fromScale(0.5, 0.06)
+lcBadge.Size = UDim2.fromScale(0.5, 0.14)
+lcBadge.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
+lcBadge.BorderSizePixel = 0
+lcBadge.Font = Enum.Font.FredokaOne
+lcBadge.Text = "★ LAUNCH GIFT ★"
+lcBadge.TextColor3 = Color3.fromRGB(40, 22, 4)
+lcBadge.TextScaled = true
+lcBadge.ZIndex = 52
+lcBadge.Parent = launchCard
+local lcbCorner = Instance.new("UICorner")
+lcbCorner.CornerRadius = UDim.new(0.5, 0)
+lcbCorner.Parent = lcBadge
+local lcbPad = Instance.new("UIPadding")
+lcbPad.PaddingLeft = UDim.new(0, 10)
+lcbPad.PaddingRight = UDim.new(0, 10)
+lcbPad.PaddingTop = UDim.new(0, 2)
+lcbPad.PaddingBottom = UDim.new(0, 2)
+lcbPad.Parent = lcBadge
+
+local lcTitle = Instance.new("TextLabel")
+lcTitle.Name = "Title"
+lcTitle.AnchorPoint = Vector2.new(0.5, 0)
+lcTitle.Position = UDim2.fromScale(0.5, 0.23)
+lcTitle.Size = UDim2.fromScale(0.92, 0.22)
+lcTitle.BackgroundTransparency = 1
+lcTitle.Font = Enum.Font.FredokaOne
+lcTitle.Text = "FREE PREMIUM PASS RECEIVED!"
+lcTitle.TextColor3 = Color3.fromRGB(255, 224, 92)
+lcTitle.TextScaled = true
+lcTitle.TextWrapped = true
+lcTitle.ZIndex = 52
+lcTitle.Parent = launchCard
+local lctStroke = Instance.new("UIStroke")
+lctStroke.Color = Color3.fromRGB(36, 18, 4)
+lctStroke.Thickness = 2
+lctStroke.Parent = lcTitle
+
+local lcBody = Instance.new("TextLabel")
+lcBody.Name = "Body"
+lcBody.AnchorPoint = Vector2.new(0.5, 0)
+lcBody.Position = UDim2.fromScale(0.5, 0.47)
+lcBody.Size = UDim2.fromScale(0.88, 0.22)
+lcBody.BackgroundTransparency = 1
+lcBody.Font = Enum.Font.GothamBold
+lcBody.Text = "You are one of the first 100 players!\nSeason 1 Premium Pass is unlocked forever (+25% coins, +20% XP & all rewards)."
+lcBody.TextColor3 = Color3.fromRGB(240, 240, 255)
+lcBody.TextScaled = true
+lcBody.TextWrapped = true
+lcBody.ZIndex = 52
+lcBody.Parent = launchCard
+
+local lcSpot = Instance.new("TextLabel")
+lcSpot.Name = "Spot"
+lcSpot.AnchorPoint = Vector2.new(0.5, 0)
+lcSpot.Position = UDim2.fromScale(0.5, 0.70)
+lcSpot.Size = UDim2.fromScale(0.7, 0.09)
+lcSpot.BackgroundTransparency = 1
+lcSpot.Font = Enum.Font.GothamBlack
+lcSpot.Text = ""
+lcSpot.TextColor3 = Color3.fromRGB(120, 235, 160)
+lcSpot.TextScaled = true
+lcSpot.ZIndex = 52
+lcSpot.Parent = launchCard
+
+local lcClose = Instance.new("TextButton")
+lcClose.Name = "CloseButton"
+lcClose.AnchorPoint = Vector2.new(0.5, 1)
+lcClose.Position = UDim2.fromScale(0.5, 0.94)
+lcClose.Size = UDim2.fromScale(0.46, 0.16)
+lcClose.BackgroundColor3 = Color3.fromRGB(34, 182, 102)
+lcClose.BorderSizePixel = 0
+lcClose.Font = Enum.Font.FredokaOne
+lcClose.Text = "AWESOME!"
+lcClose.TextColor3 = Color3.new(1, 1, 1)
+lcClose.TextScaled = true
+lcClose.ZIndex = 53
+lcClose.Parent = launchCard
+local lccCorner = Instance.new("UICorner")
+lccCorner.CornerRadius = UDim.new(0.5, 0)
+lccCorner.Parent = lcClose
+local lccPad = Instance.new("UIPadding")
+lccPad.PaddingLeft = UDim.new(0, 12)
+lccPad.PaddingRight = UDim.new(0, 12)
+lccPad.PaddingTop = UDim.new(0, 3)
+lccPad.PaddingBottom = UDim.new(0, 3)
+lccPad.Parent = lcClose
+
+local launchPopupShown = false
+local launchPopupToken = 0
+lcClose.Activated:Connect(function()
+	launchPopupToken += 1
+	launchOverlay.Visible = false
+end)
+
+local function showLaunchGiftPopup(spot, limit, chatText)
+	if launchPopupShown then
+		return
+	end
+	launchPopupShown = true
+	local gold = Color3.fromRGB(255, 214, 80)
+	local total = if type(limit) == "number" and limit > 0 then math.floor(limit) else ((Config.LaunchPromo and Config.LaunchPromo.Limit) or 100)
+	local s = if type(spot) == "number" and spot > 0 then math.floor(spot) else nil
+	lcBody.Text = string.format(
+		"You are one of the first %d players!\nSeason 1 Premium Pass is unlocked forever (+25%% coins, +20%% XP & all rewards).",
+		total
+	)
+	lcSpot.Text = if s then string.format("Spot #%d of %d claimed!", s, total) else ""
+	launchOverlay.Visible = true
+	launchPopupToken += 1
+	local token = launchPopupToken
+	task.delay(12, function()
+		if launchPopupToken == token then
+			launchOverlay.Visible = false
+		end
+	end)
+	local msg = if type(chatText) == "string" and chatText ~= ""
+		then chatText
+		else ((Config.LaunchPromo and Config.LaunchPromo.ChatText) or "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!")
+	sendSystemChat(msg, gold)
+	ClientFx.play("Victory", 0.55, 1.1)
+end
+
+player:GetAttributeChangedSignal("LaunchGiftClaimedSpot"):Connect(function()
+	local spot = player:GetAttribute("LaunchGiftClaimedSpot")
+	if type(spot) == "number" and spot > 0 then
+		showLaunchGiftPopup(spot, Workspace:GetAttribute("LaunchGiftLimit"), nil)
+	end
+end)
+do
+	local spot = player:GetAttribute("LaunchGiftClaimedSpot")
+	if type(spot) == "number" and spot > 0 then
+		showLaunchGiftPopup(spot, Workspace:GetAttribute("LaunchGiftLimit"), nil)
+	end
+end
+
+-- ============================================================================
 -- World effects
 -- ============================================================================
 
@@ -455,12 +630,7 @@ remotes:WaitForChild("GameFx").OnClientEvent:Connect(function(message)
 		showBanner(message.text, if def then def.Color else Color3.new(1, 1, 1), 3)
 		ClientFx.play("Orb", 0.8, 0.9)
 	elseif message.kind == "LaunchGift" then
-		local gold = Color3.fromRGB(255, 214, 80)
-		showBanner(tostring(message.text), gold, 6, true)
-		if type(message.chatText) == "string" and message.chatText ~= "" then
-			sendSystemChat(message.chatText, gold)
-		end
-		ClientFx.play("Victory", 0.5, 1.15)
+		showLaunchGiftPopup(message.spot, message.limit, message.chatText)
 	elseif message.kind == "ActionFx" and worldFx[message.fx] then
 		worldFx[message.fx](message)
 	end

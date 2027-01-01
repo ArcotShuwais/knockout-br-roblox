@@ -35,6 +35,7 @@ local tileFolder -- Folder "Arena" that holds every tile
 local lobbyFolder -- Folder "Lobby" beside the arena (never crumbled or reset)
 local lobbyPad -- glowing teleport pad on the lobby deck
 local vipSeats = {} -- VIP-only seats in the lobby's VIP Lounge corner
+local launchGiftLabels = {} -- TextLabel refs on LaunchGiftBoard (updated live by LaunchPromoService)
 local podiumFolder -- only exists while the winner podium is shown
 local tilesByRing = {} -- [ringIndex] = { parts }. Ring 0 is the centre core.
 local rimsByRing = {} -- [ringIndex] = { outer Neon rim parts }. Moved/dropped with tiles.
@@ -866,6 +867,75 @@ local function buildLobby()
 		titleHeight = 0, headerHeight = 46, headerText = 34, margin = 6, fitNames = true,
 		maxDistance = 90, -- not drawn for players in the arena
 	})
+
+	-- Live Launch Gift counter board on the north side of the lobby, facing spawn (+Z)
+	-- and visible across the deck with tall phone-readable text. Clear of the
+	-- single LeaderboardFront (-13.5, -15.5), SpectatePad (-10, 11), and VipLounge.
+	table.clear(launchGiftLabels)
+	local lgFolder = Instance.new("Folder")
+	lgFolder.Name = "LaunchGiftBoard"
+	lgFolder.Parent = lobbyFolder
+	local lgGold = Color3.fromRGB(255, 214, 80)
+	local lgDark = Color3.fromRGB(24, 16, 40)
+	local lgPos = center + Vector3.new(-0.5, 7.2, -20.6)
+	local lgSize = Vector3.new(11.6, 5.4, 0.55)
+	for _, px in { -4.4, 4.4 } do
+		makePart("LaunchGiftPost", Vector3.new(0.45, 5.0, 0.45), CFrame.new(center + Vector3.new(-0.5 + px, 2.5, -20.6)), Enum.Material.Metal, Color3.fromRGB(218, 168, 46), true, 0, lgFolder)
+	end
+	local lgBoard = makePart("LaunchGiftPanel", lgSize, CFrame.new(lgPos), Enum.Material.SmoothPlastic, lgDark, true, 0, lgFolder)
+	makePart("LaunchGiftTrimTop", Vector3.new(lgSize.X + 0.3, 0.24, lgSize.Z + 0.16), CFrame.new(lgPos + Vector3.new(0, lgSize.Y / 2, 0)), Enum.Material.Neon, lgGold, false, 0, lgFolder)
+	makePart("LaunchGiftTrimBot", Vector3.new(lgSize.X + 0.3, 0.24, lgSize.Z + 0.16), CFrame.new(lgPos + Vector3.new(0, -lgSize.Y / 2, 0)), Enum.Material.Neon, lgGold, false, 0, lgFolder)
+	makePart("LaunchGiftTrimL", Vector3.new(0.24, lgSize.Y + 0.24, lgSize.Z + 0.16), CFrame.new(lgPos + Vector3.new(-lgSize.X / 2, 0, 0)), Enum.Material.Neon, lgGold, false, 0, lgFolder)
+	makePart("LaunchGiftTrimR", Vector3.new(0.24, lgSize.Y + 0.24, lgSize.Z + 0.16), CFrame.new(lgPos + Vector3.new(lgSize.X / 2, 0, 0)), Enum.Material.Neon, lgGold, false, 0, lgFolder)
+	for _, face in { Enum.NormalId.Back, Enum.NormalId.Front } do
+		local lgGui = Instance.new("SurfaceGui")
+		lgGui.Name = "LaunchGiftGui_" .. face.Name
+		lgGui.Face = face
+		lgGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		lgGui.PixelsPerStud = 48
+		lgGui.MaxDistance = 110
+		lgGui.LightInfluence = 0
+		lgGui.Parent = lgBoard
+
+		local header = Instance.new("TextLabel")
+		header.Name = "Header"
+		header.BackgroundTransparency = 1
+		header.Position = UDim2.fromScale(0.04, 0.06)
+		header.Size = UDim2.fromScale(0.92, 0.24)
+		header.Font = Enum.Font.FredokaOne
+		header.Text = "★ LAUNCH GIFT ★"
+		header.TextColor3 = lgGold
+		header.TextScaled = true
+		header.Parent = lgGui
+
+		local countLbl = Instance.new("TextLabel")
+		countLbl.Name = "Count"
+		countLbl.BackgroundTransparency = 1
+		countLbl.Position = UDim2.fromScale(0.04, 0.30)
+		countLbl.Size = UDim2.fromScale(0.92, 0.42)
+		countLbl.Font = Enum.Font.FredokaOne
+		countLbl.Text = "— / 100 CLAIMED"
+		countLbl.TextColor3 = Color3.new(1, 1, 1)
+		countLbl.TextScaled = true
+		countLbl.Parent = lgGui
+		local countStroke = Instance.new("UIStroke")
+		countStroke.Color = Color3.fromRGB(32, 18, 4)
+		countStroke.Thickness = 3
+		countStroke.Parent = countLbl
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.Name = "Sub"
+		subLbl.BackgroundTransparency = 1
+		subLbl.Position = UDim2.fromScale(0.04, 0.72)
+		subLbl.Size = UDim2.fromScale(0.92, 0.22)
+		subLbl.Font = Enum.Font.GothamBlack
+		subLbl.Text = "FREE SEASON 1 PREMIUM PASS"
+		subLbl.TextColor3 = Color3.fromRGB(120, 235, 160)
+		subLbl.TextScaled = true
+		subLbl.Parent = lgGui
+
+		table.insert(launchGiftLabels, { count = countLbl, sub = subLbl })
+	end
 
 	-- Grand VIP Lounge: elevated warm-gold south-east terrace (11.4 x 13.6 studs)
 	-- with red carpet runner, draped gold ropes, gold "VIP" entrance arch, plush
@@ -1833,6 +1903,27 @@ end
 -- VIP-only lounge seats in the dead-player lobby (used by VipService).
 function Arena.getVipSeats()
 	return vipSeats
+end
+
+-- Update the live Launch Gift counter board in the dead-player lobby.
+function Arena.updateLaunchGiftBoard(claimed, limit)
+	limit = math.max(1, math.floor(tonumber(limit) or 100))
+	claimed = math.clamp(math.floor(tonumber(claimed) or 0), 0, limit)
+	local left = math.max(0, limit - claimed)
+	for _, pair in launchGiftLabels do
+		if pair.count and pair.count.Parent then
+			pair.count.Text = string.format("%d / %d CLAIMED", claimed, limit)
+		end
+		if pair.sub and pair.sub.Parent then
+			if left > 0 then
+				pair.sub.Text = string.format("%d / %d LEFT  •  FREE PREMIUM PASS", left, limit)
+				pair.sub.TextColor3 = Color3.fromRGB(120, 235, 160)
+			else
+				pair.sub.Text = "SOLD OUT  •  ALL 100 CLAIMED"
+				pair.sub.TextColor3 = Color3.fromRGB(255, 110, 100)
+			end
+		end
+	end
 end
 
 return Arena

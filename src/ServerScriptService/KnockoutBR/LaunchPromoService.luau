@@ -30,6 +30,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
@@ -105,6 +106,7 @@ local function publishRemaining(remaining)
 	end
 	Workspace:SetAttribute("LaunchGiftLimit", limit)
 	Workspace:SetAttribute("LaunchGiftRemaining", clamped)
+	pcall(Arena.updateLaunchGiftBoard, limit - clamped, limit)
 end
 
 -- Pure helper around a DataStore-like object ({ UpdateAsync, GetAsync }).
@@ -234,15 +236,24 @@ function LaunchPromoService.init(remotes)
 end
 
 local function announceWinner(player, remaining)
+	local limit = promoLimit()
+	local spot = math.clamp(limit - math.max(0, math.floor(tonumber(remaining) or 0)), 1, limit)
 	BattlePass.sendState(player)
 	hooks.refreshShop(player)
+	-- Also set a player attribute so even a client whose ActionFx finishes loading
+	-- slightly after GameFx fires still shows the once-only popup immediately.
+	if player.Parent then
+		player:SetAttribute("LaunchGiftClaimedSpot", spot)
+	end
 	if gameFx and player.Parent then
 		gameFx:FireClient(player, {
 			kind = "LaunchGift",
+			title = "FREE PREMIUM PASS RECEIVED!",
 			text = PROMO.BannerText or "FREE PREMIUM PASS - LAUNCH GIFT: one of the first 100 players!",
 			chatText = PROMO.ChatText or "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!",
+			spot = spot,
 			remaining = remaining,
-			limit = promoLimit(),
+			limit = limit,
 		})
 	end
 end
