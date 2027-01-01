@@ -47,6 +47,7 @@ local requestAbility = remotes:WaitForChild("RequestAbility")
 local roundStateEvent = remotes:WaitForChild("RoundState")
 local gameFxEvent = remotes:WaitForChild("GameFx")
 local toggleSpectateEvent = remotes:WaitForChild("ToggleSpectate")
+local leaderboardStateEvent = remotes:WaitForChild("LeaderboardState")
 
 ClientFx.start()
 
@@ -717,7 +718,7 @@ local function layoutHud()
 		questPanel.AnchorPoint = Vector2.new(0, 0.5)
 		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
 
-		spectateBar.Size = UDim2.fromOffset(420, 38)
+		spectateBar.Size = UDim2.fromOffset(456, 38)
 		spectateLabel.TextSize = 16
 		spectateLabel.Size = UDim2.new(1, -138, 1, 0)
 		lobbyToggleButton.Size = UDim2.fromOffset(112, 28)
@@ -3032,16 +3033,99 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 	local showBar = isOut and isRoundRunning
 	spectateBar.Visible = showBar
 	if showBar then
+		local prefix = if info.spectateView then "SPECTATING" else "LOBBY"
+		if info.state == "Podium" then
+			local secs = math.max(0, math.floor(tonumber(info.nextRoundIn) or math.ceil(tonumber(info.timeLeft) or 0)))
+			if secs > 0 then
+				spectateLabel.Text = if isCompactHud
+					then string.format("NEXT ROUND IN %ds", secs)
+					else string.format("%s  •  Next round in %ds", prefix, secs)
+			else
+				spectateLabel.Text = if isCompactHud
+					then "STARTING..."
+					else string.format("%s  •  Starting next round...", prefix)
+			end
+		else
+			spectateLabel.Text = if isCompactHud
+				then prefix .. "  •  NEXT SOON"
+				else prefix .. "  •  NEXT ROUND SOON"
+		end
+
 		if info.spectateView then
-			spectateLabel.Text = "SPECTATING  -  NEXT ROUND SOON"
 			lobbyToggleButton.Text = "LOBBY"
 			lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(220, 150, 30)
 		else
-			spectateLabel.Text = "LOBBY  -  NEXT ROUND SOON"
 			lobbyToggleButton.Text = "SPECTATE"
 			lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(28, 178, 210)
 		end
 	end
+end)
+
+-- ============================================================================
+-- Lobby Leaderboard (SurfaceGui populated locally so each player sees YOU highlighted)
+-- ============================================================================
+
+local latestLeaderboard = { wins = {}, kos = {} }
+
+local function renderLeaderboardColumn(column, rows)
+	if not column then
+		return
+	end
+	local empty = column:FindFirstChild("Empty")
+	if empty then
+		empty.Visible = #rows == 0
+	end
+	for i = 1, 10 do
+		local rowFrame = column:FindFirstChild("Row_" .. i)
+		if rowFrame then
+			local entry = rows[i]
+			if entry then
+				rowFrame.Visible = true
+				local isMe = entry.userId == player.UserId
+				rowFrame.BackgroundColor3 = if isMe
+					then Color3.fromRGB(88, 68, 18)
+					elseif i % 2 == 0 then Color3.fromRGB(26, 32, 70)
+					else Color3.fromRGB(22, 28, 62)
+				local nameLbl = rowFrame:FindFirstChild("PlayerName")
+				if nameLbl then
+					nameLbl.Text = if isMe then (tostring(entry.name) .. " (YOU)") else tostring(entry.name)
+					nameLbl.TextColor3 = if isMe then COLOR_GOLD else Color3.fromRGB(240, 244, 255)
+				end
+				local valLbl = rowFrame:FindFirstChild("Value")
+				if valLbl then
+					valLbl.Text = tostring(entry.value or 0)
+					valLbl.TextColor3 = if isMe then COLOR_GOLD else COLOR_WHITE
+				end
+			else
+				rowFrame.Visible = false
+			end
+		end
+	end
+end
+
+local function refreshLobbyLeaderboard()
+	local ko = Workspace:FindFirstChild("KnockoutBR")
+	local lobby = ko and ko:FindFirstChild("Lobby")
+	local board = lobby and lobby:FindFirstChild("LeaderboardBoard")
+	local gui = board and board:FindFirstChild("LeaderboardGui")
+	local root = gui and gui:FindFirstChild("Root")
+	if not root then
+		return
+	end
+	renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
+	renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
+end
+
+leaderboardStateEvent.OnClientEvent:Connect(function(payload)
+	if type(payload) == "table" then
+		latestLeaderboard = payload
+		refreshLobbyLeaderboard()
+	end
+end)
+
+task.defer(function()
+	task.wait(1)
+	refreshLobbyLeaderboard()
 end)
 
 -- ============================================================================

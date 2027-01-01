@@ -2080,6 +2080,134 @@ local function buildLobby()
 	padText.TextColor3 = Color3.fromRGB(255, 225, 110)
 	padText.TextSize = 16
 	padText.Parent = pill
+
+	-- Leaderboard board mounted along the north edge of the lobby (facing inward
+	-- toward the platform so the arena view at -X stays completely clear).
+	-- Rows are populated by HUD.client.luau from the server's LeaderboardState event.
+	local boardPos = center + Vector3.new(-1, 6.4, -halfZ + 0.9)
+	local board = makePart("LeaderboardBoard", Vector3.new(21, 10.6, 0.7), CFrame.new(boardPos), Enum.Material.SmoothPlastic, Color3.fromRGB(16, 20, 46), false, 0)
+	makePart("BoardPostL", Vector3.new(0.8, 1.3, 0.8), CFrame.new(center + Vector3.new(-9.5, 0.65, -halfZ + 0.9)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+	makePart("BoardPostR", Vector3.new(0.8, 1.3, 0.8), CFrame.new(center + Vector3.new(7.5, 0.65, -halfZ + 0.9)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+	makePart("BoardTrimTop", Vector3.new(21.4, 0.3, 0.85), CFrame.new(boardPos + Vector3.new(0, 5.4, 0)), Enum.Material.Neon, Color3.fromRGB(255, 214, 80), false, 0)
+	makePart("BoardTrimBot", Vector3.new(21.4, 0.3, 0.85), CFrame.new(boardPos + Vector3.new(0, -5.4, 0)), Enum.Material.Neon, cyanTrim, false, 0)
+	makePart("BoardTrimL", Vector3.new(0.3, 10.9, 0.85), CFrame.new(boardPos + Vector3.new(-10.55, 0, 0)), Enum.Material.Neon, cyanTrim, false, 0)
+	makePart("BoardTrimR", Vector3.new(0.3, 10.9, 0.85), CFrame.new(boardPos + Vector3.new(10.55, 0, 0)), Enum.Material.Neon, violetTrim, false, 0)
+
+	local bGui = Instance.new("SurfaceGui")
+	bGui.Name = "LeaderboardGui"
+	bGui.Face = Enum.NormalId.Back -- +Z face points inward toward the lobby
+	bGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	bGui.PixelsPerStud = 36
+	bGui.LightInfluence = 0
+	bGui.Parent = board
+
+	local bg = Instance.new("Frame")
+	bg.Name = "Root"
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(14, 18, 42)
+	bg.BorderSizePixel = 0
+	bg.Parent = bGui
+
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.Size = UDim2.new(1, 0, 0, 50)
+	title.BackgroundColor3 = Color3.fromRGB(24, 30, 68)
+	title.BorderSizePixel = 0
+	title.Font = Enum.Font.GothamBlack
+	title.Text = "LEADERBOARD"
+	title.TextColor3 = Color3.fromRGB(255, 220, 95)
+	title.TextSize = 30
+	title.Parent = bg
+
+	local function makeColumn(colName, headerText, headerColor, posX)
+		local col = Instance.new("Frame")
+		col.Name = colName
+		col.Position = UDim2.new(posX, 10, 0, 58)
+		col.Size = UDim2.new(0.5, -16, 1, -68)
+		col.BackgroundColor3 = Color3.fromRGB(20, 25, 58)
+		col.BorderSizePixel = 0
+		col.Parent = bg
+		local colCorner = Instance.new("UICorner")
+		colCorner.CornerRadius = UDim.new(0, 8)
+		colCorner.Parent = col
+
+		local hdr = Instance.new("TextLabel")
+		hdr.Name = "Header"
+		hdr.Size = UDim2.new(1, 0, 0, 32)
+		hdr.BackgroundTransparency = 1
+		hdr.Font = Enum.Font.GothamBlack
+		hdr.Text = headerText
+		hdr.TextColor3 = headerColor
+		hdr.TextSize = 20
+		hdr.Parent = col
+
+		local empty = Instance.new("TextLabel")
+		empty.Name = "Empty"
+		empty.Position = UDim2.fromOffset(10, 44)
+		empty.Size = UDim2.new(1, -20, 0, 60)
+		empty.BackgroundTransparency = 1
+		empty.Font = Enum.Font.GothamBold
+		empty.Text = if colName == "WinsColumn" then "No wins yet" else "No KOs yet"
+		empty.TextColor3 = Color3.fromRGB(165, 175, 215)
+		empty.TextSize = 18
+		empty.Visible = true
+		empty.Parent = col
+
+		for i = 1, 10 do
+			local row = Instance.new("Frame")
+			row.Name = "Row_" .. i
+			row.Position = UDim2.fromOffset(8, 36 + (i - 1) * 27)
+			row.Size = UDim2.new(1, -16, 0, 24)
+			row.BackgroundColor3 = if i % 2 == 0 then Color3.fromRGB(26, 32, 70) else Color3.fromRGB(22, 28, 62)
+			row.BorderSizePixel = 0
+			row.Visible = false
+			row.Parent = col
+			local rc = Instance.new("UICorner")
+			rc.CornerRadius = UDim.new(0, 5)
+			rc.Parent = row
+
+			local rank = Instance.new("TextLabel")
+			rank.Name = "Rank"
+			rank.Position = UDim2.fromOffset(6, 0)
+			rank.Size = UDim2.fromOffset(38, 24)
+			rank.BackgroundTransparency = 1
+			rank.Font = Enum.Font.GothamBlack
+			rank.Text = "#" .. i
+			rank.TextColor3 = headerColor
+			rank.TextSize = 15
+			rank.TextXAlignment = Enum.TextXAlignment.Left
+			rank.Parent = row
+
+			local nm = Instance.new("TextLabel")
+			nm.Name = "PlayerName"
+			nm.Position = UDim2.fromOffset(44, 0)
+			nm.Size = UDim2.new(1, -102, 1, 0)
+			nm.BackgroundTransparency = 1
+			nm.Font = Enum.Font.GothamBold
+			nm.Text = ""
+			nm.TextColor3 = Color3.fromRGB(240, 244, 255)
+			nm.TextSize = 15
+			nm.TextXAlignment = Enum.TextXAlignment.Left
+			nm.TextTruncate = Enum.TextTruncate.AtEnd
+			nm.Parent = row
+
+			local val = Instance.new("TextLabel")
+			val.Name = "Value"
+			val.AnchorPoint = Vector2.new(1, 0)
+			val.Position = UDim2.new(1, -8, 0, 0)
+			val.Size = UDim2.fromOffset(52, 24)
+			val.BackgroundTransparency = 1
+			val.Font = Enum.Font.GothamBlack
+			val.Text = "0"
+			val.TextColor3 = Color3.fromRGB(255, 255, 255)
+			val.TextSize = 16
+			val.TextXAlignment = Enum.TextXAlignment.Right
+			val.Parent = row
+		end
+	end
+
+	makeColumn("WinsColumn", "TOP WINS", Color3.fromRGB(255, 214, 80), 0)
+	makeColumn("KOsColumn", "TOP KOs", Color3.fromRGB(64, 225, 255), 0.5)
 end
 
 -- The centre core is one big solid cylinder. It is treated as ring 0.
@@ -2774,7 +2902,7 @@ local function applyOverheadTitle(player)
 	if not character then
 		return
 	end
-	local head = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+	local head = character:FindFirstChild("Head") or character:WaitForChild("Head", 3) or character:FindFirstChild("HumanoidRootPart")
 	if not head then
 		return
 	end
@@ -2809,9 +2937,12 @@ local function applyOverheadTitle(player)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PassTitleTag"
 	gui.Size = UDim2.fromOffset(180, 24)
-	gui.StudsOffset = Vector3.new(0, 2.7, 0)
+	gui.StudsOffset = Vector3.zero
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.7, 0)
 	gui.AlwaysOnTop = false
-	gui.MaxDistance = 80
+	gui.MaxDistance = 180
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
 	gui.Adornee = head
 	gui.Parent = head
 
@@ -3189,6 +3320,7 @@ function BattlePass.onVictory(fighter)
 		return
 	end
 	local root, humanoid = fighter.root, fighter.humanoid
+	pcall(applyOverheadTitle, fighter.player)
 	pcall(setCharacterPose, fighter.player, "podium")
 	pcall(function()
 		if pass.equipped.VictoryEmote == "emote_wave" and humanoid and humanoid.Parent then
@@ -3944,9 +4076,18 @@ local Economy = {}
 
 local store = nil -- DataStore, or nil if it could not be opened
 local storeTried = false
+local winsOrderedStore = nil
+local kosOrderedStore = nil
+local orderedTried = false
 local gameFx = nil -- RemoteEvent, set by init
 local playerData = {} -- [Player] = data (see newData)
 local runningSaves = {} -- threads of leaver saves that are still running
+local topWinsCache = {} -- { { userId = n, name = s, value = n }, ... }
+local topKOsCache = {}
+local nameCache = {} -- [userId] = display/user name
+local lastLeaderboardRefresh = -math.huge
+local LEADERBOARD_TOP_COUNT = 10
+local LEADERBOARD_REFRESH_INTERVAL = 60
 
 -- The default save record. It is used when the DataStore has no entry for a
 -- player (new player), when a load fails, and when API access is off in
@@ -3967,6 +4108,9 @@ local DEFAULT_SAVE = {
 	receipts = {},
 	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
 	bundleGrants = {},
+	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
+	wins = 0,
+	kos = 0,
 }
 
 local function isBadNumber(n, tooBig)
@@ -4037,6 +4181,8 @@ local function toSaveRecord(value)
 		shopOwned = {},
 		receipts = {},
 		bundleGrants = {},
+		wins = 0,
+		kos = 0,
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -4049,6 +4195,12 @@ local function toSaveRecord(value)
 		record.shopOwned = cleanKeys(value.shopOwned)
 		record.receipts = cleanKeys(value.receipts)
 		record.bundleGrants = cleanKeys(value.bundleGrants)
+		if not isBadNumber(value.wins, 1e9) then
+			record.wins = math.floor(value.wins)
+		end
+		if not isBadNumber(value.kos, 1e9) then
+			record.kos = math.floor(value.kos)
+		end
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -4072,6 +4224,48 @@ local function getStore()
 		store = result
 	end
 	return store
+end
+
+local function getOrderedStores()
+	if orderedTried then
+		return winsOrderedStore, kosOrderedStore
+	end
+	orderedTried = true
+	local okW, wStore = pcall(function()
+		return DataStoreService:GetOrderedDataStore("KnockoutBR_TopWins_v1")
+	end)
+	if okW and wStore then
+		winsOrderedStore = wStore
+	end
+	local okK, kStore = pcall(function()
+		return DataStoreService:GetOrderedDataStore("KnockoutBR_TopKOs_v1")
+	end)
+	if okK and kStore then
+		kosOrderedStore = kStore
+	end
+	return winsOrderedStore, kosOrderedStore
+end
+
+local function resolvePlayerName(userId)
+	if nameCache[userId] then
+		return nameCache[userId]
+	end
+	local online = Players:GetPlayerByUserId(userId)
+	if online then
+		nameCache[userId] = online.DisplayName
+		return nameCache[userId]
+	end
+	if userId <= 0 then
+		return "Player " .. tostring(userId)
+	end
+	local ok, result = pcall(function()
+		return Players:GetNameFromUserIdAsync(userId)
+	end)
+	if ok and type(result) == "string" and #result > 0 then
+		nameCache[userId] = result
+		return result
+	end
+	return "Player " .. tostring(userId)
 end
 
 local function keyFor(player)
@@ -4181,6 +4375,9 @@ local function newData()
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
+		wins = 0, -- lifetime round wins (server-authoritative)
+		kos = 0, -- lifetime ring-out credits (server-authoritative)
+		lastSavedStatsSig = "",
 	}
 	fillQuests(data)
 	return data
@@ -4252,6 +4449,8 @@ local function loadCoins(player, data)
 	for _, id in record.bundleGrants do
 		data.bundleGrants[id] = true
 	end
+	data.wins += record.wins
+	data.kos += record.kos
 	data.loaded = true
 end
 
@@ -4290,13 +4489,13 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ","), table.concat(bundleGrants, ",") }, "|")
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ","), table.concat(bundleGrants, ","), tostring(data.wins), tostring(data.kos) }, "|")
 	if signature == data.lastSavedSig then
 		return true -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins, pass fields, shop ownership and paid receipts go out together in one record.
+	-- Coins, pass fields, shop ownership, paid receipts and stats go out together in one record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
@@ -4306,6 +4505,8 @@ local function saveNow(player, data, force)
 		shopOwned = owned,
 		receipts = receipts,
 		bundleGrants = bundleGrants,
+		wins = math.floor(data.wins),
+		kos = math.floor(data.kos),
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -4313,6 +4514,24 @@ local function saveNow(player, data, force)
 	end)
 	if ok then
 		data.lastSavedSig = signature
+		-- Mirror lifetime wins/KOs to OrderedDataStores for the global lobby board.
+		-- Never blocks or fails the main save record.
+		local statsSig = tostring(record.wins) .. ":" .. tostring(record.kos)
+		if statsSig ~= data.lastSavedStatsSig and player.UserId > 0 then
+			data.lastSavedStatsSig = statsSig
+			local wStore, kStore = getOrderedStores()
+			local uidKey = tostring(player.UserId)
+			if wStore and record.wins > 0 then
+				pcall(function()
+					wStore:SetAsync(uidKey, record.wins)
+				end)
+			end
+			if kStore and record.kos > 0 then
+				pcall(function()
+					kStore:SetAsync(uidKey, record.kos)
+				end)
+			end
+		end
 		return true
 	end
 	-- On failure: keep the in-memory values and try again on the next save.
@@ -4600,6 +4819,138 @@ function Economy.getCoins(player)
 	return math.floor(data.coinsTotal)
 end
 
+-- Server-authoritative lifetime win counter (for the lobby leaderboard).
+function Economy.recordWin(player)
+	if not player then
+		return
+	end
+	local data = playerData[player]
+	if not data or data.loadFailed then
+		return
+	end
+	data.wins += 1
+end
+
+-- Server-authoritative lifetime KO counter (for the lobby leaderboard).
+function Economy.recordKO(player)
+	if not player then
+		return
+	end
+	local data = playerData[player]
+	if not data or data.loadFailed then
+		return
+	end
+	data.kos += 1
+end
+
+-- Read a player's lifetime stats { wins, kos }.
+function Economy.getStats(player)
+	local data = playerData[player]
+	if not data then
+		return { wins = 0, kos = 0 }
+	end
+	return { wins = math.floor(data.wins), kos = math.floor(data.kos) }
+end
+
+local function fetchTopList(orderedStore)
+	if not orderedStore then
+		return nil
+	end
+	local ok, pages = pcall(function()
+		return orderedStore:GetSortedAsync(false, LEADERBOARD_TOP_COUNT)
+	end)
+	if not ok or not pages then
+		return nil
+	end
+	local okPage, page = pcall(function()
+		return pages:GetCurrentPage()
+	end)
+	if not okPage or type(page) ~= "table" then
+		return nil
+	end
+	local list = {}
+	for _, entry in page do
+		local uid = tonumber(entry.key)
+		local val = math.floor(tonumber(entry.value) or 0)
+		if uid and val > 0 then
+			table.insert(list, {
+				userId = uid,
+				name = resolvePlayerName(uid),
+				value = val,
+			})
+		end
+	end
+	return list
+end
+
+-- Refresh global Top Wins / Top KOs from OrderedDataStores (throttled). Yields.
+function Economy.refreshLeaderboards(force)
+	local now = os.clock()
+	if not force and (now - lastLeaderboardRefresh) < LEADERBOARD_REFRESH_INTERVAL then
+		return
+	end
+	lastLeaderboardRefresh = now
+	local wStore, kStore = getOrderedStores()
+	local fetchedWins = fetchTopList(wStore)
+	if fetchedWins then
+		topWinsCache = fetchedWins
+	end
+	local fetchedKOs = fetchTopList(kStore)
+	if fetchedKOs then
+		topKOsCache = fetchedKOs
+	end
+end
+
+local function mergeLiveTop(cacheList, field)
+	local byUser = {}
+	for _, row in cacheList do
+		byUser[row.userId] = {
+			userId = row.userId,
+			name = row.name,
+			value = row.value,
+		}
+	end
+	for player, data in playerData do
+		if player.Parent and not data.loadFailed then
+			local val = math.floor(data[field] or 0)
+			if val > 0 then
+				local uid = player.UserId
+				nameCache[uid] = player.DisplayName
+				local existing = byUser[uid]
+				if not existing or val > existing.value then
+					byUser[uid] = {
+						userId = uid,
+						name = player.DisplayName,
+						value = val,
+					}
+				end
+			end
+		end
+	end
+	local merged = {}
+	for _, row in byUser do
+		table.insert(merged, row)
+	end
+	table.sort(merged, function(a, b)
+		if a.value ~= b.value then
+			return a.value > b.value
+		end
+		return a.userId < b.userId
+	end)
+	while #merged > LEADERBOARD_TOP_COUNT do
+		table.remove(merged)
+	end
+	return merged
+end
+
+-- Snapshot of Top Wins and Top KOs (global cache merged with live players).
+function Economy.getLeaderboards()
+	return {
+		wins = mergeLiveTop(topWinsCache, "wins"),
+		kos = mergeLiveTop(topKOsCache, "kos"),
+	}
+end
+
 -- Deduct coins on the server if the player can afford it. Returns true on success.
 function Economy.spendCoins(player, amount)
 	if not player then
@@ -4855,6 +5206,7 @@ local Remotes = {
 	RoundState = makeRemoteEvent(remotesFolder, "RoundState"), -- server -> phone: timer, alive count, state
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
 	ToggleSpectate = makeRemoteEvent(remotesFolder, "ToggleSpectate"), -- phone -> server: toggle between lobby and arena spectate view
+	LeaderboardState = makeRemoteEvent(remotesFolder, "LeaderboardState"), -- server -> phone: Top Wins and Top KOs for the lobby board
 	PassAction = makeRemoteEvent(remotesFolder, "PassAction"), -- phone -> server: claim a Battle Pass reward ("claim", tier, track) or ("buyPremium")
 	PassState = makeRemoteEvent(remotesFolder, "PassState"), -- server -> phone: pass XP, claimed keys, premium flag, equipped rewards
 	ShopAction = makeRemoteEvent(remotesFolder, "ShopAction"), -- phone -> server: ("buy", itemId) / ("equip", itemId) / ("refresh")
@@ -5595,12 +5947,16 @@ broadcastState = function()
 	local alive = countAlive()
 
 	local timeLeft = 0
+	local nextRoundIn = 0
 	if phase == "Intermission" then
 		timeLeft = math.max(0, intermissionEndsAt - now)
+		nextRoundIn = math.max(0, math.ceil(timeLeft))
 	elseif phase == "Active" then
 		timeLeft = math.max(0, roundDeadline - now)
+		nextRoundIn = math.max(0, math.ceil(timeLeft))
 	elseif phase == "Podium" then
 		timeLeft = math.max(0, podiumEndsAt - now)
+		nextRoundIn = math.max(0, math.ceil(timeLeft))
 	end
 
 	for _, player in Players:GetPlayers() do
@@ -5615,6 +5971,7 @@ broadcastState = function()
 			alive = alive,
 			total = #fighters,
 			timeLeft = timeLeft,
+			nextRoundIn = nextRoundIn,
 			youAreFighter = fighter ~= nil,
 			youAlive = fighter ~= nil and fighter.alive,
 			inLobby = lobbyModeByPlayer[player] ~= nil,
@@ -5935,6 +6292,7 @@ eliminate = function(fighter, now)
 		if not credit.isBot and credit.player then
 			Economy.addCoins(credit.player, Config.Coins.Elimination, "elimination")
 			Economy.addProgress(credit.player, "Eliminations", 1)
+			Economy.recordKO(credit.player)
 			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
 		end
 	end
@@ -6020,6 +6378,7 @@ finishRound = function()
 	if winner and not winner.isBot and winner.player and winner.player.Parent then
 		Economy.addCoins(winner.player, Config.Coins.RoundWin, "win")
 		Economy.addProgress(winner.player, "RoundWins", 1)
+		Economy.recordWin(winner.player)
 		BattlePass.addXp(winner.player, Config.BattlePass.XP.RoundWin, "win")
 		pcall(BattlePass.onVictory, winner)
 	end
@@ -6031,12 +6390,15 @@ finishRound = function()
 		isBot = winner ~= nil and winner.isBot or false,
 	})
 
-	-- Save coins at round end. Throttled inside Economy; the task keeps the
-	-- round loop from waiting on DataStore.
+	-- Save coins/stats at round end, then refresh and broadcast the lobby leaderboard.
 	task.spawn(function()
 		local ok, err = xpcall(Economy.saveAll, debug.traceback)
 		if not ok then
 			warn("[SHOVE OFF!] Economy.saveAll failed: " .. tostring(err))
+		end
+		pcall(Economy.refreshLeaderboards, false)
+		if Remotes and Remotes.LeaderboardState then
+			Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
 		end
 	end)
 
@@ -6289,10 +6651,30 @@ function RoundManager.start()
 	-- rest, with their coins and quests from Economy. Nothing to set up here.
 	-- (During "Waiting" the round loop below starts a round for them right away.)
 	Players.PlayerAdded:Connect(function(player)
+		task.delay(1, function()
+			if player.Parent and Remotes and Remotes.LeaderboardState then
+				Remotes.LeaderboardState:FireClient(player, Economy.getLeaderboards())
+			end
+		end)
 		if phase == "Waiting" then
 			return
 		end
 		putInLobby(player, nil, "lobby")
+	end)
+
+	-- Initial global leaderboard fetch + periodic refresh every 60 s.
+	task.spawn(function()
+		pcall(Economy.refreshLeaderboards, true)
+		if Remotes and Remotes.LeaderboardState then
+			Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
+		end
+		while true do
+			task.wait(60)
+			pcall(Economy.refreshLeaderboards, false)
+			if Remotes and Remotes.LeaderboardState then
+				Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
+			end
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
@@ -7431,6 +7813,7 @@ local requestAbility = remotes:WaitForChild("RequestAbility")
 local roundStateEvent = remotes:WaitForChild("RoundState")
 local gameFxEvent = remotes:WaitForChild("GameFx")
 local toggleSpectateEvent = remotes:WaitForChild("ToggleSpectate")
+local leaderboardStateEvent = remotes:WaitForChild("LeaderboardState")
 
 ClientFx.start()
 
@@ -8101,7 +8484,7 @@ local function layoutHud()
 		questPanel.AnchorPoint = Vector2.new(0, 0.5)
 		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
 
-		spectateBar.Size = UDim2.fromOffset(420, 38)
+		spectateBar.Size = UDim2.fromOffset(456, 38)
 		spectateLabel.TextSize = 16
 		spectateLabel.Size = UDim2.new(1, -138, 1, 0)
 		lobbyToggleButton.Size = UDim2.fromOffset(112, 28)
@@ -10416,16 +10799,99 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 	local showBar = isOut and isRoundRunning
 	spectateBar.Visible = showBar
 	if showBar then
+		local prefix = if info.spectateView then "SPECTATING" else "LOBBY"
+		if info.state == "Podium" then
+			local secs = math.max(0, math.floor(tonumber(info.nextRoundIn) or math.ceil(tonumber(info.timeLeft) or 0)))
+			if secs > 0 then
+				spectateLabel.Text = if isCompactHud
+					then string.format("NEXT ROUND IN %ds", secs)
+					else string.format("%s  •  Next round in %ds", prefix, secs)
+			else
+				spectateLabel.Text = if isCompactHud
+					then "STARTING..."
+					else string.format("%s  •  Starting next round...", prefix)
+			end
+		else
+			spectateLabel.Text = if isCompactHud
+				then prefix .. "  •  NEXT SOON"
+				else prefix .. "  •  NEXT ROUND SOON"
+		end
+
 		if info.spectateView then
-			spectateLabel.Text = "SPECTATING  -  NEXT ROUND SOON"
 			lobbyToggleButton.Text = "LOBBY"
 			lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(220, 150, 30)
 		else
-			spectateLabel.Text = "LOBBY  -  NEXT ROUND SOON"
 			lobbyToggleButton.Text = "SPECTATE"
 			lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(28, 178, 210)
 		end
 	end
+end)
+
+-- ============================================================================
+-- Lobby Leaderboard (SurfaceGui populated locally so each player sees YOU highlighted)
+-- ============================================================================
+
+local latestLeaderboard = { wins = {}, kos = {} }
+
+local function renderLeaderboardColumn(column, rows)
+	if not column then
+		return
+	end
+	local empty = column:FindFirstChild("Empty")
+	if empty then
+		empty.Visible = #rows == 0
+	end
+	for i = 1, 10 do
+		local rowFrame = column:FindFirstChild("Row_" .. i)
+		if rowFrame then
+			local entry = rows[i]
+			if entry then
+				rowFrame.Visible = true
+				local isMe = entry.userId == player.UserId
+				rowFrame.BackgroundColor3 = if isMe
+					then Color3.fromRGB(88, 68, 18)
+					elseif i % 2 == 0 then Color3.fromRGB(26, 32, 70)
+					else Color3.fromRGB(22, 28, 62)
+				local nameLbl = rowFrame:FindFirstChild("PlayerName")
+				if nameLbl then
+					nameLbl.Text = if isMe then (tostring(entry.name) .. " (YOU)") else tostring(entry.name)
+					nameLbl.TextColor3 = if isMe then COLOR_GOLD else Color3.fromRGB(240, 244, 255)
+				end
+				local valLbl = rowFrame:FindFirstChild("Value")
+				if valLbl then
+					valLbl.Text = tostring(entry.value or 0)
+					valLbl.TextColor3 = if isMe then COLOR_GOLD else COLOR_WHITE
+				end
+			else
+				rowFrame.Visible = false
+			end
+		end
+	end
+end
+
+local function refreshLobbyLeaderboard()
+	local ko = Workspace:FindFirstChild("KnockoutBR")
+	local lobby = ko and ko:FindFirstChild("Lobby")
+	local board = lobby and lobby:FindFirstChild("LeaderboardBoard")
+	local gui = board and board:FindFirstChild("LeaderboardGui")
+	local root = gui and gui:FindFirstChild("Root")
+	if not root then
+		return
+	end
+	renderLeaderboardColumn(root:FindFirstChild("WinsColumn"), latestLeaderboard.wins or {})
+	renderLeaderboardColumn(root:FindFirstChild("KOsColumn"), latestLeaderboard.kos or {})
+end
+
+leaderboardStateEvent.OnClientEvent:Connect(function(payload)
+	if type(payload) == "table" then
+		latestLeaderboard = payload
+		refreshLobbyLeaderboard()
+	end
+end)
+
+task.defer(function()
+	task.wait(1)
+	refreshLobbyLeaderboard()
 end)
 
 -- ============================================================================

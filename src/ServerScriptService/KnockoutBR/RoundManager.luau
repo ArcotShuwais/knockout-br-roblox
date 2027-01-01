@@ -91,12 +91,16 @@ broadcastState = function()
 	local alive = countAlive()
 
 	local timeLeft = 0
+	local nextRoundIn = 0
 	if phase == "Intermission" then
 		timeLeft = math.max(0, intermissionEndsAt - now)
+		nextRoundIn = math.max(0, math.ceil(timeLeft))
 	elseif phase == "Active" then
 		timeLeft = math.max(0, roundDeadline - now)
+		nextRoundIn = math.max(0, math.ceil(timeLeft))
 	elseif phase == "Podium" then
 		timeLeft = math.max(0, podiumEndsAt - now)
+		nextRoundIn = math.max(0, math.ceil(timeLeft))
 	end
 
 	for _, player in Players:GetPlayers() do
@@ -111,6 +115,7 @@ broadcastState = function()
 			alive = alive,
 			total = #fighters,
 			timeLeft = timeLeft,
+			nextRoundIn = nextRoundIn,
 			youAreFighter = fighter ~= nil,
 			youAlive = fighter ~= nil and fighter.alive,
 			inLobby = lobbyModeByPlayer[player] ~= nil,
@@ -431,6 +436,7 @@ eliminate = function(fighter, now)
 		if not credit.isBot and credit.player then
 			Economy.addCoins(credit.player, Config.Coins.Elimination, "elimination")
 			Economy.addProgress(credit.player, "Eliminations", 1)
+			Economy.recordKO(credit.player)
 			BattlePass.addXp(credit.player, Config.BattlePass.XP.Knockout, "knockout")
 		end
 	end
@@ -516,6 +522,7 @@ finishRound = function()
 	if winner and not winner.isBot and winner.player and winner.player.Parent then
 		Economy.addCoins(winner.player, Config.Coins.RoundWin, "win")
 		Economy.addProgress(winner.player, "RoundWins", 1)
+		Economy.recordWin(winner.player)
 		BattlePass.addXp(winner.player, Config.BattlePass.XP.RoundWin, "win")
 		pcall(BattlePass.onVictory, winner)
 	end
@@ -527,12 +534,15 @@ finishRound = function()
 		isBot = winner ~= nil and winner.isBot or false,
 	})
 
-	-- Save coins at round end. Throttled inside Economy; the task keeps the
-	-- round loop from waiting on DataStore.
+	-- Save coins/stats at round end, then refresh and broadcast the lobby leaderboard.
 	task.spawn(function()
 		local ok, err = xpcall(Economy.saveAll, debug.traceback)
 		if not ok then
 			warn("[SHOVE OFF!] Economy.saveAll failed: " .. tostring(err))
+		end
+		pcall(Economy.refreshLeaderboards, false)
+		if Remotes and Remotes.LeaderboardState then
+			Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
 		end
 	end)
 
@@ -785,10 +795,30 @@ function RoundManager.start()
 	-- rest, with their coins and quests from Economy. Nothing to set up here.
 	-- (During "Waiting" the round loop below starts a round for them right away.)
 	Players.PlayerAdded:Connect(function(player)
+		task.delay(1, function()
+			if player.Parent and Remotes and Remotes.LeaderboardState then
+				Remotes.LeaderboardState:FireClient(player, Economy.getLeaderboards())
+			end
+		end)
 		if phase == "Waiting" then
 			return
 		end
 		putInLobby(player, nil, "lobby")
+	end)
+
+	-- Initial global leaderboard fetch + periodic refresh every 60 s.
+	task.spawn(function()
+		pcall(Economy.refreshLeaderboards, true)
+		if Remotes and Remotes.LeaderboardState then
+			Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
+		end
+		while true do
+			task.wait(60)
+			pcall(Economy.refreshLeaderboards, false)
+			if Remotes and Remotes.LeaderboardState then
+				Remotes.LeaderboardState:FireAllClients(Economy.getLeaderboards())
+			end
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)

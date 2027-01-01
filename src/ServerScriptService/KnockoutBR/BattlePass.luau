@@ -125,7 +125,7 @@ local function applyOverheadTitle(player)
 	if not character then
 		return
 	end
-	local head = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+	local head = character:FindFirstChild("Head") or character:WaitForChild("Head", 3) or character:FindFirstChild("HumanoidRootPart")
 	if not head then
 		return
 	end
@@ -160,9 +160,12 @@ local function applyOverheadTitle(player)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PassTitleTag"
 	gui.Size = UDim2.fromOffset(180, 24)
-	gui.StudsOffset = Vector3.new(0, 2.7, 0)
+	gui.StudsOffset = Vector3.zero
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.7, 0)
 	gui.AlwaysOnTop = false
-	gui.MaxDistance = 80
+	gui.MaxDistance = 180
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
 	gui.Adornee = head
 	gui.Parent = head
 
@@ -540,6 +543,7 @@ function BattlePass.onVictory(fighter)
 		return
 	end
 	local root, humanoid = fighter.root, fighter.humanoid
+	pcall(applyOverheadTitle, fighter.player)
 	pcall(setCharacterPose, fighter.player, "podium")
 	pcall(function()
 		if pass.equipped.VictoryEmote == "emote_wave" and humanoid and humanoid.Parent then

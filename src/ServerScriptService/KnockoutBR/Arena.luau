@@ -702,6 +702,134 @@ local function buildLobby()
 	padText.TextColor3 = Color3.fromRGB(255, 225, 110)
 	padText.TextSize = 16
 	padText.Parent = pill
+
+	-- Leaderboard board mounted along the north edge of the lobby (facing inward
+	-- toward the platform so the arena view at -X stays completely clear).
+	-- Rows are populated by HUD.client.luau from the server's LeaderboardState event.
+	local boardPos = center + Vector3.new(-1, 6.4, -halfZ + 0.9)
+	local board = makePart("LeaderboardBoard", Vector3.new(21, 10.6, 0.7), CFrame.new(boardPos), Enum.Material.SmoothPlastic, Color3.fromRGB(16, 20, 46), false, 0)
+	makePart("BoardPostL", Vector3.new(0.8, 1.3, 0.8), CFrame.new(center + Vector3.new(-9.5, 0.65, -halfZ + 0.9)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+	makePart("BoardPostR", Vector3.new(0.8, 1.3, 0.8), CFrame.new(center + Vector3.new(7.5, 0.65, -halfZ + 0.9)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+	makePart("BoardTrimTop", Vector3.new(21.4, 0.3, 0.85), CFrame.new(boardPos + Vector3.new(0, 5.4, 0)), Enum.Material.Neon, Color3.fromRGB(255, 214, 80), false, 0)
+	makePart("BoardTrimBot", Vector3.new(21.4, 0.3, 0.85), CFrame.new(boardPos + Vector3.new(0, -5.4, 0)), Enum.Material.Neon, cyanTrim, false, 0)
+	makePart("BoardTrimL", Vector3.new(0.3, 10.9, 0.85), CFrame.new(boardPos + Vector3.new(-10.55, 0, 0)), Enum.Material.Neon, cyanTrim, false, 0)
+	makePart("BoardTrimR", Vector3.new(0.3, 10.9, 0.85), CFrame.new(boardPos + Vector3.new(10.55, 0, 0)), Enum.Material.Neon, violetTrim, false, 0)
+
+	local bGui = Instance.new("SurfaceGui")
+	bGui.Name = "LeaderboardGui"
+	bGui.Face = Enum.NormalId.Back -- +Z face points inward toward the lobby
+	bGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	bGui.PixelsPerStud = 36
+	bGui.LightInfluence = 0
+	bGui.Parent = board
+
+	local bg = Instance.new("Frame")
+	bg.Name = "Root"
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(14, 18, 42)
+	bg.BorderSizePixel = 0
+	bg.Parent = bGui
+
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.Size = UDim2.new(1, 0, 0, 50)
+	title.BackgroundColor3 = Color3.fromRGB(24, 30, 68)
+	title.BorderSizePixel = 0
+	title.Font = Enum.Font.GothamBlack
+	title.Text = "LEADERBOARD"
+	title.TextColor3 = Color3.fromRGB(255, 220, 95)
+	title.TextSize = 30
+	title.Parent = bg
+
+	local function makeColumn(colName, headerText, headerColor, posX)
+		local col = Instance.new("Frame")
+		col.Name = colName
+		col.Position = UDim2.new(posX, 10, 0, 58)
+		col.Size = UDim2.new(0.5, -16, 1, -68)
+		col.BackgroundColor3 = Color3.fromRGB(20, 25, 58)
+		col.BorderSizePixel = 0
+		col.Parent = bg
+		local colCorner = Instance.new("UICorner")
+		colCorner.CornerRadius = UDim.new(0, 8)
+		colCorner.Parent = col
+
+		local hdr = Instance.new("TextLabel")
+		hdr.Name = "Header"
+		hdr.Size = UDim2.new(1, 0, 0, 32)
+		hdr.BackgroundTransparency = 1
+		hdr.Font = Enum.Font.GothamBlack
+		hdr.Text = headerText
+		hdr.TextColor3 = headerColor
+		hdr.TextSize = 20
+		hdr.Parent = col
+
+		local empty = Instance.new("TextLabel")
+		empty.Name = "Empty"
+		empty.Position = UDim2.fromOffset(10, 44)
+		empty.Size = UDim2.new(1, -20, 0, 60)
+		empty.BackgroundTransparency = 1
+		empty.Font = Enum.Font.GothamBold
+		empty.Text = if colName == "WinsColumn" then "No wins yet" else "No KOs yet"
+		empty.TextColor3 = Color3.fromRGB(165, 175, 215)
+		empty.TextSize = 18
+		empty.Visible = true
+		empty.Parent = col
+
+		for i = 1, 10 do
+			local row = Instance.new("Frame")
+			row.Name = "Row_" .. i
+			row.Position = UDim2.fromOffset(8, 36 + (i - 1) * 27)
+			row.Size = UDim2.new(1, -16, 0, 24)
+			row.BackgroundColor3 = if i % 2 == 0 then Color3.fromRGB(26, 32, 70) else Color3.fromRGB(22, 28, 62)
+			row.BorderSizePixel = 0
+			row.Visible = false
+			row.Parent = col
+			local rc = Instance.new("UICorner")
+			rc.CornerRadius = UDim.new(0, 5)
+			rc.Parent = row
+
+			local rank = Instance.new("TextLabel")
+			rank.Name = "Rank"
+			rank.Position = UDim2.fromOffset(6, 0)
+			rank.Size = UDim2.fromOffset(38, 24)
+			rank.BackgroundTransparency = 1
+			rank.Font = Enum.Font.GothamBlack
+			rank.Text = "#" .. i
+			rank.TextColor3 = headerColor
+			rank.TextSize = 15
+			rank.TextXAlignment = Enum.TextXAlignment.Left
+			rank.Parent = row
+
+			local nm = Instance.new("TextLabel")
+			nm.Name = "PlayerName"
+			nm.Position = UDim2.fromOffset(44, 0)
+			nm.Size = UDim2.new(1, -102, 1, 0)
+			nm.BackgroundTransparency = 1
+			nm.Font = Enum.Font.GothamBold
+			nm.Text = ""
+			nm.TextColor3 = Color3.fromRGB(240, 244, 255)
+			nm.TextSize = 15
+			nm.TextXAlignment = Enum.TextXAlignment.Left
+			nm.TextTruncate = Enum.TextTruncate.AtEnd
+			nm.Parent = row
+
+			local val = Instance.new("TextLabel")
+			val.Name = "Value"
+			val.AnchorPoint = Vector2.new(1, 0)
+			val.Position = UDim2.new(1, -8, 0, 0)
+			val.Size = UDim2.fromOffset(52, 24)
+			val.BackgroundTransparency = 1
+			val.Font = Enum.Font.GothamBlack
+			val.Text = "0"
+			val.TextColor3 = Color3.fromRGB(255, 255, 255)
+			val.TextSize = 16
+			val.TextXAlignment = Enum.TextXAlignment.Right
+			val.Parent = row
+		end
+	end
+
+	makeColumn("WinsColumn", "TOP WINS", Color3.fromRGB(255, 214, 80), 0)
+	makeColumn("KOsColumn", "TOP KOs", Color3.fromRGB(64, 225, 255), 0.5)
 end
 
 -- The centre core is one big solid cylinder. It is treated as ring 0.

@@ -71,9 +71,18 @@ local Economy = {}
 
 local store = nil -- DataStore, or nil if it could not be opened
 local storeTried = false
+local winsOrderedStore = nil
+local kosOrderedStore = nil
+local orderedTried = false
 local gameFx = nil -- RemoteEvent, set by init
 local playerData = {} -- [Player] = data (see newData)
 local runningSaves = {} -- threads of leaver saves that are still running
+local topWinsCache = {} -- { { userId = n, name = s, value = n }, ... }
+local topKOsCache = {}
+local nameCache = {} -- [userId] = display/user name
+local lastLeaderboardRefresh = -math.huge
+local LEADERBOARD_TOP_COUNT = 10
+local LEADERBOARD_REFRESH_INTERVAL = 60
 
 -- The default save record. It is used when the DataStore has no entry for a
 -- player (new player), when a load fails, and when API access is off in
@@ -94,6 +103,9 @@ local DEFAULT_SAVE = {
 	receipts = {},
 	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
 	bundleGrants = {},
+	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
+	wins = 0,
+	kos = 0,
 }
 
 local function isBadNumber(n, tooBig)
@@ -164,6 +176,8 @@ local function toSaveRecord(value)
 		shopOwned = {},
 		receipts = {},
 		bundleGrants = {},
+		wins = 0,
+		kos = 0,
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -176,6 +190,12 @@ local function toSaveRecord(value)
 		record.shopOwned = cleanKeys(value.shopOwned)
 		record.receipts = cleanKeys(value.receipts)
 		record.bundleGrants = cleanKeys(value.bundleGrants)
+		if not isBadNumber(value.wins, 1e9) then
+			record.wins = math.floor(value.wins)
+		end
+		if not isBadNumber(value.kos, 1e9) then
+			record.kos = math.floor(value.kos)
+		end
 	elseif type(value) == "number" then
 		coins = value
 	end
@@ -199,6 +219,48 @@ local function getStore()
 		store = result
 	end
 	return store
+end
+
+local function getOrderedStores()
+	if orderedTried then
+		return winsOrderedStore, kosOrderedStore
+	end
+	orderedTried = true
+	local okW, wStore = pcall(function()
+		return DataStoreService:GetOrderedDataStore("KnockoutBR_TopWins_v1")
+	end)
+	if okW and wStore then
+		winsOrderedStore = wStore
+	end
+	local okK, kStore = pcall(function()
+		return DataStoreService:GetOrderedDataStore("KnockoutBR_TopKOs_v1")
+	end)
+	if okK and kStore then
+		kosOrderedStore = kStore
+	end
+	return winsOrderedStore, kosOrderedStore
+end
+
+local function resolvePlayerName(userId)
+	if nameCache[userId] then
+		return nameCache[userId]
+	end
+	local online = Players:GetPlayerByUserId(userId)
+	if online then
+		nameCache[userId] = online.DisplayName
+		return nameCache[userId]
+	end
+	if userId <= 0 then
+		return "Player " .. tostring(userId)
+	end
+	local ok, result = pcall(function()
+		return Players:GetNameFromUserIdAsync(userId)
+	end)
+	if ok and type(result) == "string" and #result > 0 then
+		nameCache[userId] = result
+		return result
+	end
+	return "Player " .. tostring(userId)
 end
 
 local function keyFor(player)
@@ -308,6 +370,9 @@ local function newData()
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
+		wins = 0, -- lifetime round wins (server-authoritative)
+		kos = 0, -- lifetime ring-out credits (server-authoritative)
+		lastSavedStatsSig = "",
 	}
 	fillQuests(data)
 	return data
@@ -379,6 +444,8 @@ local function loadCoins(player, data)
 	for _, id in record.bundleGrants do
 		data.bundleGrants[id] = true
 	end
+	data.wins += record.wins
+	data.kos += record.kos
 	data.loaded = true
 end
 
@@ -417,13 +484,13 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ","), table.concat(bundleGrants, ",") }, "|")
+	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ","), table.concat(bundleGrants, ","), tostring(data.wins), tostring(data.kos) }, "|")
 	if signature == data.lastSavedSig then
 		return true -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins, pass fields, shop ownership and paid receipts go out together in one record.
+	-- Coins, pass fields, shop ownership, paid receipts and stats go out together in one record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
@@ -433,6 +500,8 @@ local function saveNow(player, data, force)
 		shopOwned = owned,
 		receipts = receipts,
 		bundleGrants = bundleGrants,
+		wins = math.floor(data.wins),
+		kos = math.floor(data.kos),
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -440,6 +509,24 @@ local function saveNow(player, data, force)
 	end)
 	if ok then
 		data.lastSavedSig = signature
+		-- Mirror lifetime wins/KOs to OrderedDataStores for the global lobby board.
+		-- Never blocks or fails the main save record.
+		local statsSig = tostring(record.wins) .. ":" .. tostring(record.kos)
+		if statsSig ~= data.lastSavedStatsSig and player.UserId > 0 then
+			data.lastSavedStatsSig = statsSig
+			local wStore, kStore = getOrderedStores()
+			local uidKey = tostring(player.UserId)
+			if wStore and record.wins > 0 then
+				pcall(function()
+					wStore:SetAsync(uidKey, record.wins)
+				end)
+			end
+			if kStore and record.kos > 0 then
+				pcall(function()
+					kStore:SetAsync(uidKey, record.kos)
+				end)
+			end
+		end
 		return true
 	end
 	-- On failure: keep the in-memory values and try again on the next save.
@@ -725,6 +812,138 @@ function Economy.getCoins(player)
 		return 0
 	end
 	return math.floor(data.coinsTotal)
+end
+
+-- Server-authoritative lifetime win counter (for the lobby leaderboard).
+function Economy.recordWin(player)
+	if not player then
+		return
+	end
+	local data = playerData[player]
+	if not data or data.loadFailed then
+		return
+	end
+	data.wins += 1
+end
+
+-- Server-authoritative lifetime KO counter (for the lobby leaderboard).
+function Economy.recordKO(player)
+	if not player then
+		return
+	end
+	local data = playerData[player]
+	if not data or data.loadFailed then
+		return
+	end
+	data.kos += 1
+end
+
+-- Read a player's lifetime stats { wins, kos }.
+function Economy.getStats(player)
+	local data = playerData[player]
+	if not data then
+		return { wins = 0, kos = 0 }
+	end
+	return { wins = math.floor(data.wins), kos = math.floor(data.kos) }
+end
+
+local function fetchTopList(orderedStore)
+	if not orderedStore then
+		return nil
+	end
+	local ok, pages = pcall(function()
+		return orderedStore:GetSortedAsync(false, LEADERBOARD_TOP_COUNT)
+	end)
+	if not ok or not pages then
+		return nil
+	end
+	local okPage, page = pcall(function()
+		return pages:GetCurrentPage()
+	end)
+	if not okPage or type(page) ~= "table" then
+		return nil
+	end
+	local list = {}
+	for _, entry in page do
+		local uid = tonumber(entry.key)
+		local val = math.floor(tonumber(entry.value) or 0)
+		if uid and val > 0 then
+			table.insert(list, {
+				userId = uid,
+				name = resolvePlayerName(uid),
+				value = val,
+			})
+		end
+	end
+	return list
+end
+
+-- Refresh global Top Wins / Top KOs from OrderedDataStores (throttled). Yields.
+function Economy.refreshLeaderboards(force)
+	local now = os.clock()
+	if not force and (now - lastLeaderboardRefresh) < LEADERBOARD_REFRESH_INTERVAL then
+		return
+	end
+	lastLeaderboardRefresh = now
+	local wStore, kStore = getOrderedStores()
+	local fetchedWins = fetchTopList(wStore)
+	if fetchedWins then
+		topWinsCache = fetchedWins
+	end
+	local fetchedKOs = fetchTopList(kStore)
+	if fetchedKOs then
+		topKOsCache = fetchedKOs
+	end
+end
+
+local function mergeLiveTop(cacheList, field)
+	local byUser = {}
+	for _, row in cacheList do
+		byUser[row.userId] = {
+			userId = row.userId,
+			name = row.name,
+			value = row.value,
+		}
+	end
+	for player, data in playerData do
+		if player.Parent and not data.loadFailed then
+			local val = math.floor(data[field] or 0)
+			if val > 0 then
+				local uid = player.UserId
+				nameCache[uid] = player.DisplayName
+				local existing = byUser[uid]
+				if not existing or val > existing.value then
+					byUser[uid] = {
+						userId = uid,
+						name = player.DisplayName,
+						value = val,
+					}
+				end
+			end
+		end
+	end
+	local merged = {}
+	for _, row in byUser do
+		table.insert(merged, row)
+	end
+	table.sort(merged, function(a, b)
+		if a.value ~= b.value then
+			return a.value > b.value
+		end
+		return a.userId < b.userId
+	end)
+	while #merged > LEADERBOARD_TOP_COUNT do
+		table.remove(merged)
+	end
+	return merged
+end
+
+-- Snapshot of Top Wins and Top KOs (global cache merged with live players).
+function Economy.getLeaderboards()
+	return {
+		wins = mergeLiveTop(topWinsCache, "wins"),
+		kos = mergeLiveTop(topKOsCache, "kos"),
+	}
 end
 
 -- Deduct coins on the server if the player can afford it. Returns true on success.

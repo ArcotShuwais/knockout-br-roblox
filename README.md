@@ -9,7 +9,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Part | What is in the game |
 | --- | --- |
 | Arena | 8 crumbling rings + core, 224 studs across, with glowing neon rims along a cyan-to-crimson colour ramp, pulsing outer edge on the next drop ring, starry cosmic sky, soft nebula puffs, swirling void vortex, bobbing floating rocks/monoliths, and light void sparks. A ring drops every 9.5 s after a 2.5 s red warning; the whole floor is gone after about 85 s, so that is the longest a round lasts. |
-| Dead-player lobby | Floating viewing island beside the arena at the same Y height (`X = 158`, 30 studs clear of `TotalRadius`), with raised viewing steps, low glass/neon rails, invisible safety barriers, working jump and chat, and a glowing `SPECTATE` pad (+ bottom bar button) that toggles between the lobby and arena spectate view. |
+| Dead-player lobby | Floating viewing island beside the arena at the same Y height (`X = 158`, 30 studs clear of `TotalRadius`), with raised viewing steps, low glass/neon rails, invisible safety barriers, working jump and chat, a `LEADERBOARD` board (Top Wins & Top KOs, top 10, `YOU` highlight), a server-synced `"Next round in Xs"` countdown during `Podium`, and a glowing `SPECTATE` pad (+ bottom bar button) that toggles between the lobby and arena spectate view. |
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
 | 4 abilities (from Power Orbs) | **Dash Strike** (short 8-stud lunge that stops before the edge), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). Each orb shows its ability colour and emblem, and every ability is **one-time use** until you grab another orb. |
 | Coins and quests | 2 per ring-out, 10 per win, 1 per orb (2 for Premium owners), plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
@@ -20,7 +20,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 | Battle Pass | 10 tiers, 3300 XP, a Free row and a Premium row (GamePass `2136138874`, 249 Robux). Shown in the **PASS** button and in Shop → **Pass**. Premium owners get permanent perks: +25% coins on knockouts, round wins, orbs and quests, and +20% pass XP (combat is unchanged). |
 | Item logos | `assets/logos/<itemId>.png`: Kitler's real item logos (13 PNGs), all uploaded to Roblox and wired in `Config.ItemIcons` (section 9). |
 | Orb logos | `assets/orbs/`: `dash.png`, `slam.png`, `tornado.png`, `magnetpull.png` (4 PNGs), all uploaded to Roblox and wired in `Config.Orbs.EmblemImages`. |
-| Saving | Coins, pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
+| Saving | Coins, lifetime wins/KOs (mirrored to `OrderedDataStore`s for the lobby leaderboard), pass XP, claims, shop items, planted receipts and equipped cosmetics are saved per player. Quest progress is not. |
 | HUD | Built for small landscape phones (checked at 705×338) and desktop. |
 
 ---
@@ -492,6 +492,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Ability orbs | All four uploaded orb logos (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`, resolved from Creator Hub Decal IDs to Image IDs) load cleanly on both the orbs (42 px max above the ball, circular clip with no white corners) and the HUD ability button; zero console errors |
 | Cosmic arena look pass | Dark starry sky, soft `ParticleEmitter` nebula/under-glow (no hard edges), 6 swirling neon vortex rings, bobbing crystal islands/near debris/monoliths, light void sparks, 8-ring cyan-to-crimson ramp with neon outer rims and next-drop-ring pulse; 60.1 FPS in Studio desktop view with zero console errors and all gameplay constants unchanged |
 | Dead-player lobby | Force-eliminated player landed on the parallel lobby island (`X = 158`, `Y = 0`, 30 studs clear of arena) with clear arena view, working jump (`+7.19` studs) and chat, working `SPECTATE` pad & HUD button toggle (`SPECTATE` ↔ `LOBBY`), safe deliberate-reset respawn back onto the lobby, and clean return to arena start pad on the next round; zero game errors in Output |
+| Social pass | Lobby `LEADERBOARD` board verified with empty state and populated fake rows (`YOU` highlighted in gold, posts tucked cleanly below the board); `Podium` countdown showed `"Next round in 2s"` → `"1s"` and started the next round at zero; overhead `PassTitleTag` titles hardened with world-space offset (`MaxDistance = 180`), `onVictory` refresh, and visually verified on two characters side by side; zero console errors |
 | One-time abilities | The button disappears after one use and a second tap does nothing; with nobody near, `NO TARGET IN RANGE` shows and the charge is kept |
 | Magnet Pull | First tap pulls a rival from 20 studs in front or behind to 2-5 studs; the next SHOVE sends them flying |
 | Slam, Tornado, Dash | Each hit the nearest rival, also when facing away |
