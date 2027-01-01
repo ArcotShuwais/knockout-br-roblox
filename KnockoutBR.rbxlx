@@ -1225,6 +1225,9 @@ local function distanceToEdge(offset, direction, radius)
 end
 
 local function startDashStrike(fighter, fighters, _now)
+	if ShoveService.isFallen(fighter) then
+		return false, "fallen" -- never dash while knocked down or getting up
+	end
 	local cfg = A.DashStrike
 	local root = fighter.root
 	local origin = root.Position
@@ -1274,12 +1277,18 @@ local function startDashStrike(fighter, fighters, _now)
 	local token = fighter.knockToken
 	local push = root:FindFirstChild("LaunchVelocity")
 	if push then
+		-- Plane mode leaves Y physics completely free so a dash can never force
+		-- the character down into or through an arena tile.
+		push.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		push.PrimaryTangentAxis = Vector3.xAxis
+		push.SecondaryTangentAxis = Vector3.zAxis
+		push.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
 		push:SetAttribute("MaxRadius", maxRadius) -- the player's own DashGuard holds this line too
 	end
 	if brake > 0 then
 		task.delay(duration, function()
 			if push and push.Parent and fighter.knockToken == token then
-				push.VectorVelocity = Vector3.zero
+				push.PlaneVelocity = Vector2.zero
 			end
 		end)
 	end
@@ -1293,6 +1302,13 @@ local function startDashStrike(fighter, fighters, _now)
 		while isRoundActive() and fighter.alive and fighter.knockToken == token do
 			local currentRoot = fighter.root
 			if not currentRoot or not currentRoot.Parent then
+				break
+			end
+			if ShoveService.isFallen(fighter) then
+				if push and push.Parent and fighter.knockToken == token then
+					push.PlaneVelocity = Vector2.zero
+					push:Destroy()
+				end
 				break
 			end
 			local position = currentRoot.Position
@@ -1358,8 +1374,8 @@ local function startGroundSlam(fighter, fighters, _now)
 		return false
 	end
 
-	-- Hop up. PlatformStand stays on until after the smash.
-	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25) then
+	-- Hop up. PlatformStand stays on until after the smash (not jump-cancellable).
+	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25, false, true) then
 		return false
 	end
 
@@ -1375,7 +1391,7 @@ local function startGroundSlam(fighter, fighters, _now)
 
 		-- Smash down. The downward push is short and gentle (gravity does the
 		-- rest), so the feet never get a chance to clip through the floor.
-		if not ShoveService.launch(fighter, Vector3.new(0, -cfg.SlamSpeed, 0), cfg.FallTime, 0.3) then
+		if not ShoveService.launch(fighter, Vector3.new(0, -cfg.SlamSpeed, 0), cfg.FallTime, 0.3, false, true) then
 			return
 		end
 		local token = fighter.knockToken
@@ -1629,8 +1645,8 @@ function Abilities.use(fighter, fighters)
 	if not isRoundActive() then
 		return false, nil
 	end
-	if ShoveService.isStunned(fighter) then
-		return false, nil -- in the air / stunned / in the middle of another ability
+	if ShoveService.isFallen(fighter) then
+		return false, nil, "fallen" -- in the air / fallen / getting up / mid-ability
 	end
 
 	local abilityId = fighter.ability
@@ -8364,6 +8380,7 @@ remotesFolder.Parent = ReplicatedStorage
 local Remotes = {
 	RequestShove = makeRemoteEvent(remotesFolder, "RequestShove"), -- phone -> server: "I tapped SHOVE"
 	RequestAbility = makeRemoteEvent(remotesFolder, "RequestAbility"), -- phone -> server: "I tapped my Power Orb ability"
+	RequestGetUp = makeRemoteEvent(remotesFolder, "RequestGetUp"), -- phone/PC -> server: jump input while fallen stands up immediately
 	RoundState = makeRemoteEvent(remotesFolder, "RoundState"), -- server -> phone: timer, alive count, state
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
 	ToggleSpectate = makeRemoteEvent(remotesFolder, "ToggleSpectate"), -- phone -> server: toggle between lobby and arena spectate view
@@ -10202,6 +10219,18 @@ function RoundManager.init(remotes)
 		fighter.requestedAim = nil
 	end)
 
+	-- Jump input while fallen stands the character up immediately (never jumps or bypasses punch hold).
+	Remotes.RequestGetUp.OnServerEvent:Connect(function(player)
+		if phase ~= "Active" then
+			return
+		end
+		local fighter = fighterByPlayer[player]
+		if not fighter or not fighter.alive then
+			return
+		end
+		ShoveService.tryGetUp(fighter)
+	end)
+
 	-- Lobby teleport pad button toggle (works on both phones and desktop).
 	Remotes.ToggleSpectate.OnServerEvent:Connect(function(player)
 		toggleLobbySpectate(player)
@@ -10837,10 +10866,74 @@ function ShoveService.canBeHit(fighter)
 	return ShoveService.isTargetable(fighter) and os.clock() >= (fighter.shieldUntil or 0)
 end
 
+local FALLEN_STATES = {
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.GettingUp] = true,
+	[Enum.HumanoidStateType.Ragdoll] = true,
+	[Enum.HumanoidStateType.Physics] = true,
+}
+
 -- Is this fighter in the middle of being launched (stunned / mid-ability)?
 function ShoveService.isStunned(fighter)
 	local humanoid = fighter.humanoid
 	return humanoid ~= nil and humanoid.PlatformStand == true
+end
+
+-- Is this fighter knocked down / fallen / getting up / tilted on the floor?
+-- Checks Humanoid states AND torso tilt (handles client-to-server state lag).
+function ShoveService.isFallen(fighter)
+	local humanoid = fighter and fighter.humanoid
+	if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+		return false
+	end
+	if humanoid.PlatformStand then
+		return true
+	end
+	if FALLEN_STATES[humanoid:GetState()] then
+		return true
+	end
+	local root = fighter.root
+	if root and root.Parent and root.CFrame.UpVector.Y < 0.72 then
+		return true
+	end
+	return false
+end
+
+-- Stand a fallen character upright immediately without granting a jump or shield.
+local function standUpNow(root, humanoid)
+	if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+		return
+	end
+	humanoid.Jump = false
+	humanoid.PlatformStand = false
+	if root and root.Parent then
+		root.AssemblyAngularVelocity = Vector3.zero
+		local v = root.AssemblyLinearVelocity
+		if v.Y > 0 then
+			root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+		end
+		if root.CFrame.UpVector.Y < 0.72 then
+			local look = root.CFrame.LookVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			if flatLook.Magnitude < 0.05 then
+				flatLook = Vector3.new(0, 0, -1)
+			end
+			local standY = (if humanoid.HipHeight > 0 then humanoid.HipHeight else 2) + root.Size.Y / 2
+			local pos = root.Position + Vector3.new(0, 0.4, 0)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { humanoid.Parent }
+			local floorHit = Workspace:Raycast(root.Position + Vector3.new(0, 3, 0), Vector3.new(0, -8, 0), params)
+			if floorHit then
+				pos = Vector3.new(pos.X, math.max(pos.Y, floorHit.Position.Y + standY + 0.05), pos.Z)
+			end
+			root.CFrame = CFrame.lookAt(pos, pos + flatLook.Unit)
+			root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+		end
+	end
+	pcall(function()
+		humanoid:ChangeState(Enum.HumanoidStateType.Running)
+	end)
 end
 
 -- Remember who hit whom, for the ring-out credit window.
@@ -10954,8 +11047,9 @@ end
 -- take over. Humanoid.PlatformStand stays true for "stunTime" more seconds,
 -- so the fighter cannot steer while flying.
 -- keepStanding = true skips the limp body (Dash Strike stays on its feet).
+-- blockEarlyGetUp = true prevents jump-cancel during self-ability hops (Ground Slam).
 -- Returns false if the fighter cannot be launched right now.
-function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
+function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding, blockEarlyGetUp)
 	local root = target.root
 	local humanoid = target.humanoid
 	if not root or not root.Parent or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
@@ -10984,6 +11078,8 @@ function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
 
 	-- Limp body = no steering while in the air or stunned.
 	humanoid.PlatformStand = not keepStanding
+	target.knockHoldUntil = if not keepStanding then os.clock() + holdTime else 0
+	target.blockEarlyGetUp = blockEarlyGetUp == true
 
 	local released = false
 	local function releaseVelocity()
@@ -11011,16 +11107,37 @@ function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
 		releaseVelocity()
 	end)
 
-	-- Phase 2: give control back after the stun (only if nothing else hit them).
+	-- Phase 2: give control back cleanly after the stun (skips Roblox's long getup).
 	task.delay(holdTime + stunTime, function()
 		if target.knockToken ~= token then
 			return
 		end
-		if humanoid.Parent and humanoid.Health > 0 then
-			humanoid.PlatformStand = false
-		end
+		target.blockEarlyGetUp = false
+		standUpNow(root, humanoid)
 	end)
 
+	return true
+end
+
+-- Early jump-to-get-up while fallen. Never bypasses the initial knockback hold,
+-- never grants invincibility, never clears ring-out credit, and never jumps.
+function ShoveService.tryGetUp(fighter)
+	if not fighter or not fighter.alive then
+		return false
+	end
+	if not ShoveService.isFallen(fighter) then
+		return false
+	end
+	if fighter.blockEarlyGetUp then
+		return false
+	end
+	if os.clock() < (fighter.knockHoldUntil or 0) then
+		return false -- cannot skip the initial knockback launch
+	end
+	fighter.knockToken = (fighter.knockToken or 0) + 1
+	fighter.knockHoldUntil = 0
+	fighter.blockEarlyGetUp = false
+	standUpNow(fighter.root, fighter.humanoid)
 	return true
 end
 
@@ -13120,6 +13237,7 @@ end)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local CENTER = Config.Arena.Center
@@ -13128,6 +13246,27 @@ local EDGE_BRAKE = Config.Abilities.DashStrike.EdgeBrake
 local player = Players.LocalPlayer
 local maxRadius = nil
 local guardUntil = 0
+local recoveringSince = nil
+
+local FALLEN_STATES = {
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.GettingUp] = true,
+	[Enum.HumanoidStateType.Ragdoll] = true,
+	[Enum.HumanoidStateType.Physics] = true,
+}
+
+local function isFallen(humanoid, root)
+	if not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	if humanoid.PlatformStand or FALLEN_STATES[humanoid:GetState()] then
+		return true
+	end
+	if root and root.CFrame.UpVector.Y < 0.72 then
+		return true
+	end
+	return false
+end
 
 local function withoutOutward(velocity, outward)
 	local speed = velocity:Dot(outward)
@@ -13137,6 +13276,7 @@ end
 RunService.PreSimulation:Connect(function(dt)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not root then
 		return
 	end
@@ -13146,9 +13286,63 @@ RunService.PreSimulation:Connect(function(dt)
 	if limit then
 		maxRadius = limit
 		guardUntil = os.clock() + EDGE_BRAKE
+		-- Safety net: never let a dash push a fallen/tilted body into the arena floor.
+		if isFallen(humanoid, root) then
+			if push.VelocityConstraintMode == Enum.VelocityConstraintMode.Plane then
+				push.PlaneVelocity = Vector2.zero
+			else
+				push.VectorVelocity = Vector3.zero
+			end
+			local v = root.AssemblyLinearVelocity
+			if v.Y < 0 then
+				root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+			end
+			maxRadius = nil
+			guardUntil = 0
+			return
+		end
 	elseif push then
 		guardUntil = 0 -- hit by a rival: knockback must work normally
 	end
+
+	-- Shorten sluggish automatic Roblox FallingDown/GettingUp tails once PlatformStand ends.
+	if humanoid and not humanoid.PlatformStand and not push and FALLEN_STATES[humanoid:GetState()] then
+		if not recoveringSince then
+			recoveringSince = os.clock()
+		elseif os.clock() - recoveringSince >= 0.2 then
+			recoveringSince = nil
+			humanoid.Jump = false
+			root.AssemblyAngularVelocity = Vector3.zero
+			local v = root.AssemblyLinearVelocity
+			if v.Y > 0 then
+				root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+			end
+			if root.CFrame.UpVector.Y < 0.72 then
+				local look = root.CFrame.LookVector
+				local flatLook = Vector3.new(look.X, 0, look.Z)
+				if flatLook.Magnitude < 0.05 then
+					flatLook = Vector3.new(0, 0, -1)
+				end
+				local standY = (if humanoid.HipHeight > 0 then humanoid.HipHeight else 2) + root.Size.Y / 2
+				local pos = root.Position + Vector3.new(0, 0.4, 0)
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { character }
+				local floorHit = Workspace:Raycast(root.Position + Vector3.new(0, 3, 0), Vector3.new(0, -8, 0), params)
+				if floorHit then
+					pos = Vector3.new(pos.X, math.max(pos.Y, floorHit.Position.Y + standY + 0.05), pos.Z)
+				end
+				root.CFrame = CFrame.lookAt(pos, pos + flatLook.Unit)
+				root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+			end
+			pcall(function()
+				humanoid:ChangeState(Enum.HumanoidStateType.Running)
+			end)
+		end
+	else
+		recoveringSince = nil
+	end
+
 	if not maxRadius or os.clock() > guardUntil then
 		maxRadius = nil
 		return
@@ -13160,11 +13354,21 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 	local outward = flat.Unit
 	local velocity = root.AssemblyLinearVelocity
-	local speed = math.max(velocity:Dot(outward), if limit then push.VectorVelocity:Dot(outward) else 0)
+	local isPlane = limit and push.VelocityConstraintMode == Enum.VelocityConstraintMode.Plane
+	local pushVec = if not limit
+		then Vector3.zero
+		elseif isPlane then Vector3.new(push.PlaneVelocity.X, 0, push.PlaneVelocity.Y)
+		else push.VectorVelocity
+	local speed = math.max(velocity:Dot(outward), if limit then pushVec:Dot(outward) else 0)
 	-- Look two frames ahead, so the line is not crossed between two checks.
 	if speed > 0 and flat.Magnitude + speed * dt * 2 >= maxRadius then
 		if limit then
-			push.VectorVelocity = withoutOutward(push.VectorVelocity, outward)
+			local clamped = withoutOutward(pushVec, outward)
+			if isPlane then
+				push.PlaneVelocity = Vector2.new(clamped.X, clamped.Z)
+			else
+				push.VectorVelocity = clamped
+			end
 		end
 		root.AssemblyLinearVelocity = withoutOutward(velocity, outward)
 	end
@@ -13221,6 +13425,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestShove = remotes:WaitForChild("RequestShove")
 local requestAbility = remotes:WaitForChild("RequestAbility")
+local requestGetUp = remotes:WaitForChild("RequestGetUp")
 local roundStateEvent = remotes:WaitForChild("RoundState")
 local gameFxEvent = remotes:WaitForChild("GameFx")
 local toggleSpectateEvent = remotes:WaitForChild("ToggleSpectate")
@@ -16909,9 +17114,80 @@ local function tryShove()
 	ClientFx.play("Shove", 0.6, 0.95 + math.random() * 0.1)
 end
 
+local FALLEN_STATES = {
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.GettingUp] = true,
+	[Enum.HumanoidStateType.Ragdoll] = true,
+	[Enum.HumanoidStateType.Physics] = true,
+}
+
+local function isLocalFallen()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or hum.Health <= 0 then
+		return false
+	end
+	if hum.PlatformStand or FALLEN_STATES[hum:GetState()] then
+		return true
+	end
+	if root and root.CFrame.UpVector.Y < 0.72 then
+		return true
+	end
+	return false
+end
+
+local function tryGetUp()
+	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		return
+	end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root or hum.Health <= 0 or not isLocalFallen() then
+		return
+	end
+	-- Do not bypass the initial knockback launch velocity.
+	if root:FindFirstChild("LaunchVelocity") then
+		return
+	end
+	hum.Jump = false
+	hum.PlatformStand = false
+	root.AssemblyAngularVelocity = Vector3.zero
+	local v = root.AssemblyLinearVelocity
+	if v.Y > 0 then
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+	end
+	if root.CFrame.UpVector.Y < 0.72 then
+		local look = root.CFrame.LookVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		if flatLook.Magnitude < 0.05 then
+			flatLook = Vector3.new(0, 0, -1)
+		end
+		local standY = (if hum.HipHeight > 0 then hum.HipHeight else 2) + root.Size.Y / 2
+		local pos = root.Position + Vector3.new(0, 0.4, 0)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { char }
+		local floorHit = Workspace:Raycast(root.Position + Vector3.new(0, 3, 0), Vector3.new(0, -8, 0), params)
+		if floorHit then
+			pos = Vector3.new(pos.X, math.max(pos.Y, floorHit.Position.Y + standY + 0.05), pos.Z)
+		end
+		root.CFrame = CFrame.lookAt(pos, pos + flatLook.Unit)
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+	end
+	pcall(function()
+		hum:ChangeState(Enum.HumanoidStateType.Running)
+	end)
+	requestGetUp:FireServer()
+end
+
 local function tryAbility()
 	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
 		return
+	end
+	if isLocalFallen() then
+		return -- keep the charge while knocked down or getting up
 	end
 	local abilityConfig = abilityConfigFor(heldAbility)
 	if not abilityConfig then
@@ -16923,13 +17199,51 @@ local function tryAbility()
 	requestAbility:FireServer(root and root.CFrame.LookVector or nil)
 end
 
+-- Phone jump-stand button: Roblox hides the default touch jump button during a
+-- match (Jumping disabled), so show a compact STAND UP button while fallen.
+local getUpButton = Instance.new("TextButton")
+getUpButton.Name = "GetUpButton"
+getUpButton.AnchorPoint = Vector2.new(1, 1)
+getUpButton.Size = UDim2.fromOffset(78, 40)
+getUpButton.Position = UDim2.new(1, -118, 1, -24)
+getUpButton.BackgroundColor3 = Color3.fromRGB(245, 190, 45)
+getUpButton.BorderSizePixel = 0
+getUpButton.Font = FONT
+getUpButton.Text = "STAND UP"
+getUpButton.TextSize = 13
+getUpButton.TextColor3 = Color3.fromRGB(36, 22, 4)
+getUpButton.Visible = false
+getUpButton.ZIndex = 12
+getUpButton.Parent = screenGui
+addCorner(getUpButton, 0.5)
+getUpButton.Activated:Connect(tryGetUp)
+
 shoveButton.Activated:Connect(tryShove)
 abilityButton.Activated:Connect(tryAbility)
 lobbyToggleButton.Activated:Connect(function()
 	toggleSpectateEvent:FireServer()
 end)
 
--- Desktop test shortcuts: E = SHOVE, Q = held ability (gamepad: X / Y).
+-- Jump input while fallen stands the character right back up (no jump during match).
+UserInputService.JumpRequest:Connect(function()
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	tryGetUp()
+end)
+
+-- Show the phone STAND UP button only when knocked down and past the punch hold.
+RunService.Heartbeat:Connect(function()
+	if not UserInputService.TouchEnabled or roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		getUpButton.Visible = false
+		return
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	getUpButton.Visible = isLocalFallen() and not (root and root:FindFirstChild("LaunchVelocity"))
+end)
+
+-- Desktop test shortcuts: E = SHOVE, Q = held ability, Space / A = stand up when fallen (gamepad: X / Y).
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then
 		return
@@ -16938,6 +17252,8 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		tryShove()
 	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonY then
 		tryAbility()
+	elseif input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+		tryGetUp()
 	end
 end)
 

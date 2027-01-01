@@ -129,6 +129,9 @@ local function distanceToEdge(offset, direction, radius)
 end
 
 local function startDashStrike(fighter, fighters, _now)
+	if ShoveService.isFallen(fighter) then
+		return false, "fallen" -- never dash while knocked down or getting up
+	end
 	local cfg = A.DashStrike
 	local root = fighter.root
 	local origin = root.Position
@@ -178,12 +181,18 @@ local function startDashStrike(fighter, fighters, _now)
 	local token = fighter.knockToken
 	local push = root:FindFirstChild("LaunchVelocity")
 	if push then
+		-- Plane mode leaves Y physics completely free so a dash can never force
+		-- the character down into or through an arena tile.
+		push.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		push.PrimaryTangentAxis = Vector3.xAxis
+		push.SecondaryTangentAxis = Vector3.zAxis
+		push.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
 		push:SetAttribute("MaxRadius", maxRadius) -- the player's own DashGuard holds this line too
 	end
 	if brake > 0 then
 		task.delay(duration, function()
 			if push and push.Parent and fighter.knockToken == token then
-				push.VectorVelocity = Vector3.zero
+				push.PlaneVelocity = Vector2.zero
 			end
 		end)
 	end
@@ -197,6 +206,13 @@ local function startDashStrike(fighter, fighters, _now)
 		while isRoundActive() and fighter.alive and fighter.knockToken == token do
 			local currentRoot = fighter.root
 			if not currentRoot or not currentRoot.Parent then
+				break
+			end
+			if ShoveService.isFallen(fighter) then
+				if push and push.Parent and fighter.knockToken == token then
+					push.PlaneVelocity = Vector2.zero
+					push:Destroy()
+				end
 				break
 			end
 			local position = currentRoot.Position
@@ -262,8 +278,8 @@ local function startGroundSlam(fighter, fighters, _now)
 		return false
 	end
 
-	-- Hop up. PlatformStand stays on until after the smash.
-	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25) then
+	-- Hop up. PlatformStand stays on until after the smash (not jump-cancellable).
+	if not ShoveService.launch(fighter, Vector3.new(0, cfg.JumpSpeed, 0), cfg.RiseTime, cfg.FallTime + 0.25, false, true) then
 		return false
 	end
 
@@ -279,7 +295,7 @@ local function startGroundSlam(fighter, fighters, _now)
 
 		-- Smash down. The downward push is short and gentle (gravity does the
 		-- rest), so the feet never get a chance to clip through the floor.
-		if not ShoveService.launch(fighter, Vector3.new(0, -cfg.SlamSpeed, 0), cfg.FallTime, 0.3) then
+		if not ShoveService.launch(fighter, Vector3.new(0, -cfg.SlamSpeed, 0), cfg.FallTime, 0.3, false, true) then
 			return
 		end
 		local token = fighter.knockToken
@@ -533,8 +549,8 @@ function Abilities.use(fighter, fighters)
 	if not isRoundActive() then
 		return false, nil
 	end
-	if ShoveService.isStunned(fighter) then
-		return false, nil -- in the air / stunned / in the middle of another ability
+	if ShoveService.isFallen(fighter) then
+		return false, nil, "fallen" -- in the air / fallen / getting up / mid-ability
 	end
 
 	local abilityId = fighter.ability

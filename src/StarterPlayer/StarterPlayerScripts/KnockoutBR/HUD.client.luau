@@ -44,6 +44,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestShove = remotes:WaitForChild("RequestShove")
 local requestAbility = remotes:WaitForChild("RequestAbility")
+local requestGetUp = remotes:WaitForChild("RequestGetUp")
 local roundStateEvent = remotes:WaitForChild("RoundState")
 local gameFxEvent = remotes:WaitForChild("GameFx")
 local toggleSpectateEvent = remotes:WaitForChild("ToggleSpectate")
@@ -3732,9 +3733,80 @@ local function tryShove()
 	ClientFx.play("Shove", 0.6, 0.95 + math.random() * 0.1)
 end
 
+local FALLEN_STATES = {
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.GettingUp] = true,
+	[Enum.HumanoidStateType.Ragdoll] = true,
+	[Enum.HumanoidStateType.Physics] = true,
+}
+
+local function isLocalFallen()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or hum.Health <= 0 then
+		return false
+	end
+	if hum.PlatformStand or FALLEN_STATES[hum:GetState()] then
+		return true
+	end
+	if root and root.CFrame.UpVector.Y < 0.72 then
+		return true
+	end
+	return false
+end
+
+local function tryGetUp()
+	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		return
+	end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root or hum.Health <= 0 or not isLocalFallen() then
+		return
+	end
+	-- Do not bypass the initial knockback launch velocity.
+	if root:FindFirstChild("LaunchVelocity") then
+		return
+	end
+	hum.Jump = false
+	hum.PlatformStand = false
+	root.AssemblyAngularVelocity = Vector3.zero
+	local v = root.AssemblyLinearVelocity
+	if v.Y > 0 then
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+	end
+	if root.CFrame.UpVector.Y < 0.72 then
+		local look = root.CFrame.LookVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		if flatLook.Magnitude < 0.05 then
+			flatLook = Vector3.new(0, 0, -1)
+		end
+		local standY = (if hum.HipHeight > 0 then hum.HipHeight else 2) + root.Size.Y / 2
+		local pos = root.Position + Vector3.new(0, 0.4, 0)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { char }
+		local floorHit = Workspace:Raycast(root.Position + Vector3.new(0, 3, 0), Vector3.new(0, -8, 0), params)
+		if floorHit then
+			pos = Vector3.new(pos.X, math.max(pos.Y, floorHit.Position.Y + standY + 0.05), pos.Z)
+		end
+		root.CFrame = CFrame.lookAt(pos, pos + flatLook.Unit)
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+	end
+	pcall(function()
+		hum:ChangeState(Enum.HumanoidStateType.Running)
+	end)
+	requestGetUp:FireServer()
+end
+
 local function tryAbility()
 	if roundInfo.state ~= "Active" or not roundInfo.youAlive then
 		return
+	end
+	if isLocalFallen() then
+		return -- keep the charge while knocked down or getting up
 	end
 	local abilityConfig = abilityConfigFor(heldAbility)
 	if not abilityConfig then
@@ -3746,13 +3818,51 @@ local function tryAbility()
 	requestAbility:FireServer(root and root.CFrame.LookVector or nil)
 end
 
+-- Phone jump-stand button: Roblox hides the default touch jump button during a
+-- match (Jumping disabled), so show a compact STAND UP button while fallen.
+local getUpButton = Instance.new("TextButton")
+getUpButton.Name = "GetUpButton"
+getUpButton.AnchorPoint = Vector2.new(1, 1)
+getUpButton.Size = UDim2.fromOffset(78, 40)
+getUpButton.Position = UDim2.new(1, -118, 1, -24)
+getUpButton.BackgroundColor3 = Color3.fromRGB(245, 190, 45)
+getUpButton.BorderSizePixel = 0
+getUpButton.Font = FONT
+getUpButton.Text = "STAND UP"
+getUpButton.TextSize = 13
+getUpButton.TextColor3 = Color3.fromRGB(36, 22, 4)
+getUpButton.Visible = false
+getUpButton.ZIndex = 12
+getUpButton.Parent = screenGui
+addCorner(getUpButton, 0.5)
+getUpButton.Activated:Connect(tryGetUp)
+
 shoveButton.Activated:Connect(tryShove)
 abilityButton.Activated:Connect(tryAbility)
 lobbyToggleButton.Activated:Connect(function()
 	toggleSpectateEvent:FireServer()
 end)
 
--- Desktop test shortcuts: E = SHOVE, Q = held ability (gamepad: X / Y).
+-- Jump input while fallen stands the character right back up (no jump during match).
+UserInputService.JumpRequest:Connect(function()
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	tryGetUp()
+end)
+
+-- Show the phone STAND UP button only when knocked down and past the punch hold.
+RunService.Heartbeat:Connect(function()
+	if not UserInputService.TouchEnabled or roundInfo.state ~= "Active" or not roundInfo.youAlive then
+		getUpButton.Visible = false
+		return
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	getUpButton.Visible = isLocalFallen() and not (root and root:FindFirstChild("LaunchVelocity"))
+end)
+
+-- Desktop test shortcuts: E = SHOVE, Q = held ability, Space / A = stand up when fallen (gamepad: X / Y).
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then
 		return
@@ -3761,6 +3871,8 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		tryShove()
 	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonY then
 		tryAbility()
+	elseif input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+		tryGetUp()
 	end
 end)
 

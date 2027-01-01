@@ -116,6 +116,7 @@ remotesFolder.Parent = ReplicatedStorage
 local Remotes = {
 	RequestShove = makeRemoteEvent(remotesFolder, "RequestShove"), -- phone -> server: "I tapped SHOVE"
 	RequestAbility = makeRemoteEvent(remotesFolder, "RequestAbility"), -- phone -> server: "I tapped my Power Orb ability"
+	RequestGetUp = makeRemoteEvent(remotesFolder, "RequestGetUp"), -- phone/PC -> server: jump input while fallen stands up immediately
 	RoundState = makeRemoteEvent(remotesFolder, "RoundState"), -- server -> phone: timer, alive count, state
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
 	ToggleSpectate = makeRemoteEvent(remotesFolder, "ToggleSpectate"), -- phone -> server: toggle between lobby and arena spectate view

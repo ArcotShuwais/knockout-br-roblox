@@ -92,10 +92,74 @@ function ShoveService.canBeHit(fighter)
 	return ShoveService.isTargetable(fighter) and os.clock() >= (fighter.shieldUntil or 0)
 end
 
+local FALLEN_STATES = {
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.GettingUp] = true,
+	[Enum.HumanoidStateType.Ragdoll] = true,
+	[Enum.HumanoidStateType.Physics] = true,
+}
+
 -- Is this fighter in the middle of being launched (stunned / mid-ability)?
 function ShoveService.isStunned(fighter)
 	local humanoid = fighter.humanoid
 	return humanoid ~= nil and humanoid.PlatformStand == true
+end
+
+-- Is this fighter knocked down / fallen / getting up / tilted on the floor?
+-- Checks Humanoid states AND torso tilt (handles client-to-server state lag).
+function ShoveService.isFallen(fighter)
+	local humanoid = fighter and fighter.humanoid
+	if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+		return false
+	end
+	if humanoid.PlatformStand then
+		return true
+	end
+	if FALLEN_STATES[humanoid:GetState()] then
+		return true
+	end
+	local root = fighter.root
+	if root and root.Parent and root.CFrame.UpVector.Y < 0.72 then
+		return true
+	end
+	return false
+end
+
+-- Stand a fallen character upright immediately without granting a jump or shield.
+local function standUpNow(root, humanoid)
+	if not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
+		return
+	end
+	humanoid.Jump = false
+	humanoid.PlatformStand = false
+	if root and root.Parent then
+		root.AssemblyAngularVelocity = Vector3.zero
+		local v = root.AssemblyLinearVelocity
+		if v.Y > 0 then
+			root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+		end
+		if root.CFrame.UpVector.Y < 0.72 then
+			local look = root.CFrame.LookVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			if flatLook.Magnitude < 0.05 then
+				flatLook = Vector3.new(0, 0, -1)
+			end
+			local standY = (if humanoid.HipHeight > 0 then humanoid.HipHeight else 2) + root.Size.Y / 2
+			local pos = root.Position + Vector3.new(0, 0.4, 0)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { humanoid.Parent }
+			local floorHit = Workspace:Raycast(root.Position + Vector3.new(0, 3, 0), Vector3.new(0, -8, 0), params)
+			if floorHit then
+				pos = Vector3.new(pos.X, math.max(pos.Y, floorHit.Position.Y + standY + 0.05), pos.Z)
+			end
+			root.CFrame = CFrame.lookAt(pos, pos + flatLook.Unit)
+			root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+		end
+	end
+	pcall(function()
+		humanoid:ChangeState(Enum.HumanoidStateType.Running)
+	end)
 end
 
 -- Remember who hit whom, for the ring-out credit window.
@@ -209,8 +273,9 @@ end
 -- take over. Humanoid.PlatformStand stays true for "stunTime" more seconds,
 -- so the fighter cannot steer while flying.
 -- keepStanding = true skips the limp body (Dash Strike stays on its feet).
+-- blockEarlyGetUp = true prevents jump-cancel during self-ability hops (Ground Slam).
 -- Returns false if the fighter cannot be launched right now.
-function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
+function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding, blockEarlyGetUp)
 	local root = target.root
 	local humanoid = target.humanoid
 	if not root or not root.Parent or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
@@ -239,6 +304,8 @@ function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
 
 	-- Limp body = no steering while in the air or stunned.
 	humanoid.PlatformStand = not keepStanding
+	target.knockHoldUntil = if not keepStanding then os.clock() + holdTime else 0
+	target.blockEarlyGetUp = blockEarlyGetUp == true
 
 	local released = false
 	local function releaseVelocity()
@@ -266,16 +333,37 @@ function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
 		releaseVelocity()
 	end)
 
-	-- Phase 2: give control back after the stun (only if nothing else hit them).
+	-- Phase 2: give control back cleanly after the stun (skips Roblox's long getup).
 	task.delay(holdTime + stunTime, function()
 		if target.knockToken ~= token then
 			return
 		end
-		if humanoid.Parent and humanoid.Health > 0 then
-			humanoid.PlatformStand = false
-		end
+		target.blockEarlyGetUp = false
+		standUpNow(root, humanoid)
 	end)
 
+	return true
+end
+
+-- Early jump-to-get-up while fallen. Never bypasses the initial knockback hold,
+-- never grants invincibility, never clears ring-out credit, and never jumps.
+function ShoveService.tryGetUp(fighter)
+	if not fighter or not fighter.alive then
+		return false
+	end
+	if not ShoveService.isFallen(fighter) then
+		return false
+	end
+	if fighter.blockEarlyGetUp then
+		return false
+	end
+	if os.clock() < (fighter.knockHoldUntil or 0) then
+		return false -- cannot skip the initial knockback launch
+	end
+	fighter.knockToken = (fighter.knockToken or 0) + 1
+	fighter.knockHoldUntil = 0
+	fighter.blockEarlyGetUp = false
+	standUpNow(fighter.root, fighter.humanoid)
 	return true
 end
 

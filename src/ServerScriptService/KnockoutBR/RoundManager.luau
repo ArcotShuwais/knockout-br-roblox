@@ -1000,6 +1000,18 @@ function RoundManager.init(remotes)
 		fighter.requestedAim = nil
 	end)
 
+	-- Jump input while fallen stands the character up immediately (never jumps or bypasses punch hold).
+	Remotes.RequestGetUp.OnServerEvent:Connect(function(player)
+		if phase ~= "Active" then
+			return
+		end
+		local fighter = fighterByPlayer[player]
+		if not fighter or not fighter.alive then
+			return
+		end
+		ShoveService.tryGetUp(fighter)
+	end)
+
 	-- Lobby teleport pad button toggle (works on both phones and desktop).
 	Remotes.ToggleSpectate.OnServerEvent:Connect(function(player)
 		toggleLobbySpectate(player)
