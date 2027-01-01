@@ -52,13 +52,13 @@ local gameFx = nil -- RemoteEvent GameFx, for the "PassXp" toast
 local thresholds = {} -- thresholds[tier] = total XP needed to reach that tier
 local selected = {} -- [Player] = tier number shown in the panel (kept for later; unused by claims)
 
--- Overhead title colours { top, bottom, outline }, matching each title's logo.
+-- Overhead title colours { top, bottom, outline, optional lower edge accent }, matching each title's logo.
 local TITLE_STYLES = {
 	default = { Color3.fromRGB(255, 236, 150), Color3.fromRGB(255, 196, 60), Color3.fromRGB(18, 12, 40) },
 	title_rookie = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(214, 138, 92), Color3.fromRGB(50, 26, 14) },
 	title_unstoppable = { Color3.fromRGB(255, 206, 84), Color3.fromRGB(255, 110, 24), Color3.fromRGB(44, 16, 8) },
 	title_ring_king = { Color3.fromRGB(255, 240, 150), Color3.fromRGB(240, 172, 32), Color3.fromRGB(66, 24, 110) },
-	title_brawler = { Color3.fromRGB(150, 255, 232), Color3.fromRGB(30, 190, 165), Color3.fromRGB(4, 44, 40) },
+	title_brawler = { Color3.fromRGB(250, 252, 255), Color3.fromRGB(158, 168, 182), Color3.fromRGB(34, 37, 45), Color3.fromRGB(255, 112, 24) }, -- steel, hot orange lower edge
 	title_gilded_legend = { Color3.fromRGB(255, 255, 225), Color3.fromRGB(255, 190, 20), Color3.fromRGB(96, 54, 0) },
 }
 
@@ -226,7 +226,14 @@ local function applyOverheadTitle(player)
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.Parent = gui
 	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(style[1], style[2])
+	gradient.Color = if style[4]
+		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, style[1]),
+			ColorSequenceKeypoint.new(0.6, style[2]),
+			ColorSequenceKeypoint.new(0.68, style[4]),
+			ColorSequenceKeypoint.new(1, style[4]),
+		})
+		else ColorSequence.new(style[1], style[2])
 	gradient.Rotation = 90
 	gradient.Parent = label
 	local stroke = Instance.new("UIStroke")

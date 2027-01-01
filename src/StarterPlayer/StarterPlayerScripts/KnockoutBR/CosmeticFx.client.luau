@@ -756,7 +756,7 @@ function builders.ko_starburst(msg)
 	end
 end
 
--- Dark core in front of a glowing disc, shared by Black Hole and Royal Eclipse.
+-- Dark core in front of a glowing disc, used by Black Hole.
 local function newDarkSun(folder, radius, darkColor, glowColor, rimColor)
 	local core = newPart(folder, "Ball", Vector3.one, darkColor, PLASTIC)
 	core.Reflectance = 0
@@ -826,33 +826,75 @@ function builders.ko_black_hole(msg)
 	end
 end
 
--- Royal Eclipse: a dark moon slides over a gold sun, royal blue corona, gold rays.
+-- Royal Eclipse: near-black sun with a thin gold rim and gold rays, inside a
+-- violet galaxy swirl, crossed by a tilted gold and violet orbit ring.
 function builders.ko_royal_eclipse(msg)
 	local folder, entry = newEffect(2.2)
 	local anchor = newAnchor(folder, msg.position)
-	newLight(anchor, rgb(90, 120, 255), 32)
-	local dust = newEmitter(anchor, "sparkles", rgb(255, 215, 110), 1.3, 1.2, 18)
-	local moveSun = newDarkSun(folder, 3.6, rgb(10, 12, 46), rgb(50, 80, 255), rgb(255, 205, 80))
+	local gold = rgb(255, 120, 12)
+	newLight(anchor, rgb(190, 110, 255), 30)
+	local dust = newEmitter(anchor, "sparkles", ColorSequence.new(rgb(255, 215, 120), rgb(175, 90, 255)), 1.2, 1.2, 18)
+	local radius = 3.5
+	local core = newPart(folder, "Ball", Vector3.one, rgb(7, 7, 30))
+	local corona = rgb(255, 118, 10) -- deeper than gold: bloom lifts it to a bright gold
+	local rim = newPart(folder, "Cylinder", Vector3.one, corona)
+	local haze = newPart(folder, "Cylinder", Vector3.one, rgb(95, 25, 190), NEON, 0.45)
+
 	local rays = {}
-	for i = 1, 12 do
-		rays[i] = newKite(folder, if i % 2 == 0 then 4.6 else 2.8, 0.6, 0.42, 0.14, if i % 2 == 0 then rgb(255, 210, 90) else rgb(90, 125, 255), NEON, 1)
+	for i = 1, 16 do -- four long rays like a compass, short ones between
+		local length = if i % 4 == 0 then 3.4 elseif i % 2 == 0 then 1.9 else 1.2
+		rays[i] = newKite(folder, length, 0.3, if i % 4 == 0 then 0.5 else 0.36, 0.12, corona, NEON, 1)
 	end
+	local rings = {
+		{ shape = newRing(folder, 6.1, 30, 0.34, gold), radius = 6.1 },
+		{ shape = newRing(folder, 7, 30, 0.5, rgb(100, 40, 235)), radius = 7 },
+	}
+	local swirl = {} -- ribbons that spiral in around the sun, violet to blue
+	for i = 1, 6 do
+		local part = newPart(folder, "Block", Vector3.one * 0.1, rgb(130, 50, 245), NEON, 1)
+		part.Position = msg.position
+		local trail = newTrail(part, if i % 2 == 0 then 1.9 else 1, 0.95, rgb(150, 60, 255), rgb(50, 50, 230), 0.1)
+		trail.Enabled = false
+		swirl[i] = { part = part, trail = trail, angle = i / 6 * TAU, reach = if i % 2 == 0 then 5 else 6.4 }
+	end
+
 	local flashed = false
 	entry.step = function(t)
-		local scale = easeOut(t / 0.3)
+		local scale = easeOut(t / 0.35)
 		local fade = math.clamp((t - 1.65) / 0.5, 0, 1)
-		-- Crescent first (the moon is off to the side), full eclipse at 0.7 s.
-		local shift = 3.2 * (1 - math.clamp(t / 0.7, 0, 1))
-		moveSun(msg.position, scale, fade, shift)
-		local full = math.clamp((t - 0.6) / 0.2, 0, 1)
-		if full > 0 and not flashed then
-			flashed = true
-			dust:Emit(44)
-		end
 		local facing = faceCamera(msg.position)
+		local size = math.max(radius * 2 * scale, 0.05)
+		core.Size = Vector3.one * size
+		core.CFrame = facing
+		core.Transparency = fade
+		rim.Size = Vector3.new(0.1, size * 1.1, size * 1.1)
+		rim.CFrame = facing
+		rim.Transparency = fade
+		haze.Size = Vector3.new(0.05, size * 1.75, size * 1.75)
+		haze.CFrame = facing * CFrame.new(-0.6, 0, 0) -- behind the rim
+		haze.Transparency = 0.45 + 0.55 * fade
+		if t > 0.3 and not flashed then
+			flashed = true
+			dust:Emit(36)
+		end
+
+		local pulse = 1 + 0.12 * math.sin(t * 9)
 		for i, ray in rays do
-			moveShape(ray, facing * CFrame.Angles(i / 12 * TAU + t * 0.6, 0, 0) * CFrame.new(-0.1, 4.6 + full * 0.9, 0))
-			fadeShape(ray, math.max(1 - full, fade))
+			moveShape(ray, facing * CFrame.Angles(i / 16 * TAU, 0, 0) * CFrame.new(0, radius * 1.05 * scale * pulse, 0))
+			fadeShape(ray, math.max(1 - scale, fade))
+		end
+		for _, item in swirl do
+			local out = item.reach + 4.5 * (1 - easeOut(t / 1.3))
+			item.part.CFrame = facing * CFrame.Angles(item.angle - t * 4.2, 0, 0) * CFrame.new(-1, out, 0)
+			item.trail.Enabled = t > 0.03 and t < 1.5
+		end
+		-- The orbit ring leans like the card: low left, high right, passing in front.
+		local tilt = facing * CFrame.Angles(0, math.rad(-90), 0) * CFrame.Angles(0, 0, math.rad(-26)) * CFrame.Angles(math.rad(17), 0, 0)
+		for _, ring in rings do
+			for _, piece in ring.shape do
+				piece.part.CFrame = tilt * CFrame.Angles(0, t * 1.4, 0) * piece.offset.Rotation * CFrame.new(ring.radius * scale, 0, 0)
+				piece.part.Transparency = math.max(1 - scale, fade)
+			end
 		end
 	end
 end

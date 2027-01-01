@@ -605,6 +605,7 @@ Config.ItemIcons = {
 --   Motion / MotionR15 - extra degrees added as a steady wave (arms pumping)
 --   Trophy = true      - a gold cup in the right hand
 --   Sparkle            - colours of the particles around the winner
+-- Cape = true hangs a gold cape behind the shoulders the whole time the pose is equipped.
 -- ============================================================================
 Config.Poses = {
 	-- Hands on hips, chest out, feet apart.
@@ -749,34 +750,43 @@ Config.Poses = {
 			LeftHip = { -12, 0, -4 },
 		},
 	},
-	-- One fist to the sky, the other hand on the hip, wide power stance.
+	-- Arms crossed high over the chest, chin up, wide power stance, gold cape.
 	pose_victory_legend = {
+		Cape = true,
 		Sparkle = { Color3.fromRGB(255, 215, 80), Color3.fromRGB(215, 90, 255) },
 		idle = {
-			["Right Shoulder"] = { 0, 40, 70 },
-			["Left Shoulder"] = { 0, -40, -70 },
+			["Right Shoulder"] = { -16, 63, 90 },
+			["Left Shoulder"] = { -4, -48, -90 },
+			["Right Hip"] = { -14, 0, 0 },
+			["Left Hip"] = { -14, 0, 0 },
+			["Neck"] = { -10, 0, 0 },
 		},
 		podium = {
-			["Right Shoulder"] = { 4, 0, 180 },
-			["Left Shoulder"] = { -40, 0, 0 },
-			["Right Hip"] = { -22, 0, 0 },
-			["Left Hip"] = { -22, 0, 0 },
-			["Neck"] = { -18, 0, 0 },
+			["Right Shoulder"] = { -16, 63, 90 },
+			["Left Shoulder"] = { -4, -48, -90 },
+			["Right Hip"] = { -20, 0, 0 },
+			["Left Hip"] = { -20, 0, 0 },
+			["Neck"] = { -14, 0, 0 },
 		},
 		idleR15 = {
-			RightShoulder = { 35, 0, 0 },
-			RightElbow = { 95, 0, -40 },
-			LeftShoulder = { 35, 0, 0 },
-			LeftElbow = { 95, 0, 40 },
+			RightShoulder = { 116, 67, -73 },
+			RightElbow = { 80, 0, 0 },
+			LeftShoulder = { 132, -72, 75 },
+			LeftElbow = { 82, 0, 0 },
+			RightHip = { 0, 0, 15 },
+			LeftHip = { 0, 0, -15 },
+			Waist = { 6, 0, 0 },
+			Neck = { 10, 0, 0 },
 		},
 		podiumR15 = {
-			RightShoulder = { 0, 0, 172 },
-			LeftShoulder = { -8, 0, -54 },
-			LeftElbow = { 0, 0, 108 },
-			RightHip = { 0, 0, 24 },
-			LeftHip = { 0, 0, -24 },
-			Waist = { 6, 0, 6 },
-			Neck = { 16, 0, 0 },
+			RightShoulder = { 116, 67, -73 },
+			RightElbow = { 80, 0, 0 },
+			LeftShoulder = { 132, -72, 75 },
+			LeftElbow = { 82, 0, 0 },
+			RightHip = { 0, 0, 21 },
+			LeftHip = { 0, 0, -21 },
+			Waist = { 6, 0, 0 },
+			Neck = { 14, 0, 0 },
 		},
 	},
 }

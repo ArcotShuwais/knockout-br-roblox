@@ -99,6 +99,109 @@ local function buildSparkle(character, colors, extras)
 	end
 end
 
+-- Gold cape: loose anchored strips placed behind the torso every frame. They are
+-- never joined to the character and never collide, so they cannot affect the rig.
+-- Returns update(dt, onPodium).
+local CAPE_ROWS, CAPE_COLUMNS = 6, 5
+local CAPE_GOLD, CAPE_SHADE = Color3.fromRGB(255, 200, 50), Color3.fromRGB(222, 146, 20)
+
+local function buildCape(character, extras)
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	local rootPart = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not torso or not rootPart or not humanoid then
+		return nil
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PoseCape"
+	folder.Parent = workspace
+	table.insert(extras, folder)
+
+	local function newPart(shape, size, color)
+		local part = Instance.new("Part")
+		part.Shape = shape
+		part.Size = size
+		part.Color = color
+		part.Material = Enum.Material.SmoothPlastic
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Parent = folder
+		return part
+	end
+
+	local size = torso.Size
+	local legs = if humanoid.RigType == Enum.HumanoidRigType.R15 then humanoid.HipHeight else 2
+	local length = (size.Y + legs) * 0.88
+	-- Sit on the real shoulders: some avatars have a torso mesh taller than them.
+	local joint = torso:FindFirstChild("RightShoulderRigAttachment")
+	local shoulderX = if joint then math.abs(joint.Position.X) * 0.72 else size.X * 0.34
+	local shoulderY = if joint then math.min(joint.Position.Y + size.Y * 0.14, size.Y / 2) else size.Y / 2
+	local top, back = shoulderY + 0.05, size.Z / 2 + 0.12
+	local strips = {}
+	for column = 1, CAPE_COLUMNS do
+		strips[column] = {}
+		for row = 1, CAPE_ROWS do
+			strips[column][row] = newPart(Enum.PartType.Block, Vector3.one, if column % 2 == 1 then CAPE_GOLD else CAPE_SHADE)
+		end
+	end
+	local drape = {} -- cloth over each shoulder with a round clasp in front
+	for side = -1, 1, 2 do
+		table.insert(drape, {
+			part = newPart(Enum.PartType.Block, Vector3.new(size.X * 0.26, 0.12, size.Z + 0.3), CAPE_GOLD),
+			offset = CFrame.new(side * shoulderX, shoulderY + 0.05, 0.03) * CFrame.Angles(0, 0, -side * 0.2),
+		})
+		table.insert(drape, {
+			part = newPart(Enum.PartType.Ball, Vector3.one * 0.28, CAPE_GOLD),
+			offset = CFrame.new(side * shoulderX, shoulderY - 0.04, -size.Z / 2 - 0.1),
+		})
+	end
+
+	local velocity = Vector3.zero -- smoothed, so the cloth lags behind the body
+	return function(dt, onPodium)
+		local frame = torso.CFrame
+		local moving = rootPart.CFrame:VectorToObjectSpace(rootPart.AssemblyLinearVelocity)
+		velocity = velocity:Lerp(moving, math.clamp(dt * 6, 0, 1))
+		local now = os.clock()
+		local speed = math.clamp(-velocity.Z / 22, -0.1, 1)
+		local lift = math.rad((if onPodium then 20 else 13) + 48 * speed)
+		local flow = (if onPodium then -1.3 else -0.35) - math.clamp(velocity.X / 22, -1, 1) * 1.2
+		local flutter = 0.1 + 0.12 * math.abs(speed)
+
+		local function node(column, row)
+			local s = row / CAPE_ROWS
+			local across = (column - 0.5) / CAPE_COLUMNS - 0.5
+			local wave = math.sin(now * (2.4 + 5 * math.abs(speed)) - s * 4 + column * 0.9) * flutter * s
+			local fold = if column % 2 == 1 then 0.1 * s else 0
+			return frame * Vector3.new(
+				across * size.X * (0.95 + 0.85 * s) + flow * s ^ 1.6 + wave * 0.5,
+				top - length * s * math.cos(lift),
+				back + length * s * math.sin(lift) + fold + wave
+			)
+		end
+
+		for column, rows in strips do
+			local from = node(column, 0)
+			for row, part in rows do
+				local to = node(column, row)
+				local width = size.X * (0.95 + 0.85 * (row - 0.5) / CAPE_ROWS) / CAPE_COLUMNS * 1.18
+				part.Size = Vector3.new(width, (to - from).Magnitude + 0.1, 0.09)
+				local up = (from - to).Unit
+				local right = frame.RightVector
+				part.CFrame = CFrame.fromMatrix((from + to) / 2, (right - up * right:Dot(up)).Unit, up)
+				from = to
+			end
+		end
+		for _, item in drape do
+			item.part.CFrame = frame * item.offset
+		end
+	end
+end
+
 local function clearEntry(character)
 	local entry = active[character]
 	if entry then
@@ -153,7 +256,7 @@ local function buildEntry(character, pose)
 			buildSparkle(character, def.Sparkle, extras)
 		end
 	end
-	return { pose = pose, joints = joints, extras = extras, added = added, weight = 0 }
+	return { pose = pose, joints = joints, extras = extras, added = added, weight = 0, wantsCape = def.Cape == true }
 end
 
 -- PreSimulation runs after the Animator, so these transforms win the frame.
@@ -192,6 +295,20 @@ RunService.PreSimulation:Connect(function(dt)
 					end
 					joint.Transform = if entry.weight >= 1 then transform else joint.Transform:Lerp(transform, entry.weight)
 				end
+			end
+		end
+	end
+end)
+
+-- Capes follow the finished pose, so they move after the physics step.
+RunService.PreRender:Connect(function(dt)
+	for character, entry in active do
+		if entry.wantsCape and character.Parent then
+			if not entry.cape then -- retried until the torso has loaded
+				entry.cape = buildCape(character, entry.extras)
+			end
+			if entry.cape then
+				entry.cape(dt, string.sub(entry.pose, -7) == "/podium")
 			end
 		end
 	end
