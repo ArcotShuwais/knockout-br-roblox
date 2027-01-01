@@ -3154,8 +3154,9 @@ local function tryAbility()
 		return
 	end
 	-- One-time use: the server spends the charge when the ability fires and
-	-- says so with the "Ability" effect. If nobody is in range it is kept.
-	requestAbility:FireServer()
+	-- says so with the "Ability" effect. Dash Strike goes the way we face.
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	requestAbility:FireServer(root and root.CFrame.LookVector or nil)
 end
 
 shoveButton.Activated:Connect(tryShove)
@@ -3555,7 +3556,7 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 					ClientFx.shake(0.3, 0.22)
 				end
 			end
-			-- Turn to face the rival the ability was aimed at, so a pulled rival
+			-- Turn to face the way the ability went (or was aimed), so a pulled rival
 			-- ends up in front of you, inside the SHOVE cone.
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root and typeof(message.aim) == "Vector3" then
@@ -3567,9 +3568,9 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 		end
 	elseif kind == "AbilityNoTarget" then
 		if message.userId == player.UserId then
-			-- Nobody in range: the charge is kept. Show a clear cue.
+			-- Nobody in range (or at the rim facing out): the charge is kept. Show a clear cue.
 			-- White, because the ability colours blend into the arena rings.
-			showToast("NO TARGET IN RANGE", COLOR_WHITE, 1.1)
+			showToast(if message.reason == "edge" then "TOO CLOSE TO THE EDGE" else "NO TARGET IN RANGE", COLOR_WHITE, 1.1)
 			ClientFx.play("Tick", 0.6, 0.7)
 		end
 	elseif kind == "AbilityImpact" then

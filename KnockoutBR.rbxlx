@@ -198,14 +198,15 @@ Config.Orbs = {
 -- Picking up an orb gives you ONE extra 1-tap button next to SHOVE, in that
 -- ability's colour and emblem. Every ability is ONE-TIME USE: tapping it
 -- spends the charge, the button disappears, and you need another orb. The orb
--- respawn is the only limit. If nobody is in range the ability is not used up.
--- Every ability aims at the nearest rival in range, not at where you face.
+-- respawn is the only limit. Dash Strike always works and goes the way you face.
+-- The other three aim at the nearest rival in range, not at where you face, and
+-- are not used up if nobody is in range.
 -- Every ability also has BotRange: bots only try it when a rival is that close.
 -- ============================================================================
 Config.Abilities = {
 	Order = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
 
-	-- Dash Strike: a short, flat lunge toward the nearest rival. No lift and
+	-- Dash Strike: a short, flat dash the way you face, rivals or not. No lift and
 	-- no self knockback. Hard-stops before the arena edge so it can never throw
 	-- you into the void. Hits rivals you pass.
 	DashStrike = {
@@ -214,12 +215,14 @@ Config.Abilities = {
 		Glyph = "dashfist",
 		Color = Color3.fromRGB(30, 135, 255),
 		Sound = "Dash",
-		AimRange = 12, -- studs: nearest rival you can aim at (Distance + HitRadius, so the lunge always reaches)
+		AimRange = 12, -- studs: bots only dash at a rival this close (Distance + HitRadius, so it always reaches)
 		AimVertical = 8, -- studs above/below you that can be aimed at
 		Distance = 8, -- studs you travel (was 34: short lunge)
 		Duration = 0.2, -- seconds the lunge lasts (8 / 0.2 = 40 studs/s, was 155)
 		HitGrace = 0.15, -- seconds after the lunge that still count as a hit (covers network lag)
 		EdgeMargin = 5, -- studs inside the floor's current edge where the lunge hard-stops
+		WarnedMargin = 1.5, -- studs before a red (about to fall) ring where a dash from inside stops
+		EdgeBrake = 0.2, -- seconds the dasher stands still after a dash that an edge cut short
 		HitRadius = 4, -- studs around you that knock rivals aside
 		HitHeight = 8, -- studs above/below you that still get hit
 		Knockback = 62, -- sideways push on rivals you pass
@@ -924,17 +927,16 @@ return Config
 	Config.Orbs.AbilityCycle). A fighter holds at most ONE ability at a time
 	(fighter.ability). Picking up another orb swaps it.
 
-	  1. DashStrike  - short low lunge toward the nearest rival, knock aside anyone in the path.
+	  1. DashStrike  - short low dash the way you face, knock aside anyone in the path.
 	  2. GroundSlam  - hop up, smash down, blast everyone nearby outward.
 	  3. TornadoPush - send a wide wind wall toward the nearest rival that sweeps everyone it touches.
 	  4. MagnetPull  - yank the nearest rival to your feet, then SHOVE.
 
 	Every ability is ONE-TIME USE: a successful tap spends the charge
 	(fighter.ability becomes nil), the HUD button disappears, and the player
-	must grab another orb. If nobody is in range the ability is NOT used up.
-
-	Every ability aims at the nearest valid rival in range, not at wherever the
-	player happens to face. Slope: none.
+	must grab another orb. Dash Strike always works, rivals or not. The other
+	three are NOT used up if nobody is in range, and they aim at the nearest
+	valid rival in range, not at wherever the player happens to face.
 
 	The server runs every ability. It checks the fighter and the stun state, and
 	it does every hit check. Knockback always goes through ShoveService.launch /
@@ -1051,33 +1053,61 @@ local function startDashStrike(fighter, fighters, _now)
 	local cfg = A.DashStrike
 	local root = fighter.root
 	local origin = root.Position
-	local forward = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
-
-	-- Aim at the nearest rival in range; never fire into empty space.
-	local hit = findNearest(fighters, origin, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
-	if not hit then
-		return false
+	-- Players dash the way they face. Their own client reports it (already checked
+	-- by RoundManager), because the server sees a quick turn late.
+	local facing = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+	local direction = ShoveService.flatDirection(fighter.requestedAim or facing, facing)
+	local reach = cfg.HitRadius + Shove.TargetRadius
+	local hit = nil
+	if fighter.isBot then
+		-- Bots only dash at a rival, never into empty space.
+		hit = findNearest(fighters, origin, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
+		if not hit then
+			return false
+		end
+		direction = ShoveService.flatDirection(hit.flat, facing)
 	end
-	local direction = ShoveService.flatDirection(hit.flat, forward)
 
 	-- How far we may go before the floor's current edge. Worked out up front, so
 	-- the stop does not depend on how late the server sees a player move.
-	local center = Config.Arena.Center
+	local fromCenter = origin - Config.Arena.Center
 	local maxRadius = Arena.getFloorRadius() - cfg.EdgeMargin
-	local travel = math.min(cfg.Distance, distanceToEdge(origin - center, direction, maxRadius))
-	if hit.distance > travel + cfg.HitRadius + Shove.TargetRadius then
-		return false -- the edge is in the way: the lunge could not reach them
+	local warnedEdge = Arena.getWarnedRingRadius()
+	if warnedEdge and Vector3.new(fromCenter.X, 0, fromCenter.Z).Magnitude < warnedEdge then
+		maxRadius = math.min(maxRadius, warnedEdge - cfg.WarnedMargin) -- never onto a ring that is about to fall
+	end
+	local room = distanceToEdge(fromCenter, direction, maxRadius)
+	local travel = math.min(cfg.Distance, room)
+	if hit and hit.distance > travel + reach then
+		return false -- the edge is in the way: the bot could not reach them
+	end
+	if travel < 1 and not findNearest(fighters, origin, cfg.HitRadius, cfg.HitHeight, Shove.TargetRadius, fighter) then
+		return false, "edge" -- already at the rim facing out: nowhere safe to go, keep the charge
 	end
 
-	-- Short, flat lunge: no upward lift, no self knockback, stays on its feet.
+	-- Short, flat dash: no upward lift, no self knockback, stays on its feet.
+	-- Cut short by the edge? Then also stand still for a moment, so neither the
+	-- dash speed nor a held run key carries the dasher over it.
 	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
 	local duration = math.max(travel / speed, 0.03)
+	local brake = if room < cfg.Distance then cfg.EdgeBrake else 0
 	local velocity = if travel > 0.5 then direction * speed else Vector3.zero
-	if not ShoveService.launch(fighter, velocity, duration, 0, true) then
+	if not ShoveService.launch(fighter, velocity, duration + brake, 0, true) then
 		return false
 	end
 	fighter.abilityAim = direction
 	local token = fighter.knockToken
+	local push = root:FindFirstChild("LaunchVelocity")
+	if push then
+		push:SetAttribute("MaxRadius", maxRadius) -- the player's own DashGuard holds this line too
+	end
+	if brake > 0 then
+		task.delay(duration, function()
+			if push and push.Parent and fighter.knockToken == token then
+				push.VectorVelocity = Vector3.zero
+			end
+		end)
+	end
 
 	task.spawn(function()
 		local startedAt = os.clock()
@@ -1416,7 +1446,7 @@ end
 -- ============================================================================
 
 -- Try to use "fighter"'s held ability.
--- Returns: success (boolean), abilityId, reason ("noTarget" when nobody is in range)
+-- Returns: success (boolean), abilityId, reason ("noTarget" = nobody in range, "edge" = no safe room to dash)
 function Abilities.use(fighter, fighters)
 	if not ShoveService.isTargetable(fighter) then
 		return false, nil
@@ -1434,9 +1464,9 @@ function Abilities.use(fighter, fighters)
 	end
 
 	fighter.abilityAim = nil -- set by the abilities that aim one way
-	local started = false
+	local started, reason = false, nil
 	if abilityId == "DashStrike" then
-		started = startDashStrike(fighter, fighters, os.clock())
+		started, reason = startDashStrike(fighter, fighters, os.clock())
 	elseif abilityId == "GroundSlam" then
 		started = startGroundSlam(fighter, fighters, os.clock())
 	elseif abilityId == "TornadoPush" then
@@ -1446,7 +1476,7 @@ function Abilities.use(fighter, fighters)
 	end
 
 	if not started then
-		return false, abilityId, "noTarget" -- keep the charge
+		return false, abilityId, reason or "noTarget" -- keep the charge
 	end
 
 	-- One-time use: the charge is spent and the button goes away until the
@@ -2765,6 +2795,14 @@ function Arena.getFloorRadius()
 		return 0
 	end
 	return A.CoreRadius + remainingOuter * A.TileDepth
+end
+
+-- Inner radius of the ring that is flashing red right now, or nil if none is.
+function Arena.getWarnedRingRadius()
+	if not warning or warning.ring < 1 then
+		return nil
+	end
+	return A.CoreRadius + (warning.ring - 1) * A.TileDepth
 end
 
 -- Top-surface centres of every tile on one ring. Power Orbs stand on these.
@@ -6718,10 +6756,11 @@ performAbility = function(fighter)
 
 	local ok, abilityId, reason = Abilities.use(fighter, fighters)
 	if not ok or not abilityId then
-		if reason == "noTarget" and abilityId then
-			-- Nobody in range: the charge is kept, tell the player.
+		if reason and abilityId then
+			-- Nobody in range, or no safe room to dash: the charge is kept, tell the player.
 			sendFx({
 				kind = "AbilityNoTarget",
+				reason = reason,
 				userId = fighter.userId,
 				ability = abilityId,
 			})
@@ -7120,7 +7159,8 @@ function RoundManager.init(remotes)
 	end)
 
 	-- A player tapped the Power Orb ability button. The server decides if it counts.
-	Remotes.RequestAbility.OnServerEvent:Connect(function(player)
+	-- "look" is the way the player faces on their own screen (only Dash Strike uses it).
+	Remotes.RequestAbility.OnServerEvent:Connect(function(player, look)
 		if phase ~= "Active" then
 			return
 		end
@@ -7128,7 +7168,13 @@ function RoundManager.init(remotes)
 		if not fighter or not fighter.alive then
 			return
 		end
+		-- Only a sane, roughly unit-length direction is accepted (this also drops NaN).
+		fighter.requestedAim = nil
+		if typeof(look) == "Vector3" and look.Magnitude > 0.5 and look.Magnitude < 1.5 then
+			fighter.requestedAim = look
+		end
 		performAbility(fighter)
+		fighter.requestedAim = nil
 	end)
 
 	-- Lobby teleport pad button toggle (works on both phones and desktop).
@@ -9238,6 +9284,79 @@ end)
           </Properties>
         </Item>
         <Item class="LocalScript" referent="23">
+          <Properties>
+            <string name="Name">DashGuard</string>
+            <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - DashGuard (LocalScript)
+	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.DashGuard
+
+	Stops your own Dash Strike at the arena edge. The server plans every dash,
+	but it sees a player's position late, so on a slow connection its stop could
+	come too far out. Your own device moves your character and knows exactly where
+	it is, so it holds the line too.
+
+	The server writes the limit on the dash push (LaunchVelocity attribute
+	"MaxRadius", studs from the arena centre). While the dash runs, and for
+	EdgeBrake seconds after it, any OUTWARD speed at that line is removed.
+	Moving inward or along the edge is never touched.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local CENTER = Config.Arena.Center
+local EDGE_BRAKE = Config.Abilities.DashStrike.EdgeBrake
+
+local player = Players.LocalPlayer
+local maxRadius = nil
+local guardUntil = 0
+
+local function withoutOutward(velocity, outward)
+	local speed = velocity:Dot(outward)
+	return if speed > 0 then velocity - outward * speed else velocity
+end
+
+RunService.PreSimulation:Connect(function(dt)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+
+	local push = root:FindFirstChild("LaunchVelocity")
+	local limit = push and push:GetAttribute("MaxRadius")
+	if limit then
+		maxRadius = limit
+		guardUntil = os.clock() + EDGE_BRAKE
+	elseif push then
+		guardUntil = 0 -- hit by a rival: knockback must work normally
+	end
+	if not maxRadius or os.clock() > guardUntil then
+		maxRadius = nil
+		return
+	end
+
+	local flat = (root.Position - CENTER) * Vector3.new(1, 0, 1)
+	if flat.Magnitude < 0.1 then
+		return
+	end
+	local outward = flat.Unit
+	local velocity = root.AssemblyLinearVelocity
+	local speed = math.max(velocity:Dot(outward), if limit then push.VectorVelocity:Dot(outward) else 0)
+	-- Look two frames ahead, so the line is not crossed between two checks.
+	if speed > 0 and flat.Magnitude + speed * dt * 2 >= maxRadius then
+		if limit then
+			push.VectorVelocity = withoutOutward(push.VectorVelocity, outward)
+		end
+		root.AssemblyLinearVelocity = withoutOutward(velocity, outward)
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="24">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -12396,8 +12515,9 @@ local function tryAbility()
 		return
 	end
 	-- One-time use: the server spends the charge when the ability fires and
-	-- says so with the "Ability" effect. If nobody is in range it is kept.
-	requestAbility:FireServer()
+	-- says so with the "Ability" effect. Dash Strike goes the way we face.
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	requestAbility:FireServer(root and root.CFrame.LookVector or nil)
 end
 
 shoveButton.Activated:Connect(tryShove)
@@ -12797,7 +12917,7 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 					ClientFx.shake(0.3, 0.22)
 				end
 			end
-			-- Turn to face the rival the ability was aimed at, so a pulled rival
+			-- Turn to face the way the ability went (or was aimed), so a pulled rival
 			-- ends up in front of you, inside the SHOVE cone.
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root and typeof(message.aim) == "Vector3" then
@@ -12809,9 +12929,9 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 		end
 	elseif kind == "AbilityNoTarget" then
 		if message.userId == player.UserId then
-			-- Nobody in range: the charge is kept. Show a clear cue.
+			-- Nobody in range (or at the rim facing out): the charge is kept. Show a clear cue.
 			-- White, because the ability colours blend into the arena rings.
-			showToast("NO TARGET IN RANGE", COLOR_WHITE, 1.1)
+			showToast(if message.reason == "edge" then "TOO CLOSE TO THE EDGE" else "NO TARGET IN RANGE", COLOR_WHITE, 1.1)
 			ClientFx.play("Tick", 0.6, 0.7)
 		end
 	elseif kind == "AbilityImpact" then
@@ -13000,7 +13120,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="24">
+        <Item class="LocalScript" referent="25">
           <Properties>
             <string name="Name">PoseClient</string>
             <string name="Source"><![CDATA[--[[
@@ -13324,7 +13444,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="25">
+  <Item class="Workspace" referent="26">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

@@ -388,10 +388,11 @@ performAbility = function(fighter)
 
 	local ok, abilityId, reason = Abilities.use(fighter, fighters)
 	if not ok or not abilityId then
-		if reason == "noTarget" and abilityId then
-			-- Nobody in range: the charge is kept, tell the player.
+		if reason and abilityId then
+			-- Nobody in range, or no safe room to dash: the charge is kept, tell the player.
 			sendFx({
 				kind = "AbilityNoTarget",
+				reason = reason,
 				userId = fighter.userId,
 				ability = abilityId,
 			})
@@ -790,7 +791,8 @@ function RoundManager.init(remotes)
 	end)
 
 	-- A player tapped the Power Orb ability button. The server decides if it counts.
-	Remotes.RequestAbility.OnServerEvent:Connect(function(player)
+	-- "look" is the way the player faces on their own screen (only Dash Strike uses it).
+	Remotes.RequestAbility.OnServerEvent:Connect(function(player, look)
 		if phase ~= "Active" then
 			return
 		end
@@ -798,7 +800,13 @@ function RoundManager.init(remotes)
 		if not fighter or not fighter.alive then
 			return
 		end
+		-- Only a sane, roughly unit-length direction is accepted (this also drops NaN).
+		fighter.requestedAim = nil
+		if typeof(look) == "Vector3" and look.Magnitude > 0.5 and look.Magnitude < 1.5 then
+			fighter.requestedAim = look
+		end
 		performAbility(fighter)
+		fighter.requestedAim = nil
 	end)
 
 	-- Lobby teleport pad button toggle (works on both phones and desktop).

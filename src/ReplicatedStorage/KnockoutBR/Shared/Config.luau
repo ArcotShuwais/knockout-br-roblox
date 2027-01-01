@@ -182,14 +182,15 @@ Config.Orbs = {
 -- Picking up an orb gives you ONE extra 1-tap button next to SHOVE, in that
 -- ability's colour and emblem. Every ability is ONE-TIME USE: tapping it
 -- spends the charge, the button disappears, and you need another orb. The orb
--- respawn is the only limit. If nobody is in range the ability is not used up.
--- Every ability aims at the nearest rival in range, not at where you face.
+-- respawn is the only limit. Dash Strike always works and goes the way you face.
+-- The other three aim at the nearest rival in range, not at where you face, and
+-- are not used up if nobody is in range.
 -- Every ability also has BotRange: bots only try it when a rival is that close.
 -- ============================================================================
 Config.Abilities = {
 	Order = { "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" },
 
-	-- Dash Strike: a short, flat lunge toward the nearest rival. No lift and
+	-- Dash Strike: a short, flat dash the way you face, rivals or not. No lift and
 	-- no self knockback. Hard-stops before the arena edge so it can never throw
 	-- you into the void. Hits rivals you pass.
 	DashStrike = {
@@ -198,12 +199,14 @@ Config.Abilities = {
 		Glyph = "dashfist",
 		Color = Color3.fromRGB(30, 135, 255),
 		Sound = "Dash",
-		AimRange = 12, -- studs: nearest rival you can aim at (Distance + HitRadius, so the lunge always reaches)
+		AimRange = 12, -- studs: bots only dash at a rival this close (Distance + HitRadius, so it always reaches)
 		AimVertical = 8, -- studs above/below you that can be aimed at
 		Distance = 8, -- studs you travel (was 34: short lunge)
 		Duration = 0.2, -- seconds the lunge lasts (8 / 0.2 = 40 studs/s, was 155)
 		HitGrace = 0.15, -- seconds after the lunge that still count as a hit (covers network lag)
 		EdgeMargin = 5, -- studs inside the floor's current edge where the lunge hard-stops
+		WarnedMargin = 1.5, -- studs before a red (about to fall) ring where a dash from inside stops
+		EdgeBrake = 0.2, -- seconds the dasher stands still after a dash that an edge cut short
 		HitRadius = 4, -- studs around you that knock rivals aside
 		HitHeight = 8, -- studs above/below you that still get hit
 		Knockback = 62, -- sideways push on rivals you pass

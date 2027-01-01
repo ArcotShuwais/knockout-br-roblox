@@ -1303,6 +1303,14 @@ function Arena.getFloorRadius()
 	return A.CoreRadius + remainingOuter * A.TileDepth
 end
 
+-- Inner radius of the ring that is flashing red right now, or nil if none is.
+function Arena.getWarnedRingRadius()
+	if not warning or warning.ring < 1 then
+		return nil
+	end
+	return A.CoreRadius + (warning.ring - 1) * A.TileDepth
+end
+
 -- Top-surface centres of every tile on one ring. Power Orbs stand on these.
 function Arena.getRingTileCenters(ringIndex)
 	return ringCenters[ringIndex]

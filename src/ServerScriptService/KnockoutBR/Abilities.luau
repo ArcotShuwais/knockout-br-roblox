@@ -6,17 +6,16 @@
 	Config.Orbs.AbilityCycle). A fighter holds at most ONE ability at a time
 	(fighter.ability). Picking up another orb swaps it.
 
-	  1. DashStrike  - short low lunge toward the nearest rival, knock aside anyone in the path.
+	  1. DashStrike  - short low dash the way you face, knock aside anyone in the path.
 	  2. GroundSlam  - hop up, smash down, blast everyone nearby outward.
 	  3. TornadoPush - send a wide wind wall toward the nearest rival that sweeps everyone it touches.
 	  4. MagnetPull  - yank the nearest rival to your feet, then SHOVE.
 
 	Every ability is ONE-TIME USE: a successful tap spends the charge
 	(fighter.ability becomes nil), the HUD button disappears, and the player
-	must grab another orb. If nobody is in range the ability is NOT used up.
-
-	Every ability aims at the nearest valid rival in range, not at wherever the
-	player happens to face. Slope: none.
+	must grab another orb. Dash Strike always works, rivals or not. The other
+	three are NOT used up if nobody is in range, and they aim at the nearest
+	valid rival in range, not at wherever the player happens to face.
 
 	The server runs every ability. It checks the fighter and the stun state, and
 	it does every hit check. Knockback always goes through ShoveService.launch /
@@ -133,33 +132,61 @@ local function startDashStrike(fighter, fighters, _now)
 	local cfg = A.DashStrike
 	local root = fighter.root
 	local origin = root.Position
-	local forward = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
-
-	-- Aim at the nearest rival in range; never fire into empty space.
-	local hit = findNearest(fighters, origin, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
-	if not hit then
-		return false
+	-- Players dash the way they face. Their own client reports it (already checked
+	-- by RoundManager), because the server sees a quick turn late.
+	local facing = ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0))
+	local direction = ShoveService.flatDirection(fighter.requestedAim or facing, facing)
+	local reach = cfg.HitRadius + Shove.TargetRadius
+	local hit = nil
+	if fighter.isBot then
+		-- Bots only dash at a rival, never into empty space.
+		hit = findNearest(fighters, origin, cfg.AimRange, cfg.AimVertical, Shove.TargetRadius, fighter)
+		if not hit then
+			return false
+		end
+		direction = ShoveService.flatDirection(hit.flat, facing)
 	end
-	local direction = ShoveService.flatDirection(hit.flat, forward)
 
 	-- How far we may go before the floor's current edge. Worked out up front, so
 	-- the stop does not depend on how late the server sees a player move.
-	local center = Config.Arena.Center
+	local fromCenter = origin - Config.Arena.Center
 	local maxRadius = Arena.getFloorRadius() - cfg.EdgeMargin
-	local travel = math.min(cfg.Distance, distanceToEdge(origin - center, direction, maxRadius))
-	if hit.distance > travel + cfg.HitRadius + Shove.TargetRadius then
-		return false -- the edge is in the way: the lunge could not reach them
+	local warnedEdge = Arena.getWarnedRingRadius()
+	if warnedEdge and Vector3.new(fromCenter.X, 0, fromCenter.Z).Magnitude < warnedEdge then
+		maxRadius = math.min(maxRadius, warnedEdge - cfg.WarnedMargin) -- never onto a ring that is about to fall
+	end
+	local room = distanceToEdge(fromCenter, direction, maxRadius)
+	local travel = math.min(cfg.Distance, room)
+	if hit and hit.distance > travel + reach then
+		return false -- the edge is in the way: the bot could not reach them
+	end
+	if travel < 1 and not findNearest(fighters, origin, cfg.HitRadius, cfg.HitHeight, Shove.TargetRadius, fighter) then
+		return false, "edge" -- already at the rim facing out: nowhere safe to go, keep the charge
 	end
 
-	-- Short, flat lunge: no upward lift, no self knockback, stays on its feet.
+	-- Short, flat dash: no upward lift, no self knockback, stays on its feet.
+	-- Cut short by the edge? Then also stand still for a moment, so neither the
+	-- dash speed nor a held run key carries the dasher over it.
 	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
 	local duration = math.max(travel / speed, 0.03)
+	local brake = if room < cfg.Distance then cfg.EdgeBrake else 0
 	local velocity = if travel > 0.5 then direction * speed else Vector3.zero
-	if not ShoveService.launch(fighter, velocity, duration, 0, true) then
+	if not ShoveService.launch(fighter, velocity, duration + brake, 0, true) then
 		return false
 	end
 	fighter.abilityAim = direction
 	local token = fighter.knockToken
+	local push = root:FindFirstChild("LaunchVelocity")
+	if push then
+		push:SetAttribute("MaxRadius", maxRadius) -- the player's own DashGuard holds this line too
+	end
+	if brake > 0 then
+		task.delay(duration, function()
+			if push and push.Parent and fighter.knockToken == token then
+				push.VectorVelocity = Vector3.zero
+			end
+		end)
+	end
 
 	task.spawn(function()
 		local startedAt = os.clock()
@@ -498,7 +525,7 @@ end
 -- ============================================================================
 
 -- Try to use "fighter"'s held ability.
--- Returns: success (boolean), abilityId, reason ("noTarget" when nobody is in range)
+-- Returns: success (boolean), abilityId, reason ("noTarget" = nobody in range, "edge" = no safe room to dash)
 function Abilities.use(fighter, fighters)
 	if not ShoveService.isTargetable(fighter) then
 		return false, nil
@@ -516,9 +543,9 @@ function Abilities.use(fighter, fighters)
 	end
 
 	fighter.abilityAim = nil -- set by the abilities that aim one way
-	local started = false
+	local started, reason = false, nil
 	if abilityId == "DashStrike" then
-		started = startDashStrike(fighter, fighters, os.clock())
+		started, reason = startDashStrike(fighter, fighters, os.clock())
 	elseif abilityId == "GroundSlam" then
 		started = startGroundSlam(fighter, fighters, os.clock())
 	elseif abilityId == "TornadoPush" then
@@ -528,7 +555,7 @@ function Abilities.use(fighter, fighters)
 	end
 
 	if not started then
-		return false, abilityId, "noTarget" -- keep the charge
+		return false, abilityId, reason or "noTarget" -- keep the charge
 	end
 
 	-- One-time use: the charge is spent and the button goes away until the
