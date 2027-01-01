@@ -5,6 +5,7 @@
 	Everything you see and hear from the Chaos Actions (Config.Robux.Actions):
 	  * the server-wide banner, for example "Ana triggered METEOR SHOWER!"
 	  * the small REVIVE quick-buy button above the spectate bar
+	  * the 2x COINS timer beside the coin pill (Config.Boosts.DoubleCoins)
 	  * the effects: nuke blast, meteors with their warning rings, the tornado
 
 	Drawing only. ActionService on the server decides what fires, who gets hit and
@@ -27,8 +28,10 @@ local hud = player:WaitForChild("PlayerGui"):WaitForChild("KnockoutHUD")
 local spectateBar = hud:WaitForChild("SpectateBar")
 
 local defs = {}
-for _, def in Config.Robux.Actions do
-	defs[def.Id] = def
+for _, list in { Config.Robux.Actions, Config.Robux.Boosts } do
+	for _, def in list do
+		defs[def.Id] = def
+	end
 end
 
 -- ============================================================================
@@ -109,6 +112,49 @@ remotes:WaitForChild("RoundState").OnClientEvent:Connect(function(info)
 	local held = info.heldActions and info.heldActions.revive
 	reviveButton.Visible = info.canRevive == true and not held and reviveDef.ProductId ~= 0
 end)
+
+-- ============================================================================
+-- 2x Coins Server Boost timer. The server sets one Workspace attribute; this
+-- counts down from it once a second and sleeps when no boost is running.
+-- ============================================================================
+
+local boostPill = Instance.new("TextLabel")
+boostPill.Name = "CoinBoostTimer"
+boostPill.AnchorPoint = Vector2.new(1, 0.5)
+boostPill.Position = UDim2.new(0, -6, 0.5, 0)
+boostPill.Size = UDim2.new(0, 84, 1, 0)
+boostPill.BackgroundColor3 = defs.coins2x.Color
+boostPill.BorderSizePixel = 0
+boostPill.Font = Enum.Font.GothamBlack
+boostPill.TextColor3 = Color3.fromRGB(44, 28, 0)
+boostPill.TextSize = 14
+boostPill.Visible = false
+boostPill.Parent = hud:WaitForChild("CoinBar")
+local boostCorner = Instance.new("UICorner")
+boostCorner.CornerRadius = UDim.new(0.5, 0)
+boostCorner.Parent = boostPill
+
+local boostTicking = false
+local function tickBoost()
+	if boostTicking then
+		return -- already counting; it reads the new end time by itself
+	end
+	boostTicking = true
+	while true do
+		local left = (Workspace:GetAttribute("CoinBoostEnds") or 0) - Workspace:GetServerTimeNow()
+		if left <= 0 then
+			break
+		end
+		local seconds = math.ceil(left)
+		boostPill.Text = string.format("2x  %d:%02d", seconds // 60, seconds % 60)
+		boostPill.Visible = true
+		task.wait(math.min(1, left))
+	end
+	boostPill.Visible = false
+	boostTicking = false
+end
+Workspace:GetAttributeChangedSignal("CoinBoostEnds"):Connect(tickBoost)
+task.spawn(tickBoost)
 
 -- ============================================================================
 -- World effects

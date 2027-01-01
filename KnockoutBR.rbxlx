@@ -502,9 +502,8 @@ Config.Sounds = {
 -- equipped cosmetic per reward Type are saved too. Every claim is checked on
 -- the server.
 --
--- Two IDs to fill in later (both 0 = not for sale yet):
+-- The pass ID (0 = not for sale yet). The tier skip product is in Config.Robux:
 --   PremiumGamePassId  - the "Season 1 Premium Pass" GamePass (249 Robux)
---   TierSkipProductId  - optional Developer Product for a tier skip (reserved)
 -- With PremiumGamePassId = 0 nobody owns Premium and the panel shows the
 -- Premium track as "SOON". With a real ID the pass checks ownership on join
 -- and listens to PromptGamePassPurchaseFinished.
@@ -514,7 +513,6 @@ Config.BattlePass = {
 	SeasonName = "Season 1: Shove Off!",
 	PremiumGamePassId = 2136138874, -- Season 1 Premium Pass
 	PremiumPriceRobux = 249,
-	TierSkipProductId = 0,
 
 	-- Permanent Premium Pass perks (GamePass owners only, checked on join).
 	-- Applied on the server inside the existing award functions:
@@ -834,6 +832,8 @@ Config.Poses = {
 --     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
 --   Developer Products (repeatable, Chaos Actions): the five Action... lines below.
 --     See README section 14.
+--   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -850,6 +850,13 @@ Config.Robux = {
 	ActionMeteorShowerProductId = 3757907316, -- "Meteor Shower" (99 Robux)
 	ActionMegaTornadoProductId = 3757907834, -- "Mega Tornado" (59 Robux)
 	ActionCollapseRingProductId = 3757908549, -- "Collapse Outer Ring" (99 Robux)
+
+	-- Boosts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
+	-- While an ID is 0 its button says "Coming soon".
+	BoostTierSkipProductId = 0, -- PLACEHOLDER - "Skip 1 Battle Pass Tier" (49 Robux)
+	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
+	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
+	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -912,6 +919,15 @@ Config.Robux = {
 		{ Id = "tornado", Title = "Mega Tornado", Name = "MEGA TORNADO", RobuxPrice = 59, Color = Color3.fromRGB(70, 205, 190), Info = "A giant tornado sweeps the arena for 6 s." },
 		{ Id = "collapse", Title = "Collapse Outer Ring", Name = "RING COLLAPSE", RobuxPrice = 99, Color = Color3.fromRGB(240, 70, 90), Info = "The outer ring starts crumbling right now." },
 	},
+
+	-- Boosts: repeatable Developer Products run by BoostService.
+	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
+	Boosts = {
+		{ Id = "tier", Title = "Skip 1 Pass Tier", RobuxPrice = 49, Color = Color3.fromRGB(255, 190, 50), Info = "Unlock your next Battle Pass tier right now." },
+		{ Id = "streak", Title = "Streak Saver", RobuxPrice = 29, Color = Color3.fromRGB(255, 130, 60), Info = "Missed a day? Get your login streak back." },
+		{ Id = "quests", Title = "Quest Reroll", RobuxPrice = 19, Color = Color3.fromRGB(90, 170, 255), Info = "Swap your 3 daily quests for 3 new ones." },
+		{ Id = "coins2x", Title = "2x Coins Server Boost", RobuxPrice = 99, Color = Color3.fromRGB(255, 215, 70), Info = "Everyone here earns 2x coins for 15 minutes." },
+	},
 }
 
 -- ============================================================================
@@ -960,6 +976,16 @@ Config.Actions = {
 	},
 }
 
+-- ============================================================================
+-- BOOSTS (tuning for Config.Robux.Boosts, run by BoostService)
+-- ============================================================================
+Config.Boosts = {
+	DoubleCoins = {
+		Duration = 900, -- seconds (15 minutes); a second purchase adds this much time
+		Multiplier = 2, -- on coins from knockouts, round wins, orbs and quests; never stacks
+	},
+}
+
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it
 -- appeared. Server (hits) and clients (drawing) both use this one path.
 function Config.Actions.tornadoOffset(path, t)
@@ -968,7 +994,7 @@ function Config.Actions.tornadoOffset(path, t)
 	return path.direction * (path.length * (2 * p - 1)) + side * (path.sway * math.sin(2 * math.pi * p))
 end
 
--- Link each bundle, coin pack and action to the ID fields at the top of
+-- Link each bundle, coin pack, action and boost to the ID fields at the top of
 -- Config.Robux, so Kitler only ever edits those ID lines.
 do
 	local R = Config.Robux
@@ -983,6 +1009,10 @@ do
 	R.Actions[3].ProductId = R.ActionMeteorShowerProductId
 	R.Actions[4].ProductId = R.ActionMegaTornadoProductId
 	R.Actions[5].ProductId = R.ActionCollapseRingProductId
+	R.Boosts[1].ProductId = R.BoostTierSkipProductId
+	R.Boosts[2].ProductId = R.BoostStreakSaverProductId
+	R.Boosts[3].ProductId = R.BoostQuestRerollProductId
+	R.Boosts[4].ProductId = R.BoostDoubleCoinsProductId
 end
 
 return Config
@@ -3651,6 +3681,14 @@ local passState = nil -- RemoteEvent, server -> client: { xp, claimed, premium, 
 local passAction = nil -- RemoteEvent, client -> server: ("claim", tier, track) / ("buyPremium")
 local gameFx = nil -- RemoteEvent GameFx, for the "PassXp" toast
 local thresholds = {} -- thresholds[tier] = total XP needed to reach that tier
+-- Total XP needed for each tier = the sum of XPRequired up to that tier.
+do
+	local sum = 0
+	for _, tier in BP.Tiers do
+		sum += math.floor(tier.XPRequired or 0)
+		thresholds[tier.Tier] = sum
+	end
+end
 local selected = {} -- [Player] = tier number shown in the panel (kept for later; unused by claims)
 
 -- Overhead title colours { top, bottom, outline, optional lower edge accent }, matching each title's logo.
@@ -4002,6 +4040,37 @@ function BattlePass.addXp(player, amount, reason)
 	end
 end
 
+function BattlePass.getTier(player)
+	local pass = Economy.getPass(player)
+	return if pass then currentTier(pass.xp) else 0
+end
+
+function BattlePass.canSkipTier(player)
+	local pass = Economy.getPass(player)
+	return pass ~= nil and thresholds[currentTier(pass.xp) + 1] ~= nil
+end
+
+-- Skip 1 Battle Pass Tier (BoostService): add the XP of the next tier, without the
+-- Premium bonus, so the progress inside the tier stays and exactly one tier is
+-- reached. Claims and Premium are not touched. Returns an undo function, or nil at
+-- the top tier. Does not save or yield.
+function BattlePass.skipTier(pass)
+	local tier = currentTier(pass.xp)
+	local goal = thresholds[tier + 1]
+	if not goal then
+		return nil
+	end
+	local amount = goal - (thresholds[tier] or 0)
+	local afterThat = thresholds[tier + 2]
+	if afterThat then
+		amount = math.min(amount, afterThat - 1 - pass.xp) -- never two tiers
+	end
+	pass.xp += amount
+	return function()
+		pass.xp -= amount
+	end
+end
+
 -- ============================================================================
 -- Claiming and rewards
 -- ============================================================================
@@ -4251,13 +4320,6 @@ function BattlePass.init(remotes)
 end
 
 function BattlePass.start()
-	-- Total XP needed for each tier = the sum of XPRequired up to that tier.
-	local sum = 0
-	for _, tier in BP.Tiers do
-		sum += math.floor(tier.XPRequired or 0)
-		thresholds[tier.Tier] = sum
-	end
-
 	local function setupPlayer(player)
 		selected[player] = 1
 		player.CharacterAdded:Connect(function()
@@ -4318,6 +4380,169 @@ return BattlePass
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">BoostService</string>
+          <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - BoostService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.BoostService
+
+	The four Boosts (Config.Robux.Boosts), repeatable Developer Products:
+	  * tier    - Skip 1 Battle Pass Tier: pass XP for exactly one tier.
+	  * streak  - Streak Saver: puts a broken login streak back.
+	  * quests  - Quest Reroll: 3 other daily quests for the same UTC day.
+	  * coins2x - 2x Coins Server Boost: everyone here earns double for 15 minutes.
+
+	One purchase, step by step:
+	  1. RobuxService.ProcessReceipt calls BoostService.onReceipt.
+	  2. Economy.commitBoost makes the change and records the receipt in ONE save.
+	     A receipt that was already saved does nothing again. If the save fails,
+	     everything is undone and Roblox retries the receipt later.
+	  3. The prompt is refused when a boost cannot be used (top tier reached, streak
+	     not broken). If it is paid anyway, the purchase is kept in the save and used
+	     by itself on a later join, as soon as it can do something.
+
+	There is no remote for the effects: a client can only ask for the Roblox
+	purchase prompt (ShopService "buyBoost").
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
+
+local BoostService = {}
+
+local gameFx = nil -- RemoteEvent GameFx, set by init
+
+local function banner(player, boostId, text)
+	local message = { kind = "ActionHeld", action = boostId, text = text }
+	if not gameFx then
+		return
+	elseif player == nil then
+		gameFx:FireAllClients(message)
+	elseif player.Parent then
+		gameFx:FireClient(player, message)
+	end
+end
+
+-- apply(player, data) changes the record and returns an undo function, or nil when
+-- it cannot do anything now. It must not yield.
+-- done(player) runs once, after the save. whyNot is shown when it cannot be used.
+local boosts = {
+	tier = {
+		apply = function(_, data)
+			return BattlePass.skipTier(data.pass)
+		end,
+		done = function(player)
+			BattlePass.sendState(player)
+			banner(player, "tier", string.format("TIER %d UNLOCKED! Claim it in PASS", BattlePass.getTier(player)))
+		end,
+		canUse = function(player)
+			return BattlePass.canSkipTier(player)
+		end,
+		whyNot = "YOU ALREADY HAVE THE TOP TIER",
+		kept = "TIER SKIP SAVED for a later season",
+	},
+	streak = {
+		apply = Economy.restoreStreak,
+		done = function(player)
+			local day, paid = Economy.announceStreakRestored(player)
+			banner(player, "streak", string.format("STREAK SAVED! Day %d, +%d COINS", day, paid))
+		end,
+		canUse = function(player)
+			return Economy.getBrokenStreak(player) > 0
+		end,
+		whyNot = "NOT NEEDED: your streak is not broken",
+		kept = "STREAK SAVER SAVED for your next broken streak",
+	},
+	quests = {
+		apply = Economy.rerollQuests,
+		done = function(player)
+			banner(player, "quests", "3 NEW DAILY QUESTS!")
+		end,
+	},
+	coins2x = {
+		apply = function()
+			return function() end -- only the receipt is saved; the boost belongs to the server
+		end,
+		done = function(player)
+			local cfg = Config.Boosts.DoubleCoins
+			-- A second purchase adds time. It never multiplies again.
+			local left = Economy.addCoinBoost(cfg.Duration, cfg.Multiplier)
+			Workspace:SetAttribute("CoinBoostEnds", Workspace:GetServerTimeNow() + left)
+			banner(nil, "coins2x", string.format("%s: 2x COINS for all, %d min!", player.DisplayName, math.ceil(left / 60)))
+		end,
+	},
+}
+
+-- The shop reads this to offer the Streak Saver only while it can do something.
+local function refreshPlayer(player)
+	if player.Parent then
+		local day = Economy.getBrokenStreak(player)
+		player:SetAttribute("BrokenStreak", if day > 0 then day else nil)
+	end
+end
+
+-- May the Roblox prompt open? If not, tell the player why.
+function BoostService.canBuy(player, boostId)
+	local boost = boosts[boostId]
+	if not boost then
+		return false
+	end
+	if boost.canUse and not boost.canUse(player) then
+		refreshPlayer(player)
+		banner(player, boostId, boost.whyNot)
+		return false
+	end
+	return true
+end
+
+-- A paid Developer Product receipt. Returns true only when it is durably saved,
+-- so RobuxService can answer PurchaseGranted. Yields.
+function BoostService.onReceipt(player, purchaseId, boostId)
+	local boost = boosts[boostId]
+	if not boost then
+		return false
+	end
+	local result = Economy.commitBoost(player, purchaseId, boostId, boost.apply)
+	if result == "new" then
+		boost.done(player)
+		refreshPlayer(player)
+	elseif result == "held" then
+		banner(player, boostId, boost.kept)
+	end
+	return result ~= false
+end
+
+-- Purchases that could not do anything when they were paid: try them again.
+local function useHeld(player)
+	for _, entry in table.clone(Economy.getHeldActions(player)) do
+		local boost = boosts[entry.action]
+		if boost and Economy.useHeldBoost(player, entry.id, boost.apply) then
+			boost.done(player)
+		end
+	end
+	refreshPlayer(player)
+end
+
+function BoostService.init(remotes)
+	gameFx = remotes and remotes.GameFx or nil
+	-- Set before Economy.init, so it runs after every join's daily login.
+	Economy.onLoginReady = function(player)
+		local ok, err = pcall(useHeld, player)
+		if not ok then
+			warn("[SHOVE OFF!] Held boost skipped for " .. player.Name .. ": " .. tostring(err))
+		end
+	end
+end
+
+return BoostService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">BotService</string>
           <string name="Source"><![CDATA[--[[
@@ -4854,7 +5079,7 @@ return BotService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Economy</string>
           <string name="Source"><![CDATA[--[[
@@ -4931,6 +5156,17 @@ local function applyCoinPerk(data, amount, reason)
 	return amount
 end
 
+-- 2x Coins Server Boost: one flag for the whole server, so it cannot stack.
+local coinBoostUntil = 0 -- os.clock() time
+local coinBoostMultiplier = 1
+
+local function applyCoinBoost(amount, reason)
+	if PERK_COIN_REASONS[reason] and os.clock() < coinBoostUntil then
+		return math.floor(amount * coinBoostMultiplier)
+	end
+	return amount
+end
+
 local Economy = {}
 
 local store = nil -- DataStore, or nil if it could not be opened
@@ -4979,6 +5215,9 @@ local DEFAULT_SAVE = {
 	lastLoginDay = 0,
 	streakDay = 0,
 	lastFirstWinDay = 0,
+	-- The streak day lost by missing a day, and the UTC day that was noticed (Streak Saver).
+	brokenStreak = 0,
+	brokenStreakOn = 0,
 	-- Daily quests + repeatable grind quest progress (UTC calendar day).
 	dailyQuests = nil,
 }
@@ -5111,6 +5350,8 @@ local function toSaveRecord(value)
 		lastLoginDay = 0,
 		streakDay = 0,
 		lastFirstWinDay = 0,
+		brokenStreak = 0,
+		brokenStreakOn = 0,
 		dailyQuests = nil,
 	}
 	if type(value) == "table" then
@@ -5139,6 +5380,12 @@ local function toSaveRecord(value)
 		end
 		if not isBadNumber(value.lastFirstWinDay, 1e7) then
 			record.lastFirstWinDay = math.floor(value.lastFirstWinDay)
+		end
+		if not isBadNumber(value.brokenStreak, 100) then
+			record.brokenStreak = math.floor(value.brokenStreak)
+		end
+		if not isBadNumber(value.brokenStreakOn, 1e7) then
+			record.brokenStreakOn = math.floor(value.brokenStreakOn)
 		end
 		record.dailyQuests = cleanDailyQuests(value.dailyQuests)
 	elseif type(value) == "number" then
@@ -5353,6 +5600,9 @@ local function newData()
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
 		streakDay = 0, -- 1..7 current streak day
 		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
+		brokenStreak = 0, -- streak day lost by missing a day (0 = nothing to save)
+		brokenStreakOn = 0, -- UTC day number of the join that lost it
+		loginBusy = false, -- true while the daily login is being saved
 		dailyQuests = nil, -- UTC daily 3-quest slots + repeatable quest progress
 		lastSavedStatsSig = "",
 	}
@@ -5434,6 +5684,8 @@ local function loadCoins(player, data)
 	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
 	data.streakDay = record.streakDay
 	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
+	data.brokenStreak = record.brokenStreak
+	data.brokenStreakOn = record.brokenStreakOn
 	data.dailyQuests = record.dailyQuests
 	ensureDailyQuests(player, data, utcDayNow())
 	data.loaded = true
@@ -5494,6 +5746,7 @@ local function saveNow(player, data, force)
 		tostring(data.lastLoginDay),
 		tostring(data.streakDay),
 		tostring(data.lastFirstWinDay),
+		tostring(data.brokenStreak) .. "@" .. tostring(data.brokenStreakOn),
 		questSnapshotText(data.dailyQuests),
 	}, "|")
 	if signature == data.lastSavedSig then
@@ -5517,6 +5770,8 @@ local function saveNow(player, data, force)
 		lastLoginDay = math.floor(data.lastLoginDay),
 		streakDay = math.floor(data.streakDay),
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
+		brokenStreak = math.floor(data.brokenStreak),
+		brokenStreakOn = math.floor(data.brokenStreakOn),
 		dailyQuests = cleanDailyQuests(data.dailyQuests),
 	}
 	-- SetAsync is inside pcall. Only stamp lastSavedAt/lastSavedSig after success,
@@ -5643,11 +5898,20 @@ local function processDailyLogin(player, data)
 
 	local prevLast = data.lastLoginDay
 	local prevStreak = data.streakDay
+	local prevBroken, prevBrokenOn = data.brokenStreak, data.brokenStreakOn
+	-- A missed day sends the streak back to day 1. Remember what was lost, so the
+	-- Streak Saver can bring it back today. A finished week is not a broken streak.
+	local maxDays = #(D.StreakRewards or { 25, 50, 75, 100, 125, 150, 200 })
+	local missedDay = prevLast > 0 and prevLast < today - 1
+	data.brokenStreak = if missedDay and prevStreak >= 1 and prevStreak < maxDays then prevStreak else 0
+	data.brokenStreakOn = if data.brokenStreak > 0 then today else 0
 	data.lastLoginDay = today
 	data.streakDay = nextDay
 	data.coinsTotal += reward -- login bonus, not counted in "coins this round"
 
+	data.loginBusy = true
 	local ok = saveNow(player, data, true)
+	data.loginBusy = false
 	if ok then
 		if gameFx and player.Parent then
 			gameFx:FireClient(player, {
@@ -5665,6 +5929,7 @@ local function processDailyLogin(player, data)
 		-- Save failed: roll back atomically so a later retry never double-pays or drops coins.
 		data.lastLoginDay = prevLast
 		data.streakDay = prevStreak
+		data.brokenStreak, data.brokenStreakOn = prevBroken, prevBrokenOn
 		data.coinsTotal -= reward
 	end
 end
@@ -5749,6 +6014,9 @@ local function onPlayerAdded(player)
 			end
 		elseif data.loaded then
 			pcall(processDailyLogin, player, data)
+			if Economy.onLoginReady and player.Parent then
+				Economy.onLoginReady(player) -- BoostService: purchases that waited for this
+			end
 		end
 	end)
 end
@@ -5840,13 +6108,13 @@ function Economy.init(remotes)
 	end)
 end
 
--- Returns the coins really paid (after the Premium perk).
+-- Returns the coins really paid (after the Premium perk and the 2x boost).
 local function addCoinsTo(player, data, amount, reason)
 	amount = math.floor(amount or 0)
 	if amount <= 0 or not data.loaded or data.loadFailed then
 		return 0 -- a player whose data is not safely loaded earns nothing
 	end
-	amount = applyCoinPerk(data, amount, reason)
+	amount = applyCoinBoost(applyCoinPerk(data, amount, reason), reason)
 	data.coinsTotal += amount
 	data.coinsRound += amount
 
@@ -6382,6 +6650,183 @@ function Economy.getHeldActions(player)
 	return if data and data.loaded then data.heldActions else {}
 end
 
+-- ============================================================================
+-- Boosts (see BoostService.luau)
+-- ============================================================================
+
+-- Make a paid change and record its receipt in ONE save. apply(player, data) makes
+-- the change and returns how to undo it, or nil when it cannot do anything now; the
+-- purchase is then kept in the save (heldActions) instead.
+-- Returns "new", "held", "done" (this receipt was handled before) or false (not
+-- saved: nothing changed, Roblox retries the receipt later). Yields.
+function Economy.commitBoost(player, purchaseId, boostId, apply)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while (not data.loaded or data.loginBusy) and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or data.loginBusy or not getStore() then
+		return false
+	end
+	if data.committing[purchaseId] then
+		return false -- the first call is still saving it
+	end
+	if data.receipts[purchaseId] then
+		return "done"
+	end
+
+	local undo = apply(player, data)
+	local entry = nil
+	if not undo then
+		entry = { id = purchaseId, action = boostId }
+		table.insert(data.heldActions, entry)
+	end
+	data.committing[purchaseId] = true
+	data.receipts[purchaseId] = true
+	local ok = saveNow(player, data, true)
+	data.committing[purchaseId] = nil
+	if ok then
+		return if undo then "new" else "held"
+	end
+	data.receipts[purchaseId] = nil
+	if undo then
+		undo()
+	else
+		local index = table.find(data.heldActions, entry)
+		if index then
+			table.remove(data.heldActions, index)
+		end
+	end
+	return false
+end
+
+-- Use a kept boost: the change and its removal from the save are ONE write.
+-- Returns true when it was used. Yields.
+function Economy.useHeldBoost(player, purchaseId, apply)
+	local data = playerData[player]
+	if not data or not data.loaded or data.loginBusy then
+		return false
+	end
+	for index, entry in data.heldActions do
+		if entry.id == purchaseId then
+			local undo = apply(player, data)
+			if not undo then
+				return false
+			end
+			table.remove(data.heldActions, index)
+			if saveNow(player, data, true) then
+				return true
+			end
+			undo()
+			table.insert(data.heldActions, 1, entry)
+			return false
+		end
+	end
+	return false
+end
+
+-- The streak day a Streak Saver can bring back today (0 = not needed).
+function Economy.getBrokenStreak(player)
+	local data = playerData[player]
+	if not data or not data.loaded then
+		return 0
+	end
+	local today = utcDayNow()
+	return if data.brokenStreakOn == today and data.lastLoginDay == today then data.brokenStreak else 0
+end
+
+-- Streak Saver: put the lost streak back and let today's claim count as its next
+-- day. Day 1 was already paid at the join, so only the difference is added: today
+-- pays exactly what it would have paid without the break.
+function Economy.restoreStreak(player, data)
+	local lost = Economy.getBrokenStreak(player)
+	if lost <= 0 then
+		return nil
+	end
+	local rewards = D.StreakRewards or { 25, 50, 75, 100, 125, 150, 200 }
+	local before, on = data.streakDay, data.brokenStreakOn
+	local day = math.min(lost + 1, #rewards)
+	local extra = math.max(0, math.floor(rewards[day] or 0) - math.floor(rewards[before] or 0))
+	data.streakDay = day
+	data.brokenStreak, data.brokenStreakOn = 0, 0
+	data.coinsTotal += extra
+	data.streakExtra = extra
+	return function()
+		data.streakDay = before
+		data.brokenStreak, data.brokenStreakOn = lost, on
+		data.coinsTotal -= extra
+	end
+end
+
+-- Tell the player about the saved streak. Returns the streak day and the coins added.
+function Economy.announceStreakRestored(player)
+	local data = playerData[player]
+	if not data then
+		return 0, 0
+	end
+	local extra = data.streakExtra or 0
+	if gameFx and player.Parent and extra > 0 then
+		gameFx:FireClient(player, { kind = "Coins", amount = extra, total = data.coinsTotal, round = data.coinsRound, reason = "streak" })
+	end
+	if dailyStateEvent and player.Parent then
+		dailyStateEvent:FireClient(player, buildDailyPayload(data, true))
+	end
+	return data.streakDay, extra
+end
+
+-- Quest Reroll: 3 quests from the pool that are not in the current set, at 0
+-- progress, for the same UTC day. The repeatable quest's progress stays.
+function Economy.rerollQuests(player, data)
+	ensureDailyQuests(player, data, utcDayNow())
+	local old = data.dailyQuests
+	local current = {}
+	for _, slot in old.slots do
+		current[slot.id] = true
+	end
+	local choices = {}
+	for _, quest in Q.Pool do
+		if not current[quest.id] then
+			table.insert(choices, quest)
+		end
+	end
+	if #choices < #old.slots then
+		return nil -- the pool is too small for a full new set
+	end
+	Random.new():Shuffle(choices)
+	local slots, usedKinds = {}, {}
+	for _, sameKindOk in { false, true } do -- different kinds first, like the daily pick
+		for _, quest in choices do
+			if #slots < #old.slots and not current[quest.id] and (sameKindOk or not usedKinds[quest.kind]) then
+				current[quest.id] = true
+				usedKinds[quest.kind] = true
+				table.insert(slots, { id = quest.id, progress = 0, claimed = false })
+			end
+		end
+	end
+	local new = { day = old.day, slots = slots, repeatProgress = old.repeatProgress, repeatClaims = old.repeatClaims }
+	data.dailyQuests = new
+	return function()
+		if data.dailyQuests == new then
+			data.dailyQuests = old
+		end
+	end
+end
+
+-- 2x Coins Server Boost: start it, or add time when it is already running.
+-- Returns the seconds left.
+function Economy.addCoinBoost(seconds, multiplier)
+	local now = os.clock()
+	coinBoostUntil = math.max(now, coinBoostUntil) + seconds
+	coinBoostMultiplier = multiplier
+	return coinBoostUntil - now
+end
+
 -- The coin and quest part of the RoundState message for one player.
 function Economy.buildState(player)
 	local data = playerData[player]
@@ -6417,7 +6862,7 @@ return Economy
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="12">
+      <Item class="Script" referent="13">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -6562,7 +7007,7 @@ print("[SHOVE OFF!] Server ready. Phase 1: core fun loop.")
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">OrbService</string>
           <string name="Source"><![CDATA[--[[
@@ -6994,7 +7439,7 @@ return OrbService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">RobuxService</string>
           <string name="Source"><![CDATA[--[[
@@ -7022,10 +7467,15 @@ return OrbService
 	  * Same prompt and the same ProcessReceipt. ActionService saves the receipt
 	    and then fires the effect, or holds it until it can do something.
 
+	Boosts (Developer Products):
+	  * Same prompt and the same ProcessReceipt. BoostService makes the change and
+	    saves it together with the receipt.
+
 	ShopService calls:
 		RobuxService.promptBundle(player, bundleId)
 		RobuxService.promptCoinPack(player, packId)
 		RobuxService.promptAction(player, actionId)
+		RobuxService.promptBoost(player, boostId)
 		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
 ]]
 
@@ -7035,6 +7485,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local ActionService = require(script.Parent:WaitForChild("ActionService"))
+local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
@@ -7049,6 +7500,8 @@ local packById = {}
 local packByProductId = {}
 local actionById = {}
 local actionByProductId = {}
+local boostById = {}
+local boostByProductId = {}
 local promptOpen = {} -- [Player] = true while a Developer Product window is on their screen
 
 for _, bundle in Robux.Bundles or {} do
@@ -7065,6 +7518,13 @@ for _, action in Robux.Actions or {} do
 	actionById[action.Id] = action
 	if action.ProductId and action.ProductId ~= 0 then
 		actionByProductId[action.ProductId] = action
+	end
+end
+
+for _, boost in Robux.Boosts or {} do
+	boostById[boost.Id] = boost
+	if boost.ProductId and boost.ProductId ~= 0 then
+		boostByProductId[boost.ProductId] = boost
 	end
 end
 
@@ -7180,6 +7640,17 @@ function RobuxService.promptAction(player, actionId)
 	promptProduct(player, action.ProductId)
 end
 
+-- Refused (with a reason on screen) while the boost could not do anything.
+function RobuxService.promptBoost(player, boostId)
+	local boost = boostById[boostId]
+	if not boost or not boost.ProductId or boost.ProductId == 0 then
+		return
+	end
+	if BoostService.canBuy(player, boostId) then
+		promptProduct(player, boost.ProductId)
+	end
+end
+
 local function handleReceipt(receiptInfo)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
@@ -7191,6 +7662,14 @@ local function handleReceipt(receiptInfo)
 		local ok, saved = pcall(ActionService.onReceipt, player, tostring(receiptInfo.PurchaseId), action.Id)
 		if not ok then
 			warn("[SHOVE OFF!] Action receipt failed: " .. tostring(saved))
+		end
+		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local boost = boostByProductId[receiptInfo.ProductId]
+	if boost then
+		local ok, saved = pcall(BoostService.onReceipt, player, tostring(receiptInfo.PurchaseId), boost.Id)
+		if not ok then
+			warn("[SHOVE OFF!] Boost receipt failed: " .. tostring(saved))
 		end
 		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -7259,7 +7738,7 @@ return RobuxService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">RoundManager</string>
           <string name="Source"><![CDATA[--[[
@@ -7292,6 +7771,7 @@ local Arena = require(script.Parent:WaitForChild("Arena"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
 local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
+local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
@@ -8138,6 +8618,7 @@ function RoundManager.init(remotes)
 	-- Battle Pass: claim remote, XP hook for quests, round events.
 	BattlePass.init(Remotes)
 	ShopService.init(Remotes)
+	BoostService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
@@ -8470,7 +8951,7 @@ return RoundManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[--[[
@@ -8484,6 +8965,7 @@ return RoundManager
 	  * ShopAction:FireServer("buyBundle", id)     -- open the GamePass prompt for a bundle
 	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
 	  * ShopAction:FireServer("buyAction", id)     -- open the Developer Product prompt for a Chaos Action
+	  * ShopAction:FireServer("buyBoost", id)      -- open the Developer Product prompt for a Boost
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -8720,6 +9202,11 @@ function ShopService.init(remotes)
 				if type(arg) == "string" then
 					pcall(RobuxService.promptAction, player, arg)
 				end
+			elseif action == "buyBoost" then
+				-- Only opens the Roblox prompt, like buyAction.
+				if type(arg) == "string" then
+					pcall(RobuxService.promptBoost, player, arg)
+				end
 			elseif action == "refresh" then
 				sendState(player)
 			end
@@ -8754,7 +9241,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">ShoveService</string>
           <string name="Source"><![CDATA[--[[
@@ -9155,25 +9642,25 @@ return ShoveService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="18">
+  <Item class="SoundService" referent="19">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="19">
+  <Item class="StarterPlayer" referent="20">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="20">
+    <Item class="StarterPlayerScripts" referent="21">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="21">
+      <Item class="Folder" referent="22">
         <Properties>
           <string name="Name">KnockoutBR</string>
         </Properties>
-        <Item class="LocalScript" referent="22">
+        <Item class="LocalScript" referent="23">
           <Properties>
             <string name="Name">ActionFx</string>
             <string name="Source"><![CDATA[--[[
@@ -9183,6 +9670,7 @@ return ShoveService
 	Everything you see and hear from the Chaos Actions (Config.Robux.Actions):
 	  * the server-wide banner, for example "Ana triggered METEOR SHOWER!"
 	  * the small REVIVE quick-buy button above the spectate bar
+	  * the 2x COINS timer beside the coin pill (Config.Boosts.DoubleCoins)
 	  * the effects: nuke blast, meteors with their warning rings, the tornado
 
 	Drawing only. ActionService on the server decides what fires, who gets hit and
@@ -9205,8 +9693,10 @@ local hud = player:WaitForChild("PlayerGui"):WaitForChild("KnockoutHUD")
 local spectateBar = hud:WaitForChild("SpectateBar")
 
 local defs = {}
-for _, def in Config.Robux.Actions do
-	defs[def.Id] = def
+for _, list in { Config.Robux.Actions, Config.Robux.Boosts } do
+	for _, def in list do
+		defs[def.Id] = def
+	end
 end
 
 -- ============================================================================
@@ -9287,6 +9777,49 @@ remotes:WaitForChild("RoundState").OnClientEvent:Connect(function(info)
 	local held = info.heldActions and info.heldActions.revive
 	reviveButton.Visible = info.canRevive == true and not held and reviveDef.ProductId ~= 0
 end)
+
+-- ============================================================================
+-- 2x Coins Server Boost timer. The server sets one Workspace attribute; this
+-- counts down from it once a second and sleeps when no boost is running.
+-- ============================================================================
+
+local boostPill = Instance.new("TextLabel")
+boostPill.Name = "CoinBoostTimer"
+boostPill.AnchorPoint = Vector2.new(1, 0.5)
+boostPill.Position = UDim2.new(0, -6, 0.5, 0)
+boostPill.Size = UDim2.new(0, 84, 1, 0)
+boostPill.BackgroundColor3 = defs.coins2x.Color
+boostPill.BorderSizePixel = 0
+boostPill.Font = Enum.Font.GothamBlack
+boostPill.TextColor3 = Color3.fromRGB(44, 28, 0)
+boostPill.TextSize = 14
+boostPill.Visible = false
+boostPill.Parent = hud:WaitForChild("CoinBar")
+local boostCorner = Instance.new("UICorner")
+boostCorner.CornerRadius = UDim.new(0.5, 0)
+boostCorner.Parent = boostPill
+
+local boostTicking = false
+local function tickBoost()
+	if boostTicking then
+		return -- already counting; it reads the new end time by itself
+	end
+	boostTicking = true
+	while true do
+		local left = (Workspace:GetAttribute("CoinBoostEnds") or 0) - Workspace:GetServerTimeNow()
+		if left <= 0 then
+			break
+		end
+		local seconds = math.ceil(left)
+		boostPill.Text = string.format("2x  %d:%02d", seconds // 60, seconds % 60)
+		boostPill.Visible = true
+		task.wait(math.min(1, left))
+	end
+	boostPill.Visible = false
+	boostTicking = false
+end
+Workspace:GetAttributeChangedSignal("CoinBoostEnds"):Connect(tickBoost)
+task.spawn(tickBoost)
 
 -- ============================================================================
 -- World effects
@@ -9518,7 +10051,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">ClientFx</string>
             <string name="Source"><![CDATA[--[[
@@ -9768,7 +10301,7 @@ return ClientFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="24">
+        <Item class="LocalScript" referent="25">
           <Properties>
             <string name="Name">CosmeticFx</string>
             <string name="Source"><![CDATA[--[[
@@ -10707,7 +11240,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="25">
+        <Item class="LocalScript" referent="26">
           <Properties>
             <string name="Name">DashGuard</string>
             <string name="Source"><![CDATA[--[[
@@ -10780,7 +11313,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="26">
+        <Item class="LocalScript" referent="27">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -11907,6 +12440,10 @@ UI.TileColors = {
 	action_meteor = { Color3.fromRGB(240, 90, 35), "meteor" },
 	action_tornado = { Color3.fromRGB(30, 165, 150), "funnel" },
 	action_collapse = { Color3.fromRGB(220, 55, 75), "ringbreak" },
+	action_tier = { Color3.fromRGB(245, 170, 30), "tierup" },
+	action_streak = { Color3.fromRGB(240, 105, 45), "flame" },
+	action_quests = { Color3.fromRGB(65, 140, 245), "checklist" },
+	action_coins2x = { Color3.fromRGB(235, 175, 30), "double" },
 	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
@@ -12156,6 +12693,27 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(9, 9, 0.5, 0.5, 0, white, 5)
 		s(4, 14, 0.8, 0.22, 45, tint, 0)
 		s(4, 14, 0.2, 0.78, 45, tint, 0)
+	elseif glyph == "tierup" then
+		-- Two arrows pointing up
+		for _, y in { 0.3, 0.6 } do
+			s(16, 5, 0.33, y + 0.06, -40, white, 2)
+			s(16, 5, 0.67, y + 0.06, 40, white, 2)
+		end
+	elseif glyph == "flame" then
+		s(20, 20, 0.5, 0.62, 45, white, 7)
+		s(12, 12, 0.56, 0.34, 45, white, 3)
+		s(10, 10, 0.5, 0.68, 45, tint, 3)
+	elseif glyph == "checklist" then
+		for _, y in { 0.26, 0.5, 0.74 } do
+			s(6, 6, 0.24, y, 0, white, 2)
+			s(18, 4, 0.62, y, 0, white, 2)
+		end
+	elseif glyph == "double" then
+		-- Two coins
+		s(22, 22, 0.38, 0.42, 0, white, 11)
+		s(15, 15, 0.38, 0.42, 0, tint, 8)
+		s(22, 22, 0.62, 0.6, 0, white, 11)
+		s(15, 15, 0.62, 0.6, 0, tint, 8)
 	elseif glyph == "diamond" then
 		s(20, 20, 0.5, 0.5, 45, white, 3)
 		s(10, 10, 0.5, 0.5, 45, tint, 2)
@@ -13004,12 +13562,12 @@ makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coi
 UI.ActionsScroll = packsScroll:Clone()
 UI.ActionsScroll.Name = "ActionItems"
 UI.ActionsScroll.Parent = shopPanel
-makeHowToGetLine("Actions", "Fires as soon as you buy it. Buy again any time. If it cannot fire yet, it is saved and fires by itself.")
+makeHowToGetLine("Actions", "Instant, and you can buy again any time. An action that cannot fire yet is saved. Boosts are below.")
 UI.ActionRows = {}
-for index, action in ROBUX.Actions or {} do
+function UI.addActionRow(action, y, remoteAction)
 	local card = Instance.new("Frame")
 	card.Name = "Action_" .. tostring(action.Id)
-	card.Position = UDim2.fromOffset(0, (index - 1) * 58)
+	card.Position = UDim2.fromOffset(0, y)
 	card.Size = UDim2.new(1, -8, 0, 52)
 	card.BackgroundColor3 = UI.Card
 	card.BorderSizePixel = 0
@@ -13033,7 +13591,7 @@ for index, action in ROBUX.Actions or {} do
 	btn.Size = UDim2.fromOffset(112, 34)
 	btn.Activated:Connect(function()
 		if btn:GetAttribute("State") == "premium" then
-			shopAction:FireServer("buyAction", action.Id) -- opens the Roblox prompt, nothing else
+			shopAction:FireServer(remoteAction, action.Id) -- opens the Roblox prompt, nothing else
 		end
 	end)
 	if not action.ProductId or action.ProductId == 0 then
@@ -13041,15 +13599,51 @@ for index, action in ROBUX.Actions or {} do
 	else
 		setTrackButton(btn, tostring(action.RobuxPrice) .. " Robux", "premium")
 	end
-	UI.ActionRows[index] = { action = action, info = infoLbl }
+	table.insert(UI.ActionRows, { action = action, info = infoLbl, button = btn })
+end
+do
+	local y = 0
+	for _, action in ROBUX.Actions or {} do
+		UI.addActionRow(action, y, "buyAction")
+		y += 58
+	end
+	local heading = newLabel(UI.ActionsScroll, "BoostsHeading", "BOOSTS", 14, UI.Gold, UDim2.fromOffset(4, y + 2), UDim2.new(1, -12, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	heading.Font = UI.FontBold
+	heading.ZIndex = 23
+	y += 26
+	for _, boost in ROBUX.Boosts or {} do
+		UI.addActionRow(boost, y, "buyBoost")
+		y += 58
+	end
+end
+
+-- Boosts that would do nothing right now cannot be bought.
+function UI.boostBlocked(id)
+	if id == "tier" then
+		return if passInfo.xp >= (UI.PassThresholds[#BP.Tiers] or math.huge) then "Top tier" else nil
+	elseif id == "streak" then
+		return if not player:GetAttribute("BrokenStreak") then "Not needed" else nil
+	end
+	return nil
 end
 
 -- Paid actions that wait for their moment show that on their row.
 function UI.showHeldActions(held)
 	for _, row in UI.ActionRows do
 		local count = held and held[row.action.Id] or 0
-		row.info.Text = if count > 0 then string.format("SAVED x%d: fires by itself", count) else row.action.Info
+		local text = row.action.Info
+		local lost = player:GetAttribute("BrokenStreak")
+		if row.action.Id == "streak" and lost then
+			text = string.format("You lost your day %d streak. Get it back today!", lost)
+		end
+		row.info.Text = if count > 0 then string.format("SAVED x%d: fires by itself", count) else text
 		row.info.TextColor3 = if count > 0 then UI.Gold else UI.TextSoft
+
+		local blocked = UI.boostBlocked(row.action.Id)
+		if row.blocked ~= blocked and row.action.ProductId and row.action.ProductId ~= 0 then
+			row.blocked = blocked
+			setTrackButton(row.button, blocked or tostring(row.action.RobuxPrice) .. " Robux", if blocked then "locked" else "premium")
+		end
 	end
 end
 
@@ -14731,7 +15325,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="27">
+        <Item class="LocalScript" referent="28">
           <Properties>
             <string name="Name">PoseClient</string>
             <string name="Source"><![CDATA[--[[
@@ -15055,7 +15649,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="28">
+  <Item class="Workspace" referent="29">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

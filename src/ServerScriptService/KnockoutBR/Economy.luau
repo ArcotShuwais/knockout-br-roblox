@@ -72,6 +72,17 @@ local function applyCoinPerk(data, amount, reason)
 	return amount
 end
 
+-- 2x Coins Server Boost: one flag for the whole server, so it cannot stack.
+local coinBoostUntil = 0 -- os.clock() time
+local coinBoostMultiplier = 1
+
+local function applyCoinBoost(amount, reason)
+	if PERK_COIN_REASONS[reason] and os.clock() < coinBoostUntil then
+		return math.floor(amount * coinBoostMultiplier)
+	end
+	return amount
+end
+
 local Economy = {}
 
 local store = nil -- DataStore, or nil if it could not be opened
@@ -120,6 +131,9 @@ local DEFAULT_SAVE = {
 	lastLoginDay = 0,
 	streakDay = 0,
 	lastFirstWinDay = 0,
+	-- The streak day lost by missing a day, and the UTC day that was noticed (Streak Saver).
+	brokenStreak = 0,
+	brokenStreakOn = 0,
 	-- Daily quests + repeatable grind quest progress (UTC calendar day).
 	dailyQuests = nil,
 }
@@ -252,6 +266,8 @@ local function toSaveRecord(value)
 		lastLoginDay = 0,
 		streakDay = 0,
 		lastFirstWinDay = 0,
+		brokenStreak = 0,
+		brokenStreakOn = 0,
 		dailyQuests = nil,
 	}
 	if type(value) == "table" then
@@ -280,6 +296,12 @@ local function toSaveRecord(value)
 		end
 		if not isBadNumber(value.lastFirstWinDay, 1e7) then
 			record.lastFirstWinDay = math.floor(value.lastFirstWinDay)
+		end
+		if not isBadNumber(value.brokenStreak, 100) then
+			record.brokenStreak = math.floor(value.brokenStreak)
+		end
+		if not isBadNumber(value.brokenStreakOn, 1e7) then
+			record.brokenStreakOn = math.floor(value.brokenStreakOn)
 		end
 		record.dailyQuests = cleanDailyQuests(value.dailyQuests)
 	elseif type(value) == "number" then
@@ -494,6 +516,9 @@ local function newData()
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
 		streakDay = 0, -- 1..7 current streak day
 		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
+		brokenStreak = 0, -- streak day lost by missing a day (0 = nothing to save)
+		brokenStreakOn = 0, -- UTC day number of the join that lost it
+		loginBusy = false, -- true while the daily login is being saved
 		dailyQuests = nil, -- UTC daily 3-quest slots + repeatable quest progress
 		lastSavedStatsSig = "",
 	}
@@ -575,6 +600,8 @@ local function loadCoins(player, data)
 	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
 	data.streakDay = record.streakDay
 	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
+	data.brokenStreak = record.brokenStreak
+	data.brokenStreakOn = record.brokenStreakOn
 	data.dailyQuests = record.dailyQuests
 	ensureDailyQuests(player, data, utcDayNow())
 	data.loaded = true
@@ -635,6 +662,7 @@ local function saveNow(player, data, force)
 		tostring(data.lastLoginDay),
 		tostring(data.streakDay),
 		tostring(data.lastFirstWinDay),
+		tostring(data.brokenStreak) .. "@" .. tostring(data.brokenStreakOn),
 		questSnapshotText(data.dailyQuests),
 	}, "|")
 	if signature == data.lastSavedSig then
@@ -658,6 +686,8 @@ local function saveNow(player, data, force)
 		lastLoginDay = math.floor(data.lastLoginDay),
 		streakDay = math.floor(data.streakDay),
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
+		brokenStreak = math.floor(data.brokenStreak),
+		brokenStreakOn = math.floor(data.brokenStreakOn),
 		dailyQuests = cleanDailyQuests(data.dailyQuests),
 	}
 	-- SetAsync is inside pcall. Only stamp lastSavedAt/lastSavedSig after success,
@@ -784,11 +814,20 @@ local function processDailyLogin(player, data)
 
 	local prevLast = data.lastLoginDay
 	local prevStreak = data.streakDay
+	local prevBroken, prevBrokenOn = data.brokenStreak, data.brokenStreakOn
+	-- A missed day sends the streak back to day 1. Remember what was lost, so the
+	-- Streak Saver can bring it back today. A finished week is not a broken streak.
+	local maxDays = #(D.StreakRewards or { 25, 50, 75, 100, 125, 150, 200 })
+	local missedDay = prevLast > 0 and prevLast < today - 1
+	data.brokenStreak = if missedDay and prevStreak >= 1 and prevStreak < maxDays then prevStreak else 0
+	data.brokenStreakOn = if data.brokenStreak > 0 then today else 0
 	data.lastLoginDay = today
 	data.streakDay = nextDay
 	data.coinsTotal += reward -- login bonus, not counted in "coins this round"
 
+	data.loginBusy = true
 	local ok = saveNow(player, data, true)
+	data.loginBusy = false
 	if ok then
 		if gameFx and player.Parent then
 			gameFx:FireClient(player, {
@@ -806,6 +845,7 @@ local function processDailyLogin(player, data)
 		-- Save failed: roll back atomically so a later retry never double-pays or drops coins.
 		data.lastLoginDay = prevLast
 		data.streakDay = prevStreak
+		data.brokenStreak, data.brokenStreakOn = prevBroken, prevBrokenOn
 		data.coinsTotal -= reward
 	end
 end
@@ -890,6 +930,9 @@ local function onPlayerAdded(player)
 			end
 		elseif data.loaded then
 			pcall(processDailyLogin, player, data)
+			if Economy.onLoginReady and player.Parent then
+				Economy.onLoginReady(player) -- BoostService: purchases that waited for this
+			end
 		end
 	end)
 end
@@ -981,13 +1024,13 @@ function Economy.init(remotes)
 	end)
 end
 
--- Returns the coins really paid (after the Premium perk).
+-- Returns the coins really paid (after the Premium perk and the 2x boost).
 local function addCoinsTo(player, data, amount, reason)
 	amount = math.floor(amount or 0)
 	if amount <= 0 or not data.loaded or data.loadFailed then
 		return 0 -- a player whose data is not safely loaded earns nothing
 	end
-	amount = applyCoinPerk(data, amount, reason)
+	amount = applyCoinBoost(applyCoinPerk(data, amount, reason), reason)
 	data.coinsTotal += amount
 	data.coinsRound += amount
 
@@ -1521,6 +1564,183 @@ end
 function Economy.getHeldActions(player)
 	local data = playerData[player]
 	return if data and data.loaded then data.heldActions else {}
+end
+
+-- ============================================================================
+-- Boosts (see BoostService.luau)
+-- ============================================================================
+
+-- Make a paid change and record its receipt in ONE save. apply(player, data) makes
+-- the change and returns how to undo it, or nil when it cannot do anything now; the
+-- purchase is then kept in the save (heldActions) instead.
+-- Returns "new", "held", "done" (this receipt was handled before) or false (not
+-- saved: nothing changed, Roblox retries the receipt later). Yields.
+function Economy.commitBoost(player, purchaseId, boostId, apply)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while (not data.loaded or data.loginBusy) and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or data.loginBusy or not getStore() then
+		return false
+	end
+	if data.committing[purchaseId] then
+		return false -- the first call is still saving it
+	end
+	if data.receipts[purchaseId] then
+		return "done"
+	end
+
+	local undo = apply(player, data)
+	local entry = nil
+	if not undo then
+		entry = { id = purchaseId, action = boostId }
+		table.insert(data.heldActions, entry)
+	end
+	data.committing[purchaseId] = true
+	data.receipts[purchaseId] = true
+	local ok = saveNow(player, data, true)
+	data.committing[purchaseId] = nil
+	if ok then
+		return if undo then "new" else "held"
+	end
+	data.receipts[purchaseId] = nil
+	if undo then
+		undo()
+	else
+		local index = table.find(data.heldActions, entry)
+		if index then
+			table.remove(data.heldActions, index)
+		end
+	end
+	return false
+end
+
+-- Use a kept boost: the change and its removal from the save are ONE write.
+-- Returns true when it was used. Yields.
+function Economy.useHeldBoost(player, purchaseId, apply)
+	local data = playerData[player]
+	if not data or not data.loaded or data.loginBusy then
+		return false
+	end
+	for index, entry in data.heldActions do
+		if entry.id == purchaseId then
+			local undo = apply(player, data)
+			if not undo then
+				return false
+			end
+			table.remove(data.heldActions, index)
+			if saveNow(player, data, true) then
+				return true
+			end
+			undo()
+			table.insert(data.heldActions, 1, entry)
+			return false
+		end
+	end
+	return false
+end
+
+-- The streak day a Streak Saver can bring back today (0 = not needed).
+function Economy.getBrokenStreak(player)
+	local data = playerData[player]
+	if not data or not data.loaded then
+		return 0
+	end
+	local today = utcDayNow()
+	return if data.brokenStreakOn == today and data.lastLoginDay == today then data.brokenStreak else 0
+end
+
+-- Streak Saver: put the lost streak back and let today's claim count as its next
+-- day. Day 1 was already paid at the join, so only the difference is added: today
+-- pays exactly what it would have paid without the break.
+function Economy.restoreStreak(player, data)
+	local lost = Economy.getBrokenStreak(player)
+	if lost <= 0 then
+		return nil
+	end
+	local rewards = D.StreakRewards or { 25, 50, 75, 100, 125, 150, 200 }
+	local before, on = data.streakDay, data.brokenStreakOn
+	local day = math.min(lost + 1, #rewards)
+	local extra = math.max(0, math.floor(rewards[day] or 0) - math.floor(rewards[before] or 0))
+	data.streakDay = day
+	data.brokenStreak, data.brokenStreakOn = 0, 0
+	data.coinsTotal += extra
+	data.streakExtra = extra
+	return function()
+		data.streakDay = before
+		data.brokenStreak, data.brokenStreakOn = lost, on
+		data.coinsTotal -= extra
+	end
+end
+
+-- Tell the player about the saved streak. Returns the streak day and the coins added.
+function Economy.announceStreakRestored(player)
+	local data = playerData[player]
+	if not data then
+		return 0, 0
+	end
+	local extra = data.streakExtra or 0
+	if gameFx and player.Parent and extra > 0 then
+		gameFx:FireClient(player, { kind = "Coins", amount = extra, total = data.coinsTotal, round = data.coinsRound, reason = "streak" })
+	end
+	if dailyStateEvent and player.Parent then
+		dailyStateEvent:FireClient(player, buildDailyPayload(data, true))
+	end
+	return data.streakDay, extra
+end
+
+-- Quest Reroll: 3 quests from the pool that are not in the current set, at 0
+-- progress, for the same UTC day. The repeatable quest's progress stays.
+function Economy.rerollQuests(player, data)
+	ensureDailyQuests(player, data, utcDayNow())
+	local old = data.dailyQuests
+	local current = {}
+	for _, slot in old.slots do
+		current[slot.id] = true
+	end
+	local choices = {}
+	for _, quest in Q.Pool do
+		if not current[quest.id] then
+			table.insert(choices, quest)
+		end
+	end
+	if #choices < #old.slots then
+		return nil -- the pool is too small for a full new set
+	end
+	Random.new():Shuffle(choices)
+	local slots, usedKinds = {}, {}
+	for _, sameKindOk in { false, true } do -- different kinds first, like the daily pick
+		for _, quest in choices do
+			if #slots < #old.slots and not current[quest.id] and (sameKindOk or not usedKinds[quest.kind]) then
+				current[quest.id] = true
+				usedKinds[quest.kind] = true
+				table.insert(slots, { id = quest.id, progress = 0, claimed = false })
+			end
+		end
+	end
+	local new = { day = old.day, slots = slots, repeatProgress = old.repeatProgress, repeatClaims = old.repeatClaims }
+	data.dailyQuests = new
+	return function()
+		if data.dailyQuests == new then
+			data.dailyQuests = old
+		end
+	end
+end
+
+-- 2x Coins Server Boost: start it, or add time when it is already running.
+-- Returns the seconds left.
+function Economy.addCoinBoost(seconds, multiplier)
+	local now = os.clock()
+	coinBoostUntil = math.max(now, coinBoostUntil) + seconds
+	coinBoostMultiplier = multiplier
+	return coinBoostUntil - now
 end
 
 -- The coin and quest part of the RoundState message for one player.

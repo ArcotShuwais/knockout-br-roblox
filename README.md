@@ -54,6 +54,7 @@ src/
 │       ├── ShopService.luau     (ModuleScript)  coin shop purchases, equip and unequip, Robux prompts
 │       ├── RobuxService.luau    (ModuleScript)  GamePass bundles, Developer Products (coin packs + Chaos Actions), ProcessReceipt
 │       ├── ActionService.luau   (ModuleScript)  Chaos Actions: fires or holds a bought action (section 14)
+│       ├── BoostService.luau    (ModuleScript)  Boosts: tier skip, streak saver, quest reroll, 2x coins (section 15)
 │       └── RoundManager.luau    (ModuleScript)  round states, fighters, spawning, ring-outs, credit, winner, HUD messages
 └── StarterPlayer/
     └── StarterPlayerScripts/
@@ -86,6 +87,7 @@ ServerScriptService
     ├── ShopService (ModuleScript)
     ├── RobuxService (ModuleScript)
     ├── ActionService (ModuleScript)
+    ├── BoostService (ModuleScript)
     └── RoundManager (ModuleScript)
 StarterPlayer
 └── StarterPlayerScripts
@@ -157,6 +159,7 @@ Create these folders and scripts in Studio's Explorer. **Names must match exactl
 | 12b | inside the same folder | ModuleScript | `ShopService` | `src/ServerScriptService/KnockoutBR/ShopService.luau` |
 | 12c | inside the same folder | ModuleScript | `RobuxService` | `src/ServerScriptService/KnockoutBR/RobuxService.luau` |
 | 12d | inside the same folder | ModuleScript | `ActionService` | `src/ServerScriptService/KnockoutBR/ActionService.luau` |
+| 12e | inside the same folder | ModuleScript | `BoostService` | `src/ServerScriptService/KnockoutBR/BoostService.luau` |
 | 13 | `StarterPlayer` → `StarterPlayerScripts` → Folder | Folder | `KnockoutBR` | – |
 | 14 | inside that folder | LocalScript | `HUD` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/HUD.client.luau` |
 | 14b | inside that folder | LocalScript | `PoseClient` | `src/StarterPlayer/StarterPlayerScripts/KnockoutBR/PoseClient.client.luau` |
@@ -402,7 +405,7 @@ How the numbers fit together, so rounds stay about 80–95 seconds:
 
 ## 9. Shop
 
-The **SHOP** button opens the Shop panel in the Roblox dark tab style, with six tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other), **Buy Coins** (Robux Developer Product coin packs) and **Actions** (Robux Chaos Actions, section 14). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
+The **SHOP** button opens the Shop panel in the Roblox dark tab style, with six tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other), **Buy Coins** (Robux Developer Product coin packs) and **Actions** (Robux Chaos Actions, section 14, with the Boosts below them, section 15). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
 
 **Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Use the **Image** ID, not the Decal ID the Creator Hub shows (a Decal ID renders blank); the Decal IDs are in the comments beside each entry. Items without an entry keep their code-drawn tile. All 22 cosmetics have a logo wired.
 
@@ -449,7 +452,7 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 - **Claiming:** the server checks that the tier is reached and, for Premium, that you own the pass. Each reward can be claimed once. The newest cosmetic is equipped right away.
 - **Already owned rewards:** some players own a pass item before they claim its tier (an old shop purchase or a Robux bundle). The claim then pays fixed coins from `Config.BattlePass.DuplicateCoins`, once: Gold Burst 80, Emerald Dash 90, Crimson Blast 100, Starburst 110, Ring King 120, Ice Shatter 130. Other pass items are simply equipped, with no coins.
 - **Premium:** `PremiumGamePassId = 2136138874`, `PremiumPriceRobux = 249`. The price in `Config` is only the label; the real price is set in the Roblox Creator Hub, so change both together. The server checks `UserOwnsGamePassAsync` on join and `PromptGamePassPurchaseFinished` after a purchase. Premium owners also get the permanent perks in `Config.BattlePass.PremiumPerks` (+25% coins from knockouts, round wins, orbs and quests, rounded with `math.round`; +20% pass XP from every source), applied on the server inside `Economy.addCoins` and `BattlePass.addXp`. The Battle Pass Rewards tab shows a small "PREMIUM PERKS: +25% COINS • +20% XP" strip above the tier track.
-- `TierSkipProductId` is reserved (`0`) and not used.
+- Skipping one tier for Robux is a Boost (section 15).
 - In Studio, `BattlePass.setStudioPremium(player, true/false)` fakes ownership for tests. It does nothing on live servers.
 
 ---
@@ -505,6 +508,7 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 | Pre-publish check | Studio Play on fresh QA saves. Phone 705x338 by tap and swipe: all 5 Shop tabs, both PASS tabs, equip and unequip, Daily, SHOVE, ability button, death lobby and spectate. Desktop: the same tabs, plus one full round at real speed: 12 of 12 spawned, a ring fell every 9.5 s, podium with cape, 3-2-1, next round 12 of 12, no errors or warnings. 9 shop items with no pass items, 22 of 22 icons, already-owned tier rewards paid 80 / 90 / 100 / 110 / 120 / 130 once, Dash Strike moved about 10 studs with no rival alive |
 | Chaos Actions | Studio Play on fresh QA saves with fake receipts: all 5 fire with their effect and banner, a repeat buy fires again, a repeated receipt never does, podium and intermission buys are held (also through a rejoin) and fire next round. Actions tab checked at desktop and 705x338 with the 5 real prices. Each button opens the Roblox prompt for its own product ID, and a free Studio test purchase through the quick REVIVE button put the player back in the round. A purchase with real Robux and matches with several real players were not tested |
 | Lobby boards and revive shield | Studio Play on a QA save, desktop and 705x338: both boards list the same players, a knockout raised the count on both during the round, and walking onto the pad still starts spectate. Free Studio test purchase: shield on behind the purchase window and for 2.1 s after closing it; 2 s with no window; about 10 s if the window is never closed |
+| Boosts | Studio Play on fresh QA saves with fake receipts: each of the 4 works once per receipt, again on a repeat buy, and never twice for the same receipt. Tier skip: 320 → 520 → 770 XP (one tier each, claims unchanged). Streak saver: lost day 4 came back as day 5 today. Reroll: 3 different quests, repeatable progress kept, kept after a rejoin. 2x coins: two boosts still pay 2x, one real boost ended cleanly after 15 minutes (payout returned to normal 13 for 10 orb with Premium, timer and banner cleared). Forced save failure returned `NotProcessedYet` and rolled back all four boosts cleanly (no tier, streak, quest or boost change kept, 0 receipts saved); retrying the same receipts returned `PurchaseGranted` and applied once, and a third call did nothing extra. With placeholder `0` IDs, all four buttons say **Coming soon** (`locked`, text fits at desktop and `663×311` phone panel size) and direct `buyBoost` calls do not open `PromptProductPurchase`. Real purchases, rendered screenshots of the placeholder shop, and several real players were not tested |
 | Legend Pose, Royal Eclipse, Brawler title match their cards | Studio Play on a QA save, desktop and 705x338: crossed arms with a gold cape in the match, lobby and on a real podium win, after a respawn and a rejoin; dark sun with gold rim, rays and violet swirl on a real knockout; steel title with an orange edge. R6 arms checked on a display rig |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
 | Ability orbs | All four uploaded orb logos (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`, resolved from Creator Hub Decal IDs to Image IDs) load cleanly on both the orbs (42 px max above the ball, circular clip with no white corners) and the HUD ability button; zero console errors |
@@ -598,3 +602,37 @@ Tuning is in `Config.Actions`. Knockouts caused by an action count as the buyer'
 - **Receipts:** actions use the same `ProcessReceipt` and the same saved `receipts` list as the coin packs. The receipt and the held action are written in one save, and only then does the server answer `PurchaseGranted`, so a repeated receipt never fires twice. If the save fails it answers `NotProcessedYet` and Roblox tries again.
 - **Server only:** the client can only ask the server to open the Roblox purchase prompt (`buyAction`). Effects start from a receipt in `ActionService`, for the player who paid, and there is no remote that fires them.
 - Dash Strike stops at the arena edge, but not at a hole made by a meteor.
+
+## 15. Boosts (Robux, instant)
+
+Four more repeatable Developer Products, in the **BOOSTS** part of the shop's **Actions** tab. No coins, no inventory.
+
+### Developer Products to create (PLACEHOLDER IDs)
+
+Create these in Creator Hub → your game → Monetization → **Developer Products** (not GamePasses), then put each ID in its line at the top of `Config.Robux` in `Config.luau`. Search for `PLACEHOLDER` to find all four.
+
+| Product name | Robux | Config line | ID now |
+| --- | --- | --- | --- |
+| Skip 1 Battle Pass Tier | 49 | `BoostTierSkipProductId` | `0` (PLACEHOLDER) |
+| Streak Saver | 29 | `BoostStreakSaverProductId` | `0` (PLACEHOLDER) |
+| Quest Reroll | 19 | `BoostQuestRerollProductId` | `0` (PLACEHOLDER) |
+| 2x Coins Server Boost | 99 | `BoostDoubleCoinsProductId` | `0` (PLACEHOLDER) |
+
+While an ID is `0` its button says **Coming soon** and nothing can be bought. `RobuxPrice` in `Config.Robux.Boosts` is only the button text; keep it equal to the Creator Hub price.
+
+### What each one does
+
+| Boost | Effect |
+| --- | --- |
+| Skip 1 Battle Pass Tier | Adds the XP of the next tier, so exactly one tier is reached and the progress inside the tier stays. Rewards still have to be claimed, each one once. Premium is never given. At tier 10 the button says **Top tier**. |
+| Streak Saver | For a login streak that was broken by a missed day. The streak goes back to the lost day and today counts as the next one: lost on day 4, today becomes day 5. Day 1 was already paid at the join, so only the difference is added, and today pays exactly what it would have paid without the break. It can be used until 00:00 UTC on the day the player comes back. Otherwise the button says **Not needed**. A finished 7-day week is not a broken streak. |
+| Quest Reroll | Replaces the 3 daily quests with 3 others from the pool, at 0 progress, for the same UTC day. Progress on the repeatable quest stays and the daily reset does not move. Works again on every purchase. |
+| 2x Coins Server Boost | Everyone in the server earns double coins for 15 minutes, with one banner naming the buyer and a countdown beside the coin pill. A second purchase adds 15 minutes; it never becomes 4x. Doubled: knockouts, round wins, orbs and quests (the same sources as the Premium bonus). Not doubled: login streak, daily first win, pass rewards, bundles and coin packs. The boost belongs to that server and ends if the server closes. |
+
+Length and multiplier of the coin boost are in `Config.Boosts.DoubleCoins`.
+
+### How it works
+
+- **Receipts:** the same `ProcessReceipt` and saved `receipts` list as the coin packs. `Economy.commitBoost` makes the change and records the receipt in one save, and only then does the server answer `PurchaseGranted`. If the save fails, the change is undone and Roblox tries again later.
+- **No Robux for nothing:** the server does not open the prompt when a boost cannot do anything. If one is paid anyway, it is kept in the save (`heldActions`): a Streak Saver is used by itself at the next broken streak, a Tier Skip once there is a tier left to reach.
+- **Server only:** the client can only ask the server to open the prompt (`buyBoost`).

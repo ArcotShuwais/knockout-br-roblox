@@ -1122,6 +1122,10 @@ UI.TileColors = {
 	action_meteor = { Color3.fromRGB(240, 90, 35), "meteor" },
 	action_tornado = { Color3.fromRGB(30, 165, 150), "funnel" },
 	action_collapse = { Color3.fromRGB(220, 55, 75), "ringbreak" },
+	action_tier = { Color3.fromRGB(245, 170, 30), "tierup" },
+	action_streak = { Color3.fromRGB(240, 105, 45), "flame" },
+	action_quests = { Color3.fromRGB(65, 140, 245), "checklist" },
+	action_coins2x = { Color3.fromRGB(235, 175, 30), "double" },
 	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
@@ -1371,6 +1375,27 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(9, 9, 0.5, 0.5, 0, white, 5)
 		s(4, 14, 0.8, 0.22, 45, tint, 0)
 		s(4, 14, 0.2, 0.78, 45, tint, 0)
+	elseif glyph == "tierup" then
+		-- Two arrows pointing up
+		for _, y in { 0.3, 0.6 } do
+			s(16, 5, 0.33, y + 0.06, -40, white, 2)
+			s(16, 5, 0.67, y + 0.06, 40, white, 2)
+		end
+	elseif glyph == "flame" then
+		s(20, 20, 0.5, 0.62, 45, white, 7)
+		s(12, 12, 0.56, 0.34, 45, white, 3)
+		s(10, 10, 0.5, 0.68, 45, tint, 3)
+	elseif glyph == "checklist" then
+		for _, y in { 0.26, 0.5, 0.74 } do
+			s(6, 6, 0.24, y, 0, white, 2)
+			s(18, 4, 0.62, y, 0, white, 2)
+		end
+	elseif glyph == "double" then
+		-- Two coins
+		s(22, 22, 0.38, 0.42, 0, white, 11)
+		s(15, 15, 0.38, 0.42, 0, tint, 8)
+		s(22, 22, 0.62, 0.6, 0, white, 11)
+		s(15, 15, 0.62, 0.6, 0, tint, 8)
 	elseif glyph == "diamond" then
 		s(20, 20, 0.5, 0.5, 45, white, 3)
 		s(10, 10, 0.5, 0.5, 45, tint, 2)
@@ -2219,12 +2244,12 @@ makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coi
 UI.ActionsScroll = packsScroll:Clone()
 UI.ActionsScroll.Name = "ActionItems"
 UI.ActionsScroll.Parent = shopPanel
-makeHowToGetLine("Actions", "Fires as soon as you buy it. Buy again any time. If it cannot fire yet, it is saved and fires by itself.")
+makeHowToGetLine("Actions", "Instant, and you can buy again any time. An action that cannot fire yet is saved. Boosts are below.")
 UI.ActionRows = {}
-for index, action in ROBUX.Actions or {} do
+function UI.addActionRow(action, y, remoteAction)
 	local card = Instance.new("Frame")
 	card.Name = "Action_" .. tostring(action.Id)
-	card.Position = UDim2.fromOffset(0, (index - 1) * 58)
+	card.Position = UDim2.fromOffset(0, y)
 	card.Size = UDim2.new(1, -8, 0, 52)
 	card.BackgroundColor3 = UI.Card
 	card.BorderSizePixel = 0
@@ -2248,7 +2273,7 @@ for index, action in ROBUX.Actions or {} do
 	btn.Size = UDim2.fromOffset(112, 34)
 	btn.Activated:Connect(function()
 		if btn:GetAttribute("State") == "premium" then
-			shopAction:FireServer("buyAction", action.Id) -- opens the Roblox prompt, nothing else
+			shopAction:FireServer(remoteAction, action.Id) -- opens the Roblox prompt, nothing else
 		end
 	end)
 	if not action.ProductId or action.ProductId == 0 then
@@ -2256,15 +2281,51 @@ for index, action in ROBUX.Actions or {} do
 	else
 		setTrackButton(btn, tostring(action.RobuxPrice) .. " Robux", "premium")
 	end
-	UI.ActionRows[index] = { action = action, info = infoLbl }
+	table.insert(UI.ActionRows, { action = action, info = infoLbl, button = btn })
+end
+do
+	local y = 0
+	for _, action in ROBUX.Actions or {} do
+		UI.addActionRow(action, y, "buyAction")
+		y += 58
+	end
+	local heading = newLabel(UI.ActionsScroll, "BoostsHeading", "BOOSTS", 14, UI.Gold, UDim2.fromOffset(4, y + 2), UDim2.new(1, -12, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	heading.Font = UI.FontBold
+	heading.ZIndex = 23
+	y += 26
+	for _, boost in ROBUX.Boosts or {} do
+		UI.addActionRow(boost, y, "buyBoost")
+		y += 58
+	end
+end
+
+-- Boosts that would do nothing right now cannot be bought.
+function UI.boostBlocked(id)
+	if id == "tier" then
+		return if passInfo.xp >= (UI.PassThresholds[#BP.Tiers] or math.huge) then "Top tier" else nil
+	elseif id == "streak" then
+		return if not player:GetAttribute("BrokenStreak") then "Not needed" else nil
+	end
+	return nil
 end
 
 -- Paid actions that wait for their moment show that on their row.
 function UI.showHeldActions(held)
 	for _, row in UI.ActionRows do
 		local count = held and held[row.action.Id] or 0
-		row.info.Text = if count > 0 then string.format("SAVED x%d: fires by itself", count) else row.action.Info
+		local text = row.action.Info
+		local lost = player:GetAttribute("BrokenStreak")
+		if row.action.Id == "streak" and lost then
+			text = string.format("You lost your day %d streak. Get it back today!", lost)
+		end
+		row.info.Text = if count > 0 then string.format("SAVED x%d: fires by itself", count) else text
 		row.info.TextColor3 = if count > 0 then UI.Gold else UI.TextSoft
+
+		local blocked = UI.boostBlocked(row.action.Id)
+		if row.blocked ~= blocked and row.action.ProductId and row.action.ProductId ~= 0 then
+			row.blocked = blocked
+			setTrackButton(row.button, blocked or tostring(row.action.RobuxPrice) .. " Robux", if blocked then "locked" else "premium")
+		end
 	end
 end
 

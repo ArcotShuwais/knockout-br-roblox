@@ -9,6 +9,7 @@
 	  * ShopAction:FireServer("buyBundle", id)     -- open the GamePass prompt for a bundle
 	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
 	  * ShopAction:FireServer("buyAction", id)     -- open the Developer Product prompt for a Chaos Action
+	  * ShopAction:FireServer("buyBoost", id)      -- open the Developer Product prompt for a Boost
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -244,6 +245,11 @@ function ShopService.init(remotes)
 				-- Only opens the Roblox prompt. The effect runs from the paid receipt.
 				if type(arg) == "string" then
 					pcall(RobuxService.promptAction, player, arg)
+				end
+			elseif action == "buyBoost" then
+				-- Only opens the Roblox prompt, like buyAction.
+				if type(arg) == "string" then
+					pcall(RobuxService.promptBoost, player, arg)
 				end
 			elseif action == "refresh" then
 				sendState(player)

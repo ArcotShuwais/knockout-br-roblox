@@ -28,6 +28,7 @@ local Arena = require(script.Parent:WaitForChild("Arena"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
 local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
+local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
@@ -874,6 +875,7 @@ function RoundManager.init(remotes)
 	-- Battle Pass: claim remote, XP hook for quests, round events.
 	BattlePass.init(Remotes)
 	ShopService.init(Remotes)
+	BoostService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({

@@ -486,9 +486,8 @@ Config.Sounds = {
 -- equipped cosmetic per reward Type are saved too. Every claim is checked on
 -- the server.
 --
--- Two IDs to fill in later (both 0 = not for sale yet):
+-- The pass ID (0 = not for sale yet). The tier skip product is in Config.Robux:
 --   PremiumGamePassId  - the "Season 1 Premium Pass" GamePass (249 Robux)
---   TierSkipProductId  - optional Developer Product for a tier skip (reserved)
 -- With PremiumGamePassId = 0 nobody owns Premium and the panel shows the
 -- Premium track as "SOON". With a real ID the pass checks ownership on join
 -- and listens to PromptGamePassPurchaseFinished.
@@ -498,7 +497,6 @@ Config.BattlePass = {
 	SeasonName = "Season 1: Shove Off!",
 	PremiumGamePassId = 2136138874, -- Season 1 Premium Pass
 	PremiumPriceRobux = 249,
-	TierSkipProductId = 0,
 
 	-- Permanent Premium Pass perks (GamePass owners only, checked on join).
 	-- Applied on the server inside the existing award functions:
@@ -818,6 +816,8 @@ Config.Poses = {
 --     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
 --   Developer Products (repeatable, Chaos Actions): the five Action... lines below.
 --     See README section 14.
+--   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -834,6 +834,13 @@ Config.Robux = {
 	ActionMeteorShowerProductId = 3757907316, -- "Meteor Shower" (99 Robux)
 	ActionMegaTornadoProductId = 3757907834, -- "Mega Tornado" (59 Robux)
 	ActionCollapseRingProductId = 3757908549, -- "Collapse Outer Ring" (99 Robux)
+
+	-- Boosts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
+	-- While an ID is 0 its button says "Coming soon".
+	BoostTierSkipProductId = 0, -- PLACEHOLDER - "Skip 1 Battle Pass Tier" (49 Robux)
+	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
+	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
+	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -896,6 +903,15 @@ Config.Robux = {
 		{ Id = "tornado", Title = "Mega Tornado", Name = "MEGA TORNADO", RobuxPrice = 59, Color = Color3.fromRGB(70, 205, 190), Info = "A giant tornado sweeps the arena for 6 s." },
 		{ Id = "collapse", Title = "Collapse Outer Ring", Name = "RING COLLAPSE", RobuxPrice = 99, Color = Color3.fromRGB(240, 70, 90), Info = "The outer ring starts crumbling right now." },
 	},
+
+	-- Boosts: repeatable Developer Products run by BoostService.
+	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
+	Boosts = {
+		{ Id = "tier", Title = "Skip 1 Pass Tier", RobuxPrice = 49, Color = Color3.fromRGB(255, 190, 50), Info = "Unlock your next Battle Pass tier right now." },
+		{ Id = "streak", Title = "Streak Saver", RobuxPrice = 29, Color = Color3.fromRGB(255, 130, 60), Info = "Missed a day? Get your login streak back." },
+		{ Id = "quests", Title = "Quest Reroll", RobuxPrice = 19, Color = Color3.fromRGB(90, 170, 255), Info = "Swap your 3 daily quests for 3 new ones." },
+		{ Id = "coins2x", Title = "2x Coins Server Boost", RobuxPrice = 99, Color = Color3.fromRGB(255, 215, 70), Info = "Everyone here earns 2x coins for 15 minutes." },
+	},
 }
 
 -- ============================================================================
@@ -944,6 +960,16 @@ Config.Actions = {
 	},
 }
 
+-- ============================================================================
+-- BOOSTS (tuning for Config.Robux.Boosts, run by BoostService)
+-- ============================================================================
+Config.Boosts = {
+	DoubleCoins = {
+		Duration = 900, -- seconds (15 minutes); a second purchase adds this much time
+		Multiplier = 2, -- on coins from knockouts, round wins, orbs and quests; never stacks
+	},
+}
+
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it
 -- appeared. Server (hits) and clients (drawing) both use this one path.
 function Config.Actions.tornadoOffset(path, t)
@@ -952,7 +978,7 @@ function Config.Actions.tornadoOffset(path, t)
 	return path.direction * (path.length * (2 * p - 1)) + side * (path.sway * math.sin(2 * math.pi * p))
 end
 
--- Link each bundle, coin pack and action to the ID fields at the top of
+-- Link each bundle, coin pack, action and boost to the ID fields at the top of
 -- Config.Robux, so Kitler only ever edits those ID lines.
 do
 	local R = Config.Robux
@@ -967,6 +993,10 @@ do
 	R.Actions[3].ProductId = R.ActionMeteorShowerProductId
 	R.Actions[4].ProductId = R.ActionMegaTornadoProductId
 	R.Actions[5].ProductId = R.ActionCollapseRingProductId
+	R.Boosts[1].ProductId = R.BoostTierSkipProductId
+	R.Boosts[2].ProductId = R.BoostStreakSaverProductId
+	R.Boosts[3].ProductId = R.BoostQuestRerollProductId
+	R.Boosts[4].ProductId = R.BoostDoubleCoinsProductId
 end
 
 return Config

@@ -23,10 +23,15 @@
 	  * Same prompt and the same ProcessReceipt. ActionService saves the receipt
 	    and then fires the effect, or holds it until it can do something.
 
+	Boosts (Developer Products):
+	  * Same prompt and the same ProcessReceipt. BoostService makes the change and
+	    saves it together with the receipt.
+
 	ShopService calls:
 		RobuxService.promptBundle(player, bundleId)
 		RobuxService.promptCoinPack(player, packId)
 		RobuxService.promptAction(player, actionId)
+		RobuxService.promptBoost(player, boostId)
 		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
 ]]
 
@@ -36,6 +41,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local ActionService = require(script.Parent:WaitForChild("ActionService"))
+local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
@@ -50,6 +56,8 @@ local packById = {}
 local packByProductId = {}
 local actionById = {}
 local actionByProductId = {}
+local boostById = {}
+local boostByProductId = {}
 local promptOpen = {} -- [Player] = true while a Developer Product window is on their screen
 
 for _, bundle in Robux.Bundles or {} do
@@ -66,6 +74,13 @@ for _, action in Robux.Actions or {} do
 	actionById[action.Id] = action
 	if action.ProductId and action.ProductId ~= 0 then
 		actionByProductId[action.ProductId] = action
+	end
+end
+
+for _, boost in Robux.Boosts or {} do
+	boostById[boost.Id] = boost
+	if boost.ProductId and boost.ProductId ~= 0 then
+		boostByProductId[boost.ProductId] = boost
 	end
 end
 
@@ -181,6 +196,17 @@ function RobuxService.promptAction(player, actionId)
 	promptProduct(player, action.ProductId)
 end
 
+-- Refused (with a reason on screen) while the boost could not do anything.
+function RobuxService.promptBoost(player, boostId)
+	local boost = boostById[boostId]
+	if not boost or not boost.ProductId or boost.ProductId == 0 then
+		return
+	end
+	if BoostService.canBuy(player, boostId) then
+		promptProduct(player, boost.ProductId)
+	end
+end
+
 local function handleReceipt(receiptInfo)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
@@ -192,6 +218,14 @@ local function handleReceipt(receiptInfo)
 		local ok, saved = pcall(ActionService.onReceipt, player, tostring(receiptInfo.PurchaseId), action.Id)
 		if not ok then
 			warn("[SHOVE OFF!] Action receipt failed: " .. tostring(saved))
+		end
+		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local boost = boostByProductId[receiptInfo.ProductId]
+	if boost then
+		local ok, saved = pcall(BoostService.onReceipt, player, tostring(receiptInfo.PurchaseId), boost.Id)
+		if not ok then
+			warn("[SHOVE OFF!] Boost receipt failed: " .. tostring(saved))
 		end
 		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end

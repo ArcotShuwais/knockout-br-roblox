@@ -50,6 +50,14 @@ local passState = nil -- RemoteEvent, server -> client: { xp, claimed, premium, 
 local passAction = nil -- RemoteEvent, client -> server: ("claim", tier, track) / ("buyPremium")
 local gameFx = nil -- RemoteEvent GameFx, for the "PassXp" toast
 local thresholds = {} -- thresholds[tier] = total XP needed to reach that tier
+-- Total XP needed for each tier = the sum of XPRequired up to that tier.
+do
+	local sum = 0
+	for _, tier in BP.Tiers do
+		sum += math.floor(tier.XPRequired or 0)
+		thresholds[tier.Tier] = sum
+	end
+end
 local selected = {} -- [Player] = tier number shown in the panel (kept for later; unused by claims)
 
 -- Overhead title colours { top, bottom, outline, optional lower edge accent }, matching each title's logo.
@@ -401,6 +409,37 @@ function BattlePass.addXp(player, amount, reason)
 	end
 end
 
+function BattlePass.getTier(player)
+	local pass = Economy.getPass(player)
+	return if pass then currentTier(pass.xp) else 0
+end
+
+function BattlePass.canSkipTier(player)
+	local pass = Economy.getPass(player)
+	return pass ~= nil and thresholds[currentTier(pass.xp) + 1] ~= nil
+end
+
+-- Skip 1 Battle Pass Tier (BoostService): add the XP of the next tier, without the
+-- Premium bonus, so the progress inside the tier stays and exactly one tier is
+-- reached. Claims and Premium are not touched. Returns an undo function, or nil at
+-- the top tier. Does not save or yield.
+function BattlePass.skipTier(pass)
+	local tier = currentTier(pass.xp)
+	local goal = thresholds[tier + 1]
+	if not goal then
+		return nil
+	end
+	local amount = goal - (thresholds[tier] or 0)
+	local afterThat = thresholds[tier + 2]
+	if afterThat then
+		amount = math.min(amount, afterThat - 1 - pass.xp) -- never two tiers
+	end
+	pass.xp += amount
+	return function()
+		pass.xp -= amount
+	end
+end
+
 -- ============================================================================
 -- Claiming and rewards
 -- ============================================================================
@@ -650,13 +689,6 @@ function BattlePass.init(remotes)
 end
 
 function BattlePass.start()
-	-- Total XP needed for each tier = the sum of XPRequired up to that tier.
-	local sum = 0
-	for _, tier in BP.Tiers do
-		sum += math.floor(tier.XPRequired or 0)
-		thresholds[tier.Tier] = sum
-	end
-
 	local function setupPlayer(player)
 		selected[player] = 1
 		player.CharacterAdded:Connect(function()
