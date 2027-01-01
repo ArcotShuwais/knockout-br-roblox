@@ -617,19 +617,19 @@ Tuning is in `Config.Actions`. Knockouts caused by an action count as the buyer'
 
 Five more repeatable Developer Products, in the **BOOSTS** part of the shop's **Actions** tab. No coins, no inventory.
 
-### Developer Products to create (PLACEHOLDER IDs)
+### Developer Products (created and wired)
 
-Create these in Creator Hub → your game → Monetization → **Developer Products** (not GamePasses), then put each ID in its line at the top of `Config.Robux` in `Config.luau`. Search for `PLACEHOLDER` to find all five.
+These are Kitler's real products from Creator Hub → your game → Monetization → **Developer Products**. Each ID has its own line at the top of `Config.Robux` in `Config.luau`.
 
-| Product name | Robux | Config line | ID now |
+| Product name | Robux | Config line | Product ID |
 | --- | --- | --- | --- |
-| Skip 1 Battle Pass Tier | 49 | `BoostTierSkipProductId` | `0` (PLACEHOLDER) |
-| Skip All Tiers | 399 | `BoostSkipAllTiersProductId` | `0` (PLACEHOLDER) |
-| Streak Saver | 29 | `BoostStreakSaverProductId` | `0` (PLACEHOLDER) |
-| Quest Reroll | 19 | `BoostQuestRerollProductId` | `0` (PLACEHOLDER) |
-| 2x Coins Server Boost | 99 | `BoostDoubleCoinsProductId` | `0` (PLACEHOLDER) |
+| Skip 1 Tier | 49 | `BoostTierSkipProductId` | `3758107788` |
+| Skip All Pass Tiers | 399 | `BoostSkipAllTiersProductId` | `3758113622` |
+| Streak Saver | 29 | `BoostStreakSaverProductId` | `3758108722` |
+| Quest Reroll | 19 | `BoostQuestRerollProductId` | `3758109257` |
+| 2x Coins Server Boost | 99 | `BoostDoubleCoinsProductId` | `3758109703` |
 
-While an ID is `0` its button says **Coming soon** and nothing can be bought. `RobuxPrice` in `Config.Robux.Boosts` is only the button text; keep it equal to the Creator Hub price.
+If an ID is ever set back to `0`, its button says **Coming soon** and nothing can be bought. `RobuxPrice` in `Config.Robux.Boosts` is only the button text; keep it equal to the Creator Hub price.
 
 ### What each one does
 
@@ -653,18 +653,18 @@ Length and multiplier of the coin boost are in `Config.Boosts.DoubleCoins`.
 
 Four repeatable Developer Products, in the **GIFTS** part of the shop's **Actions** tab. Because Roblox does not let scripts grant a GamePass to another account, gifting grants the exact same benefits through saved ownership flags (`giftedPremium`, `giftedBundles`) in the player's DataStore record.
 
-### Developer Products to create (PLACEHOLDER IDs)
+### Developer Products (created and wired)
 
-Create these in Creator Hub → your game → Monetization → **Developer Products** (not GamePasses), then put each ID in its line at the top of `Config.Robux` in `Config.luau`. Search for `PLACEHOLDER` to find all four.
+These are Kitler's real products from Creator Hub → your game → Monetization → **Developer Products**. Each ID has its own line at the top of `Config.Robux` in `Config.luau`.
 
-| Product name | Robux | Config line | ID now |
+| Product name | Robux | Config line | Product ID |
 | --- | --- | --- | --- |
-| Gift Premium Pass | 249 | `GiftPremiumProductId` | `0` (PLACEHOLDER) |
-| Gift Starter Bundle | 199 | `GiftStarterProductId` | `0` (PLACEHOLDER) |
-| Gift Deluxe Bundle | 399 | `GiftDeluxeProductId` | `0` (PLACEHOLDER) |
-| Gift Ultimate Bundle | 799 | `GiftUltimateProductId` | `0` (PLACEHOLDER) |
+| Gift Premium Pass | 249 | `GiftPremiumProductId` | `3758110537` |
+| Gift Starter Bundle | 199 | `GiftStarterProductId` | `3758110812` |
+| Gift Deluxe Bundle | 399 | `GiftDeluxeProductId` | `3758111046` |
+| Gift Ultimate Bundle | 799 | `GiftUltimateProductId` | `3758111254` |
 
-While an ID is `0` its button says **Coming soon** and nothing can be bought. `RobuxPrice` in `Config.Robux.Gifts` is only the button text; keep it equal to the Creator Hub price.
+If an ID is ever set back to `0`, its button says **Coming soon** and nothing can be bought. `RobuxPrice` in `Config.Robux.Gifts` is only the button text; keep it equal to the Creator Hub price.
 
 ### How it works
 
@@ -677,15 +677,15 @@ While an ID is `0` its button says **Coming soon** and nothing can be bought. `R
 
 One permanent cosmetic/social GamePass, shown as a compact **VIP Status** card at the bottom of the shop's **Bundles** tab. **No coin bonus and no XP bonus** (the Premium Pass already gives +25% coins and +20% XP).
 
-### GamePass to create (PLACEHOLDER ID)
+### GamePass (created and wired)
 
-Create this in Creator Hub → your game → Monetization → **Passes** (GamePass, not Developer Product), then put its ID on `VipGamePassId` in `Config.Robux` in `Config.luau`. Search for `PLACEHOLDER` to find it.
+This is Kitler's real GamePass from Creator Hub → your game → Monetization → **Passes**. Its ID is on `VipGamePassId` in `Config.Robux` in `Config.luau`.
 
-| Pass name | Robux | Config line | ID now |
+| Pass name | Robux | Config line | GamePass ID |
 | --- | --- | --- | --- |
-| VIP Status | 249 | `VipGamePassId` | `0` (PLACEHOLDER) |
+| VIP Status | 249 | `VipGamePassId` | `2136542855` |
 
-While `VipGamePassId` is `0`, all VIP features stay off and the buy button says **Coming soon**. `VipPriceRobux` in `Config.Robux` is only the button label; keep it equal to the real GamePass price set in Creator Hub (suggested range: 199–299 Robux, currently set to `249`).
+If `VipGamePassId` is ever set back to `0`, all VIP features stay off and the buy button says **Coming soon**. `VipPriceRobux` in `Config.Robux` is only the button label; keep it equal to the real GamePass price set in Creator Hub (`249`).
 
 ### What VIP includes
 

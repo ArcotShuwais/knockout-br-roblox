@@ -816,12 +816,12 @@ Config.Poses = {
 --     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
 --   Developer Products (repeatable, Chaos Actions): the five Action... lines below.
 --     See README section 14.
---   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
---     Search for PLACEHOLDER to find the five Boost... lines. See README section 15.
---   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
---     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
---   GamePass (one-time, VIP Status): PLACEHOLDER, not created yet.
---     Search for PLACEHOLDER to find VipGamePassId. See README section 17.
+--   Developer Products (repeatable, Boosts): the five Boost... lines below.
+--     See README section 15.
+--   Developer Products (repeatable, Gifts): the four Gift... lines below.
+--     See README section 16.
+--   GamePass (one-time, VIP Status): VipGamePassId below.
+--     See README section 17.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -839,25 +839,25 @@ Config.Robux = {
 	ActionMegaTornadoProductId = 3757907834, -- "Mega Tornado" (59 Robux)
 	ActionCollapseRingProductId = 3757908549, -- "Collapse Outer Ring" (99 Robux)
 
-	-- Boosts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
+	-- Boosts: the real Developer Product IDs from Creator Hub.
 	-- While an ID is 0 its button says "Coming soon".
-	BoostTierSkipProductId = 0, -- PLACEHOLDER - "Skip 1 Battle Pass Tier" (49 Robux)
-	BoostSkipAllTiersProductId = 0, -- PLACEHOLDER - "Skip All Tiers" (399 Robux)
-	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
-	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
-	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
+	BoostTierSkipProductId = 3758107788, -- "Skip 1 Tier" (49 Robux)
+	BoostSkipAllTiersProductId = 3758113622, -- "Skip All Pass Tiers" (399 Robux)
+	BoostStreakSaverProductId = 3758108722, -- "Streak Saver" (29 Robux)
+	BoostQuestRerollProductId = 3758109257, -- "Quest Reroll" (19 Robux)
+	BoostDoubleCoinsProductId = 3758109703, -- "2x Coins Server Boost" (99 Robux)
 
-	-- Gifts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
+	-- Gifts: the real Developer Product IDs from Creator Hub.
 	-- While an ID is 0 its button says "Coming soon".
-	GiftPremiumProductId = 0, -- PLACEHOLDER - "Gift Premium Pass" (249 Robux)
-	GiftStarterProductId = 0, -- PLACEHOLDER - "Gift Starter Bundle" (199 Robux)
-	GiftDeluxeProductId = 0, -- PLACEHOLDER - "Gift Deluxe Bundle" (399 Robux)
-	GiftUltimateProductId = 0, -- PLACEHOLDER - "Gift Ultimate Bundle" (799 Robux)
+	GiftPremiumProductId = 3758110537, -- "Gift Premium Pass" (249 Robux)
+	GiftStarterProductId = 3758110812, -- "Gift Starter Bundle" (199 Robux)
+	GiftDeluxeProductId = 3758111046, -- "Gift Deluxe Bundle" (399 Robux)
+	GiftUltimateProductId = 3758111254, -- "Gift Ultimate Bundle" (799 Robux)
 
-	-- VIP Status: PLACEHOLDER GamePass ID. Replace 0 with the real GamePass ID.
+	-- VIP Status: the real GamePass ID from Creator Hub.
 	-- While 0, all VIP features stay off and the buy button says "Coming soon".
 	-- No coin bonus (the Premium pass already gives +25% coins).
-	VipGamePassId = 0, -- PLACEHOLDER - "VIP Status" (249 Robux)
+	VipGamePassId = 2136542855, -- "VIP Status" (249 Robux)
 	VipPriceRobux = 249, -- button label only; keep equal to the Creator Hub GamePass price
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
