@@ -84,7 +84,28 @@ Config.Round = {
 	KillCreditWindow = 5, -- seconds a hit (or ability hit) counts for the ring-out credit
 	SpawnRingRadius = 10, -- fighters start in a circle this far from the centre
 	SpectateDelay = 1.1, -- seconds a knocked-out player watches their fall
-	SpectatePosition = Vector3.new(0, 90, 0), -- where spectators float (camera follows the fight)
+	SpectatePosition = Vector3.new(0, 90, 0), -- fallback height window used by spectator camera
+}
+
+-- ============================================================================
+-- DEAD-PLAYER LOBBY
+-- A separate floating viewing island beside the arena (parallel, same Y height,
+-- well clear of TotalRadius). Eliminated players walk, jump and chat here with
+-- a clear view of the fight, and use the teleport pad (or HUD button) to toggle
+-- between the lobby and arena spectate view.
+-- ============================================================================
+Config.Lobby = {
+	Center = Vector3.new(158, 0, 0), -- front edge at X = 142 (30 studs clear of TotalRadius 112)
+	Size = Vector3.new(32, 2, 44), -- top surface sits at Y = 0 (same height as the arena)
+	SpawnOffset = Vector3.new(0, 3.5, 0), -- standing spot on the main deck, facing the arena
+	PadOffset = Vector3.new(-10, 0.14, 11), -- front-left corner of the lobby, facing the arena
+	PadRadius = 3.4,
+	PadCooldown = 1.5, -- seconds before the same player can trigger the pad again
+	WalkSpeed = 16,
+	JumpPower = 50,
+	JumpHeight = 7.2,
+	WallHeight = 36, -- invisible barrier height so players can never jump off into the void
+	SafetyMinY = -20, -- snap lobby players back if they ever slip below this height
 }
 
 -- ============================================================================

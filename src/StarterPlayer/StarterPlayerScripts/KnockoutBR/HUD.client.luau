@@ -46,6 +46,7 @@ local requestShove = remotes:WaitForChild("RequestShove")
 local requestAbility = remotes:WaitForChild("RequestAbility")
 local roundStateEvent = remotes:WaitForChild("RoundState")
 local gameFxEvent = remotes:WaitForChild("GameFx")
+local toggleSpectateEvent = remotes:WaitForChild("ToggleSpectate")
 
 ClientFx.start()
 
@@ -392,21 +393,51 @@ toastSizeLimit.MaxTextSize = 28
 toastSizeLimit.MinTextSize = 14
 toastSizeLimit.Parent = toast
 
--- "SPECTATING" pill along the bottom edge
+-- "SPECTATING" / "LOBBY" pill + toggle button along the bottom edge
+local spectateBar = Instance.new("Frame")
+spectateBar.Name = "SpectateBar"
+spectateBar.AnchorPoint = Vector2.new(0.5, 1)
+spectateBar.Position = UDim2.new(0.5, 0, 1, -16)
+spectateBar.Size = UDim2.fromOffset(420, 38)
+spectateBar.BackgroundColor3 = COLOR_PANEL
+spectateBar.BackgroundTransparency = 0.16
+spectateBar.BorderSizePixel = 0
+spectateBar.Visible = false
+spectateBar.Parent = screenGui
+addCorner(spectateBar, 0.5)
+local spectateBarStroke = Instance.new("UIStroke")
+spectateBarStroke.Color = Color3.fromRGB(56, 225, 255)
+spectateBarStroke.Thickness = 1.5
+spectateBarStroke.Transparency = 0.45
+spectateBarStroke.Parent = spectateBar
+
 local spectateLabel = newLabel(
-	screenGui,
+	spectateBar,
 	"SpectateLabel",
-	"SPECTATING  -  YOU JOIN NEXT ROUND",
-	20,
+	"LOBBY  -  NEXT ROUND SOON",
+	16,
 	COLOR_SOFT,
-	UDim2.new(0.5, 0, 1, -16),
-	UDim2.fromOffset(450, 34),
-	Vector2.new(0.5, 1)
+	UDim2.new(0, 16, 0.5, 0),
+	UDim2.new(1, -138, 1, 0),
+	Vector2.new(0, 0.5),
+	Enum.TextXAlignment.Left
 )
-spectateLabel.BackgroundTransparency = 0.2
-spectateLabel.BackgroundColor3 = COLOR_PANEL
-spectateLabel.Visible = false
-addCorner(spectateLabel, 0.5)
+spectateLabel.BackgroundTransparency = 1
+
+local lobbyToggleButton = Instance.new("TextButton")
+lobbyToggleButton.Name = "LobbyToggleButton"
+lobbyToggleButton.AnchorPoint = Vector2.new(1, 0.5)
+lobbyToggleButton.Position = UDim2.new(1, -6, 0.5, 0)
+lobbyToggleButton.Size = UDim2.fromOffset(112, 28)
+lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(28, 178, 210)
+lobbyToggleButton.BorderSizePixel = 0
+lobbyToggleButton.Font = Enum.Font.GothamBlack
+lobbyToggleButton.Text = "SPECTATE"
+lobbyToggleButton.TextColor3 = COLOR_WHITE
+lobbyToggleButton.TextSize = 14
+lobbyToggleButton.AutoButtonColor = true
+lobbyToggleButton.Parent = spectateBar
+addCorner(lobbyToggleButton, 0.5)
 
 -- ============================================================================
 -- Buttons: SHOVE (bottom-right corner) and the Power Orb ability above it
@@ -621,8 +652,11 @@ local function layoutHud()
 		questPanel.AnchorPoint = Vector2.new(0, 0)
 		questPanel.Position = UDim2.fromOffset(8, 72)
 
-		spectateLabel.Size = UDim2.fromOffset(math.max(220, math.min(360, viewport.X - 240)), 28)
-		spectateLabel.TextSize = 14
+		spectateBar.Size = UDim2.fromOffset(math.max(250, math.min(340, viewport.X - 240)), 32)
+		spectateLabel.TextSize = 12
+		spectateLabel.Size = UDim2.new(1, -106, 1, 0)
+		lobbyToggleButton.Size = UDim2.fromOffset(88, 24)
+		lobbyToggleButton.TextSize = 11
 		toast.Size = UDim2.new(0.52, 0, 0, 28)
 		toastSizeLimit.MaxTextSize = 20
 
@@ -683,8 +717,11 @@ local function layoutHud()
 		questPanel.AnchorPoint = Vector2.new(0, 0.5)
 		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
 
-		spectateLabel.Size = UDim2.fromOffset(450, 34)
-		spectateLabel.TextSize = 20
+		spectateBar.Size = UDim2.fromOffset(420, 38)
+		spectateLabel.TextSize = 16
+		spectateLabel.Size = UDim2.new(1, -138, 1, 0)
+		lobbyToggleButton.Size = UDim2.fromOffset(112, 28)
+		lobbyToggleButton.TextSize = 14
 		toast.Size = UDim2.new(0.56, 0, 0, 40)
 		toastSizeLimit.MaxTextSize = 28
 
@@ -2744,6 +2781,9 @@ end
 
 shoveButton.Activated:Connect(tryShove)
 abilityButton.Activated:Connect(tryAbility)
+lobbyToggleButton.Activated:Connect(function()
+	toggleSpectateEvent:FireServer()
+end)
 
 -- Desktop test shortcuts: E = SHOVE, Q = held ability (gamepad: X / Y).
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -2775,17 +2815,18 @@ local function findSpectateTarget()
 		if not character or character == player.Character then
 			return
 		end
+		-- Skip eliminated players hanging out in the lobby (same Y height as the arena).
+		if character:GetAttribute("InLobby") == true then
+			return
+		end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local root = character:FindFirstChild("HumanoidRootPart")
-		-- The height window skips other spectators (they float at SpectatePosition)
-		-- and players who already fell into the void. It keeps real fighters and
-		-- the winner standing on the podium.
 		local maxHeight = Config.Round.SpectatePosition.Y - 20
 		if humanoid and root and humanoid.Health > 0 and root.Position.Y > Config.Round.FallKillY and root.Position.Y < maxHeight then
-			local distance = (root.Position - center).Magnitude
-			if distance < bestDistance then
+			local flatDist = Vector3.new(root.Position.X - center.X, 0, root.Position.Z - center.Z).Magnitude
+			if flatDist <= Config.Arena.TotalRadius + 15 and flatDist < bestDistance then
 				bestRoot = root
-				bestDistance = distance
+				bestDistance = flatDist
 			end
 		end
 	end
@@ -2971,10 +3012,36 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 		subtitle.Visible = false
 	end
 
-	-- Spectating (out of the round, or joined while a round is running)
-	local isSpectating = not info.youAlive
-	setSpectating(isSpectating)
-	spectateLabel.Visible = isSpectating and info.state == "Active"
+	-- Dead-player lobby & spectate toggle:
+	-- When out during a round, players stay on the lobby platform (Custom camera,
+	-- walking, jumping, chatting) unless they toggle into arena spectate view.
+	local inLobby = info.inLobby == true
+	local isOut = not info.youAlive
+	local isRoundRunning = info.state == "Active" or info.state == "Podium"
+	local wantSpectateCam = isOut and isRoundRunning and ((info.spectateView == true) or (not inLobby))
+	setSpectating(wantSpectateCam)
+
+	-- Sync jumping locally because Humanoid:SetStateEnabled does not replicate from server.
+	local myChar = player.Character
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+	if myHum then
+		local allowJump = inLobby and info.spectateView ~= true
+		myHum:SetStateEnabled(Enum.HumanoidStateType.Jumping, allowJump)
+	end
+
+	local showBar = isOut and isRoundRunning
+	spectateBar.Visible = showBar
+	if showBar then
+		if info.spectateView then
+			spectateLabel.Text = "SPECTATING  -  NEXT ROUND SOON"
+			lobbyToggleButton.Text = "LOBBY"
+			lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(220, 150, 30)
+		else
+			spectateLabel.Text = "LOBBY  -  NEXT ROUND SOON"
+			lobbyToggleButton.Text = "SPECTATE"
+			lobbyToggleButton.BackgroundColor3 = Color3.fromRGB(28, 178, 210)
+		end
+	end
 end)
 
 -- ============================================================================

@@ -52,6 +52,11 @@ local winner = nil -- fighter record of the current winner (nil = draw)
 local fighters = {} -- list of every fighter (players + bots)
 local fighterByPlayer = {} -- [Player] = fighter
 
+-- Dead-player lobby state (server is the single source of truth)
+local lobbyModeByPlayer = {} -- [Player] = "lobby" | "spectate" (nil while alive in round)
+local lobbyPadCooldown = {} -- [Player] = os.clock() when pad can be triggered again
+local lobbyDiedConns = {} -- [Player] = RBXScriptConnection while in lobby
+
 -- Forward declarations (these functions call each other)
 local broadcastState
 local eliminate
@@ -108,6 +113,8 @@ broadcastState = function()
 			timeLeft = timeLeft,
 			youAreFighter = fighter ~= nil,
 			youAlive = fighter ~= nil and fighter.alive,
+			inLobby = lobbyModeByPlayer[player] ~= nil,
+			spectateView = lobbyModeByPlayer[player] == "spectate",
 			ability = fighter and fighter.ability or nil,
 			shoveCooldownLeft = if fighter then ShoveService.getCooldownLeft(fighter) else 0,
 			abilityCooldownLeft = if fighter then Abilities.getCooldownLeft(fighter) else 0,
@@ -135,36 +142,130 @@ end
 -- Spawning
 -- ============================================================================
 
--- Put a knocked-out player into the spectator spot: a frozen character high
--- above the arena. The HUD camera follows the fight, so they can watch until
--- the next round. It uses the character the player already has; it never loads
--- a new one. A player who joined while a round was running has no character:
--- the HUD spectator camera follows the fight by itself, and the next round
--- spawns them on a start pad like every other fighter.
-local function putInSpectator(player, fighter)
+-- Clear one player's lobby died-listener (called on leave, reset, or round start).
+local function clearLobbyDiedConn(player)
+	local conn = lobbyDiedConns[player]
+	if conn then
+		conn:Disconnect()
+		lobbyDiedConns[player] = nil
+	end
+end
+
+local function clearAllLobbyState()
+	for player in lobbyDiedConns do
+		clearLobbyDiedConn(player)
+	end
+	table.clear(lobbyModeByPlayer)
+	table.clear(lobbyPadCooldown)
+end
+
+-- Place an eliminated (or mid-round-joining) player into the cosmic lobby beside
+-- the arena (mode = "lobby") or freeze them safely at the pad while their camera
+-- watches the arena fight (mode = "spectate"). Players in "lobby" mode can walk,
+-- jump up the viewing decks, chat normally, and never affect the live round.
+local function putInLobby(player, fighter, mode)
+	mode = if mode == "spectate" then "spectate" else "lobby"
 	if fighter then
-		fighter.spectating = true
+		fighter.spectating = (mode == "spectate")
 	end
 	if not player or not player.Parent then
 		return
 	end
 
+	lobbyModeByPlayer[player] = mode
+	clearLobbyDiedConn(player)
+
 	local character = player.Character
-	if not character then
-		return
-	end
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or not root then
-		return
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+
+	-- Missing or dead character (e.g. mid-round joiner or Reset button): load a fresh one.
+	if not character or not humanoid or not root or humanoid.Health <= 0 then
+		local ok, err = pcall(function()
+			player:LoadCharacter()
+		end)
+		if not ok then
+			warn("[SHOVE OFF!] Could not load lobby character for " .. player.Name .. ": " .. tostring(err))
+			return
+		end
+		character = player.Character
+		if not character then
+			return
+		end
+		humanoid = character:WaitForChild("Humanoid", 5)
+		root = character:WaitForChild("HumanoidRootPart", 5)
+		if not humanoid or not root then
+			return
+		end
+		humanoid.BreakJointsOnDeath = false
 	end
 
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
-	humanoid.WalkSpeed = 0
-	humanoid.JumpPower = 0
-	humanoid.JumpHeight = 0
-	character:PivotTo(CFrame.new(Config.Round.SpectatePosition))
-	root.Anchored = true
+	-- Tag so the spectator camera and anything else knows this character is in the lobby.
+	character:SetAttribute("InLobby", true)
+
+	local spawnCF = Arena.getLobbySpawnCFrame()
+	if mode == "spectate" then
+		local pad = Arena.getLobbyPad()
+		local padPos = if pad then pad.Position + Vector3.new(0, 3.2, 0) else spawnCF.Position
+		character:PivotTo(CFrame.lookAt(padPos, Vector3.new(Config.Arena.Center.X, padPos.Y, Config.Arena.Center.Z)))
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		humanoid.WalkSpeed = 0
+		humanoid.JumpPower = 0
+		humanoid.JumpHeight = 0
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.Anchored = true
+	else
+		root.Anchored = false
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		character:PivotTo(spawnCF)
+		humanoid.PlatformStand = false
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+		humanoid.WalkSpeed = Config.Lobby.WalkSpeed
+		humanoid.JumpPower = Config.Lobby.JumpPower
+		humanoid.JumpHeight = Config.Lobby.JumpHeight
+	end
+
+	-- Deliberate Reset / death while in the lobby: respawn cleanly back onto the lobby.
+	local token = roundToken
+	lobbyDiedConns[player] = humanoid.Died:Connect(function()
+		task.delay(0.5, function()
+			if roundToken ~= token or not player or not player.Parent then
+				return
+			end
+			if lobbyModeByPlayer[player] == nil then
+				return
+			end
+			local f = fighterByPlayer[player]
+			if f and f.alive then
+				return
+			end
+			putInLobby(player, f, "lobby")
+			broadcastState()
+		end)
+	end)
+end
+
+-- Toggle an eliminated player between the lobby platform and arena spectate view.
+local function toggleLobbySpectate(player)
+	if not player or not player.Parent then
+		return
+	end
+	if phase ~= "Active" and phase ~= "Podium" then
+		return
+	end
+	local fighter = fighterByPlayer[player]
+	if fighter and fighter.alive then
+		return -- living fighters cannot spectate
+	end
+	local current = lobbyModeByPlayer[player]
+	if not current then
+		return
+	end
+	local nextMode = if current == "spectate" then "lobby" else "spectate"
+	putInLobby(player, fighter, nextMode)
+	broadcastState()
 end
 
 -- Spawn a real player as a fighter on a start pad. Returns the fighter record.
@@ -192,6 +293,7 @@ local function spawnPlayerFighter(player, padCFrame)
 	end
 
 	character:PivotTo(padCFrame)
+	character:SetAttribute("InLobby", nil)
 	root.Anchored = false
 
 	-- Jumping is switched off: the right thumb is free for the big SHOVE button,
@@ -352,12 +454,14 @@ eliminate = function(fighter, now)
 		-- Bots keep falling, then disappear.
 		Debris:AddItem(fighter.character, 6)
 	else
-		-- Real players watch their fall for a moment, then go to the spectator spot.
+		-- Real players watch their fall for a moment (or immediately if dead), then go to the lobby.
 		local player = fighter.player
 		local token = roundToken
-		task.delay(Config.Round.SpectateDelay, function()
-			if roundToken == token and not fighter.spectating and player and player.Parent then
-				putInSpectator(player, fighter)
+		local humanoid = fighter.humanoid
+		local delaySec = if (not humanoid or not humanoid.Parent or humanoid.Health <= 0) then 0.25 else Config.Round.SpectateDelay
+		task.delay(delaySec, function()
+			if roundToken == token and not lobbyModeByPlayer[player] and player and player.Parent then
+				putInLobby(player, fighter, "lobby")
 			end
 		end)
 	end
@@ -401,10 +505,10 @@ finishRound = function()
 		end
 	end
 
-	-- Anyone still falling goes to the spectator spot right away.
+	-- Anyone still falling goes to the lobby right away.
 	for _, fighter in fighters do
-		if not fighter.isBot and not fighter.alive and not fighter.spectating and fighter.player and fighter.player.Parent then
-			putInSpectator(fighter.player, fighter)
+		if not fighter.isBot and not fighter.alive and fighter.player and fighter.player.Parent and not lobbyModeByPlayer[fighter.player] then
+			putInLobby(fighter.player, fighter, "lobby")
 		end
 	end
 
@@ -450,6 +554,7 @@ local function enterWaiting()
 
 	BotService.clear()
 	OrbService.clear()
+	clearAllLobbyState()
 	table.clear(fighters)
 	table.clear(fighterByPlayer)
 	ShoveService.reset()
@@ -473,6 +578,7 @@ local function enterIntermission()
 	winner = nil
 
 	BotService.clear()
+	clearAllLobbyState()
 	table.clear(fighters)
 	table.clear(fighterByPlayer)
 	ShoveService.reset()
@@ -625,6 +731,32 @@ function RoundManager.init(remotes)
 		end
 		performAbility(fighter)
 	end)
+
+	-- Lobby teleport pad button toggle (works on both phones and desktop).
+	Remotes.ToggleSpectate.OnServerEvent:Connect(function(player)
+		toggleLobbySpectate(player)
+	end)
+
+	-- Physical teleport pad on the lobby platform.
+	local pad = Arena.getLobbyPad()
+	if pad then
+		pad.Touched:Connect(function(hit)
+			local char = hit and hit:FindFirstAncestorOfClass("Model")
+			local player = char and Players:GetPlayerFromCharacter(char)
+			if not player then
+				return
+			end
+			if lobbyModeByPlayer[player] ~= "lobby" then
+				return
+			end
+			local now = os.clock()
+			if now < (lobbyPadCooldown[player] or 0) then
+				return
+			end
+			lobbyPadCooldown[player] = now + Config.Lobby.PadCooldown
+			toggleLobbySpectate(player)
+		end)
+	end
 end
 
 -- Run a phase-change function safely. If something unexpected errors, log it and
@@ -656,10 +788,13 @@ function RoundManager.start()
 		if phase == "Waiting" then
 			return
 		end
-		putInSpectator(player, nil)
+		putInLobby(player, nil, "lobby")
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
+		clearLobbyDiedConn(player)
+		lobbyModeByPlayer[player] = nil
+		lobbyPadCooldown[player] = nil
 		local fighter = fighterByPlayer[player]
 		if fighter then
 			fighter.player = nil
@@ -700,6 +835,25 @@ function RoundManager.start()
 				local died = not humanoid or not humanoid.Parent or humanoid.Health <= 0
 				if fellOff or died then
 					eliminate(fighter, now)
+				end
+			end
+		end
+
+		-- Lobby safety net: never let an eliminated player get stuck under the map
+		-- or outside the lobby platform footprint.
+		local lc = Config.Lobby.Center
+		local ls = Config.Lobby.Size
+		for player, mode in lobbyModeByPlayer do
+			if player.Parent then
+				local char = player.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				if root then
+					local outOfBounds = root.Position.Y < Config.Lobby.SafetyMinY
+						or math.abs(root.Position.X - lc.X) > (ls.X / 2 + 4)
+						or math.abs(root.Position.Z - lc.Z) > (ls.Z / 2 + 4)
+					if outOfBounds then
+						putInLobby(player, fighterByPlayer[player], mode)
+					end
 				end
 			end
 		end

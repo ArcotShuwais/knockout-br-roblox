@@ -31,6 +31,8 @@ Arena.onDrop = nil -- function(ringIndex: number)
 
 local root -- Folder "KnockoutBR" in Workspace
 local tileFolder -- Folder "Arena" that holds every tile
+local lobbyFolder -- Folder "Lobby" beside the arena (never crumbled or reset)
+local lobbyPad -- glowing teleport pad on the lobby deck
 local podiumFolder -- only exists while the winner podium is shown
 local tilesByRing = {} -- [ringIndex] = { parts }. Ring 0 is the centre core.
 local rimsByRing = {} -- [ringIndex] = { outer Neon rim parts }. Moved/dropped with tiles.
@@ -452,6 +454,256 @@ local function buildBackdrop()
 	)
 end
 
+-- Separate floating viewing island beside the arena (same Y height, clear of TotalRadius).
+-- Never crumbled and never reset between rounds. Players can walk, jump up the viewing
+-- steps, chat, watch the live arena, and step on the pad to toggle spectate mode.
+local function buildLobby()
+	local L = Config.Lobby
+	lobbyFolder = Instance.new("Folder")
+	lobbyFolder.Name = "Lobby"
+	lobbyFolder.Parent = root
+
+	local center = L.Center
+	local sx, sy, sz = L.Size.X, L.Size.Y, L.Size.Z
+	local halfX, halfZ = sx / 2, sz / 2
+
+	local function makePart(name, size, cframe, material, color, canCollide, transparency, parent)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Anchored = true
+		p.CanCollide = canCollide
+		p.CanQuery = canCollide
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Size = size
+		p.CFrame = cframe
+		p.Material = material
+		p.Color = color
+		p.Transparency = transparency or 0
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = parent or lobbyFolder
+		return p
+	end
+
+	local deckColor = Color3.fromRGB(24, 28, 68)
+	local stepColor = Color3.fromRGB(36, 40, 88)
+	local cyanTrim = Color3.fromRGB(48, 220, 255)
+	local violetTrim = Color3.fromRGB(168, 76, 255)
+	local glassColor = Color3.fromRGB(70, 195, 255)
+
+	-- Main floor deck (top sits at Y = 0, exact same height as the arena).
+	makePart("LobbyFloor", Vector3.new(sx, sy, sz), CFrame.new(center + Vector3.new(0, -sy / 2, 0)), Enum.Material.SmoothPlastic, deckColor, true, 0)
+
+	-- Subtle inlay glowing strip down the viewing side of the floor.
+	makePart("DeckInlay", Vector3.new(0.45, 0.08, sz - 4), CFrame.new(center + Vector3.new(-halfX + 2.6, 0.03, 0)), Enum.Material.Neon, cyanTrim, false, 0.15)
+
+	-- Neon perimeter edge trim around the main deck.
+	makePart("TrimFront", Vector3.new(0.65, 0.42, sz + 0.4), CFrame.new(center + Vector3.new(-halfX, -0.02, 0)), Enum.Material.Neon, cyanTrim, false, 0)
+	makePart("TrimBack", Vector3.new(0.65, 0.42, sz + 0.4), CFrame.new(center + Vector3.new(halfX, -0.02, 0)), Enum.Material.Neon, violetTrim, false, 0)
+	makePart("TrimNorth", Vector3.new(sx + 0.4, 0.42, 0.65), CFrame.new(center + Vector3.new(0, -0.02, -halfZ)), Enum.Material.Neon, violetTrim, false, 0)
+	makePart("TrimSouth", Vector3.new(sx + 0.4, 0.42, 0.65), CFrame.new(center + Vector3.new(0, -0.02, halfZ)), Enum.Material.Neon, violetTrim, false, 0)
+
+	-- Raised viewing tier along the back edge (+2.0 Y, easy 2-stud step/jump).
+	makePart("ViewingStep1", Vector3.new(8, 2.0, sz - 2), CFrame.new(center + Vector3.new(halfX - 4.5, 1.0, 0)), Enum.Material.SmoothPlastic, stepColor, true, 0)
+	makePart("Step1Trim", Vector3.new(0.45, 0.25, sz - 2), CFrame.new(center + Vector3.new(halfX - 8.5, 1.98, 0)), Enum.Material.Neon, cyanTrim, false, 0.1)
+
+	-- Two elevated corner lookout decks (+4.2 Y) for high angled views of the arena.
+	for _, zSign in { -1, 1 } do
+		local zPos = zSign * (halfZ - 5.5)
+		makePart(
+			if zSign < 0 then "LookoutNorth" else "LookoutSouth",
+			Vector3.new(8, 2.2, 9),
+			CFrame.new(center + Vector3.new(halfX - 4.5, 3.1, zPos)),
+			Enum.Material.SmoothPlastic,
+			Color3.fromRGB(44, 46, 102),
+			true,
+			0
+		)
+		makePart(
+			if zSign < 0 then "LookoutTrimN" else "LookoutTrimS",
+			Vector3.new(0.45, 0.25, 9.2),
+			CFrame.new(center + Vector3.new(halfX - 8.5, 4.18, zPos)),
+			Enum.Material.Neon,
+			violetTrim,
+			false,
+			0.1
+		)
+		makePart(
+			if zSign < 0 then "LookoutTrimNSide" else "LookoutTrimSSide",
+			Vector3.new(8.2, 0.25, 0.45),
+			CFrame.new(center + Vector3.new(halfX - 4.5, 4.18, zPos - zSign * 4.5)),
+			Enum.Material.Neon,
+			violetTrim,
+			false,
+			0.1
+		)
+	end
+
+	-- Low glowing safety rail (visible) + tall invisible barriers (keeps everyone safe).
+	local railH = 2.8
+	local frontRail = makePart("RailFront", Vector3.new(0.35, 0.26, sz), CFrame.new(center + Vector3.new(-halfX + 0.35, railH, 0)), Enum.Material.Neon, cyanTrim, true, 0.2)
+	frontRail.CanQuery = true
+	makePart("RailGlassFront", Vector3.new(0.2, railH - 0.3, sz - 0.8), CFrame.new(center + Vector3.new(-halfX + 0.35, (railH - 0.3) / 2, 0)), Enum.Material.Glass, glassColor, true, 0.78)
+	makePart("RailBack", Vector3.new(0.35, 0.26, sz), CFrame.new(center + Vector3.new(halfX - 0.35, 4.2 + railH, 0)), Enum.Material.Neon, violetTrim, true, 0.2)
+	makePart("RailNorth", Vector3.new(sx, 0.26, 0.35), CFrame.new(center + Vector3.new(0, railH, -halfZ + 0.35)), Enum.Material.Neon, violetTrim, true, 0.2)
+	makePart("RailSouth", Vector3.new(sx, 0.26, 0.35), CFrame.new(center + Vector3.new(0, railH, halfZ - 0.35)), Enum.Material.Neon, violetTrim, true, 0.2)
+
+	-- Corner posts along the arena-facing rail.
+	for _, zPos in { -halfZ + 0.4, -halfZ * 0.35, halfZ * 0.35, halfZ - 0.4 } do
+		makePart("RailPost", Vector3.new(0.7, railH + 0.5, 0.7), CFrame.new(center + Vector3.new(-halfX + 0.35, (railH + 0.5) / 2, zPos)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+		makePart("PostCap", Vector3.new(0.85, 0.28, 0.85), CFrame.new(center + Vector3.new(-halfX + 0.35, railH + 0.55, zPos)), Enum.Material.Neon, cyanTrim, false, 0)
+	end
+
+	-- Invisible full-height barrier walls around all 4 edges so jumping players
+	-- can never escape into the void or leap toward the live arena.
+	local wallH = L.WallHeight
+	local wallY = wallH / 2 - 1
+	makePart("BarrierFront", Vector3.new(1, wallH, sz + 2), CFrame.new(center + Vector3.new(-halfX - 0.2, wallY, 0)), Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true, 1)
+	makePart("BarrierBack", Vector3.new(1, wallH, sz + 2), CFrame.new(center + Vector3.new(halfX + 0.2, wallY, 0)), Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true, 1)
+	makePart("BarrierNorth", Vector3.new(sx + 2, wallH, 1), CFrame.new(center + Vector3.new(0, wallY, -halfZ - 0.2)), Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true, 1)
+	makePart("BarrierSouth", Vector3.new(sx + 2, wallH, 1), CFrame.new(center + Vector3.new(0, wallY, halfZ + 0.2)), Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true, 1)
+
+	-- Back-edge sign arch (keeps the arena view toward -X completely clear).
+	local signBoard = makePart("LobbySign", Vector3.new(0.7, 3.4, 15), CFrame.new(center + Vector3.new(halfX - 1.2, 8.8, 0)), Enum.Material.SmoothPlastic, Color3.fromRGB(20, 22, 54), false, 0)
+	makePart("SignPostL", Vector3.new(0.8, 6.2, 0.8), CFrame.new(center + Vector3.new(halfX - 1.2, 4.9, -6.5)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+	makePart("SignPostR", Vector3.new(0.8, 6.2, 0.8), CFrame.new(center + Vector3.new(halfX - 1.2, 4.9, 6.5)), Enum.Material.SmoothPlastic, Color3.fromRGB(48, 52, 108), false, 0)
+	makePart("SignTrimTop", Vector3.new(0.82, 0.25, 15.2), CFrame.new(center + Vector3.new(halfX - 1.2, 10.55, 0)), Enum.Material.Neon, cyanTrim, false, 0)
+	makePart("SignTrimBot", Vector3.new(0.82, 0.25, 15.2), CFrame.new(center + Vector3.new(halfX - 1.2, 7.05, 0)), Enum.Material.Neon, violetTrim, false, 0)
+	local sGui = Instance.new("SurfaceGui")
+	sGui.Face = Enum.NormalId.Left -- faces -X (toward players on the lobby looking toward the back)
+	sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sGui.PixelsPerStud = 36
+	sGui.LightInfluence = 0
+	sGui.Parent = signBoard
+	local sText = Instance.new("TextLabel")
+	sText.Size = UDim2.fromScale(1, 1)
+	sText.BackgroundTransparency = 1
+	sText.Font = Enum.Font.GothamBlack
+	sText.Text = "SPECTATOR LOBBY"
+	sText.TextColor3 = Color3.fromRGB(160, 240, 255)
+	sText.TextScaled = true
+	sText.Parent = sGui
+
+	-- Sister floating-island underside matching the cosmic arena look (tapered crags, not a box).
+	local rockColor = Color3.fromRGB(48, 38, 92)
+	local cragDefs = {
+		{ Vector3.new(sx * 0.78, 14, sz * 0.76), Vector3.new(0, -8, 0), 0 },
+		{ Vector3.new(sx * 0.56, 20, sz * 0.56), Vector3.new(-2, -19, 3), 24 },
+		{ Vector3.new(sx * 0.42, 16, sz * 0.44), Vector3.new(6, -16, -8), -32 },
+		{ Vector3.new(sx * 0.36, 14, sz * 0.36), Vector3.new(-7, -14, -10), 40 },
+	}
+	for idx, def in cragDefs do
+		local crag = Instance.new("WedgePart")
+		crag.Name = "UnderCrag_" .. idx
+		crag.Anchored = true
+		crag.CanCollide = false
+		crag.CanQuery = false
+		crag.CanTouch = false
+		crag.CastShadow = false
+		crag.Size = def[1]
+		crag.CFrame = CFrame.new(center + def[2]) * CFrame.Angles(math.pi, math.rad(def[3]), 0)
+		crag.Material = if idx % 2 == 0 then Enum.Material.Slate else Enum.Material.Basalt
+		crag.Color = if idx % 2 == 0 then Color3.fromRGB(38, 30, 76) else rockColor
+		crag.Parent = lobbyFolder
+	end
+
+	for _, side in { -1, 1 } do
+		local cry = Instance.new("WedgePart")
+		cry.Name = "LobbyCrystal"
+		cry.Anchored = true
+		cry.CanCollide = false
+		cry.CanQuery = false
+		cry.CanTouch = false
+		cry.CastShadow = false
+		cry.Size = Vector3.new(2.8, 10, 2.8)
+		cry.CFrame = CFrame.new(center + Vector3.new(side * 9, -11, side * 14)) * CFrame.Angles(math.pi + 0.25 * side, 0.5 * side, 0.2)
+		cry.Material = Enum.Material.Neon
+		cry.Color = if side < 0 then cyanTrim else violetTrim
+		cry.Parent = lobbyFolder
+	end
+
+	local lobbyLightHolder = makePart("LobbyLight", Vector3.new(1, 1, 1), CFrame.new(center + Vector3.new(0, 12, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(165, 200, 255)
+	light.Brightness = 1.6
+	light.Range = 54
+	light.Shadows = false
+	light.Parent = lobbyLightHolder
+
+	-- Light ambient sparks beneath the lobby (very low rate for phones).
+	local sparkHolder = makePart("LobbySparks", Vector3.new(sx - 4, 2, sz - 4), CFrame.new(center + Vector3.new(0, -4, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1)
+	local em = Instance.new("ParticleEmitter")
+	em.Color = ColorSequence.new(cyanTrim, violetTrim)
+	em.Rate = 3
+	em.Lifetime = NumberRange.new(3.5, 5.5)
+	em.Speed = NumberRange.new(2, 4.5)
+	em.EmissionDirection = Enum.NormalId.Top
+	em.SpreadAngle = Vector2.new(20, 20)
+	em.LightEmission = 1
+	em.LightInfluence = 0
+	em.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.25, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	em.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.2),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	em.Parent = sparkHolder
+
+	-- Glowing Spectate Teleport Pad: dark base, outer gold neon ring, inner cyan glowing core.
+	local padPos = center + L.PadOffset
+	local padBase = makePart("SpectatePadBase", Vector3.new(0.32, L.PadRadius * 2 + 1.6, L.PadRadius * 2 + 1.6), CFrame.new(padPos + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, Color3.fromRGB(28, 34, 78), false, 0)
+	padBase.Shape = Enum.PartType.Cylinder
+
+	local padRing = makePart("SpectatePadRing", Vector3.new(0.36, L.PadRadius * 2 + 0.9, L.PadRadius * 2 + 0.9), CFrame.new(padPos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Neon, Color3.fromRGB(255, 214, 80), false, 0.1)
+	padRing.Shape = Enum.PartType.Cylinder
+
+	local pad = makePart("SpectatePad", Vector3.new(0.4, L.PadRadius * 2 - 0.5, L.PadRadius * 2 - 0.5), CFrame.new(padPos + Vector3.new(0, 0.24, 0)) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Neon, Color3.fromRGB(48, 220, 255), false, 0.05)
+	pad.Shape = Enum.PartType.Cylinder
+	pad.CanTouch = true
+	lobbyPad = pad
+
+	-- Clean pixel-capped floating label anchored cleanly above the pad (never clips into floor).
+	local padLabelAnchor = makePart("PadLabelAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(padPos + Vector3.new(0, 4.2, 0)), Enum.Material.SmoothPlastic, Color3.new(0, 0, 0), false, 1)
+	local padGui = Instance.new("BillboardGui")
+	padGui.Name = "PadLabel"
+	padGui.Adornee = padLabelAnchor
+	padGui.Size = UDim2.fromOffset(124, 34)
+	padGui.StudsOffset = Vector3.zero
+	padGui.StudsOffsetWorldSpace = Vector3.zero
+	padGui.MaxDistance = 90
+	padGui.AlwaysOnTop = false
+	padGui.LightInfluence = 0
+	padGui.ResetOnSpawn = false
+	padGui.Parent = padLabelAnchor
+
+	local pill = Instance.new("Frame")
+	pill.Size = UDim2.fromScale(1, 1)
+	pill.BackgroundColor3 = Color3.fromRGB(16, 22, 48)
+	pill.BackgroundTransparency = 0.1
+	pill.BorderSizePixel = 0
+	pill.Parent = padGui
+	local pillCorner = Instance.new("UICorner")
+	pillCorner.CornerRadius = UDim.new(0.5, 0)
+	pillCorner.Parent = pill
+	local pillStroke = Instance.new("UIStroke")
+	pillStroke.Color = Color3.fromRGB(56, 225, 255)
+	pillStroke.Thickness = 2
+	pillStroke.Parent = pill
+	local padText = Instance.new("TextLabel")
+	padText.Size = UDim2.fromScale(1, 1)
+	padText.BackgroundTransparency = 1
+	padText.Font = Enum.Font.GothamBlack
+	padText.Text = "SPECTATE"
+	padText.TextColor3 = Color3.fromRGB(255, 225, 110)
+	padText.TextSize = 16
+	padText.Parent = pill
+end
+
 -- The centre core is one big solid cylinder. It is treated as ring 0.
 local function buildCore()
 	local core = Instance.new("Part")
@@ -779,6 +1031,10 @@ function Arena.init()
 	if oldOrbs then
 		oldOrbs:Destroy()
 	end
+	local oldLobby = root:FindFirstChild("Lobby")
+	if oldLobby then
+		oldLobby:Destroy()
+	end
 
 	tileFolder = Instance.new("Folder")
 	tileFolder.Name = "Arena"
@@ -794,6 +1050,7 @@ function Arena.init()
 	bots.Parent = root
 
 	buildBackdrop()
+	buildLobby()
 	Arena.reset()
 end
 
@@ -990,6 +1247,19 @@ function Arena.hidePodium()
 		podiumFolder:Destroy()
 		podiumFolder = nil
 	end
+end
+
+-- Spawn CFrame on the dead-player lobby, facing directly toward the arena centre.
+function Arena.getLobbySpawnCFrame()
+	local L = Config.Lobby
+	local spawnPos = L.Center + L.SpawnOffset
+	local lookAtPos = Vector3.new(A.Center.X, spawnPos.Y, A.Center.Z)
+	return CFrame.lookAt(spawnPos, lookAtPos)
+end
+
+-- Glowing teleport pad part on the lobby platform (used by RoundManager).
+function Arena.getLobbyPad()
+	return lobbyPad
 end
 
 return Arena
