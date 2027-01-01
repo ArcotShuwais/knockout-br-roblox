@@ -9932,7 +9932,7 @@ end
 -- without overlapping TopBar, PlayerList, QuestPanel, thumbstick, or ability buttons.
 local isCompactHud = false
 local currentQuestCount = 0
-local coinPopupBaseX = 172
+local coinPopupBaseX = 224
 local coinPopupBaseY = 62
 local passButton = nil -- created right below; layoutHud guards nil
 local shopButton = nil -- created right below; layoutHud guards nil
@@ -9995,7 +9995,7 @@ local function layoutHud()
 		coinRoundLabel.TextSize = 12
 		coinRoundLabel.Position = UDim2.new(1, -10, 0.5, 0)
 		coinRoundLabel.Size = UDim2.fromOffset(120, 20)
-		coinPopupBaseX = 128
+		coinPopupBaseX = 162
 		coinPopupBaseY = 44
 		coinPopup.TextSize = 19
 
@@ -10067,7 +10067,7 @@ local function layoutHud()
 		coinRoundLabel.TextSize = 15
 		coinRoundLabel.Position = UDim2.new(1, -14, 0.5, 0)
 		coinRoundLabel.Size = UDim2.fromOffset(155, 26)
-		coinPopupBaseX = 172
+		coinPopupBaseX = 224
 		coinPopupBaseY = 62
 		coinPopup.TextSize = 26
 
@@ -10319,6 +10319,33 @@ local function setTrackButton(button, text, style)
 	button:SetAttribute("State", style)
 end
 
+-- A tap on a locked button says what is missing for a moment, then the label returns.
+function UI.tellMissing(button, text, coin)
+	local old = button.Text
+	if old == text then
+		return
+	end
+	button.Text = text
+	if coin then
+		coin.Visible = false
+	end
+	task.delay(1.3, function()
+		if button.Text == text then -- a refresh in between already put the right label back
+			button.Text = old
+			if coin then
+				coin.Visible = true
+			end
+		end
+	end)
+end
+
+function UI.tellMissingXp(button, tierNumber, xp)
+	local need = (UI.PassThresholds[tierNumber] or 0) - math.floor(tonumber(xp) or 0)
+	if need > 0 then
+		UI.tellMissing(button, string.format("Need %d more XP", need))
+	end
+end
+
 -- Every list scrolls the same way: wheel, touch drag, or a bar wide enough to grab.
 -- Never nest one ScrollingFrame in another: the outer one takes the mouse wheel.
 local SCROLL_BAR = 10
@@ -10369,6 +10396,7 @@ do
 		passThresholds[tier.Tier] = sum
 	end
 end
+UI.PassThresholds = passThresholds
 
 local function rewardKey(tierNumber, track, index, reward)
 	return string.format("%d_%s_%d_%s", tierNumber, track, index, tostring(reward.Id))
@@ -10413,6 +10441,11 @@ passTitleLabel = newLabel(screenGui, "PlayerTitleLabel", "", 19, COLOR_GOLD, UDi
 passTitleLabel.TextStrokeColor3 = COLOR_STROKE
 passTitleLabel.TextStrokeTransparency = 0
 passTitleLabel.Visible = false
+-- On a phone the big banner (3-2-1, YOU WIN!) covers this spot, so the label steps aside.
+function UI.showTitleLabel()
+	passTitleLabel.Visible = passTitleLabel.Text ~= "" and not (isCompactHud and banner.Visible)
+end
+banner:GetPropertyChangedSignal("Visible"):Connect(UI.showTitleLabel)
 
 passButton = Instance.new("TextButton")
 passButton.Name = "PassButton"
@@ -10541,7 +10574,7 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		amount.BackgroundTransparency = 1
 		amount.AnchorPoint = Vector2.new(0.5, 0.5)
 		amount.Position = UDim2.fromScale(0.5, 0.49)
-		amount.Size = UDim2.fromScale(0.68, 0.42)
+		amount.Size = UDim2.fromScale(if #tostring(text or "") > 3 then 0.56 else 0.68, 0.42) -- "2000" must stay inside the ring
 		amount.Font = UI.FontBold
 		amount.Text = tostring(text or "")
 		amount.TextScaled = true
@@ -11033,8 +11066,8 @@ do
 		),
 		12,
 		UI.TextSoft,
-		UDim2.fromOffset(18, 38),
-		UDim2.new(1, -36, 0, 68),
+		UDim2.fromOffset(18, 34),
+		UDim2.new(1, -36, 0, 62),
 		Vector2.new(0, 0),
 		Enum.TextXAlignment.Left
 	)
@@ -11050,7 +11083,7 @@ do
 		for _, reward in tier.Premium or {} do
 			if not shown[reward.Type] then
 				shown[reward.Type] = true
-				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 1, -86))
+				buildRewardIcon(passPremiumPage, reward, UDim2.new(0, x, 1, -80))
 				x += 50
 			end
 		end
@@ -11203,8 +11236,8 @@ local function refreshPassUi()
 
 	-- Equipped title, shown under the coin pill (checks Battle Pass and Shop).
 	local titleText = resolveTitleName(passInfo.equipped and passInfo.equipped.Title)
-	passTitleLabel.Visible = titleText ~= nil
 	passTitleLabel.Text = if titleText then "TITLE: " .. titleText else ""
+	UI.showTitleLabel()
 end
 
 premBuyButton.Activated:Connect(function()
@@ -11223,6 +11256,8 @@ for _, row in passRows do
 					passAction:FireServer("claim", row.tier.Tier, track)
 				elseif state == "premium" then
 					passAction:FireServer("buyPremium")
+				elseif state == "locked" then
+					UI.tellMissingXp(card.button, row.tier.Tier, passInfo.xp)
 				end
 			end)
 		end
@@ -11473,6 +11508,8 @@ do
 						passAction:FireServer("claim", row.tier.Tier, track)
 					elseif state == "premium" then
 						passAction:FireServer("buyPremium")
+					elseif state == "locked" then
+						UI.tellMissingXp(card.button, row.tier.Tier, passInfo.xp)
 					end
 				end)
 			end
@@ -11855,12 +11892,27 @@ local function collectOwnedByType()
 end
 
 local function rebuildEquipTab()
+	local byType = collectOwnedByType()
+	local equipped = shopInfo.equipped or passInfo.equipped or {}
+
+	-- Coins and XP arrive all the time. Rebuild only when the list itself changes:
+	-- a rebuild under a finger throws the tap away.
+	local parts = {}
+	for _, itemType in cosmeticTypeOrder do
+		for _, item in byType[itemType] or {} do
+			table.insert(parts, item.Id .. (if equipped[itemType] == item.Id then "*" else ""))
+		end
+	end
+	table.sort(parts)
+	local key = table.concat(parts, ",")
+	if key == UI.EquipListKey then -- what the list shows now
+		return
+	end
+	UI.EquipListKey = key
+
 	for _, child in equipScroll:GetChildren() do
 		child:Destroy()
 	end
-
-	local byType = collectOwnedByType()
-	local equipped = shopInfo.equipped or passInfo.equipped or {}
 	local y = 0
 
 	for _, itemType in cosmeticTypeOrder do
@@ -11990,6 +12042,11 @@ for _, row in shopRows do
 			shopAction:FireServer("equip", row.item.Id)
 		elseif state == "claim" then
 			shopAction:FireServer("buy", row.item.Id)
+		elseif state == "locked" then
+			local need = (row.item.Price or 0) - math.floor(tonumber(shopInfo.coins) or 0)
+			if need > 0 then
+				UI.tellMissing(row.button, string.format("Need %d more", need), row.coin)
+			end
 		end
 	end)
 end
@@ -12669,6 +12726,14 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 	local now = os.clock()
 	local previousState = roundInfo.state
 	roundInfo = info
+
+	-- On a phone your own floating title sits right behind the top bar and shows
+	-- through it. The HUD already names your title, so hide it from yourself only.
+	local myHead = player.Character and player.Character:FindFirstChild("Head")
+	local myTag = myHead and myHead:FindFirstChild("PassTitleTag")
+	if myTag then
+		myTag.Enabled = not isCompactHud
+	end
 
 	-- Top bar
 	aliveLabel.Text = string.format("ALIVE %d/%d", info.alive, info.total)
