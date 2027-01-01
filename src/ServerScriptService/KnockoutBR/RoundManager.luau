@@ -525,6 +525,9 @@ finishRound = function()
 		Economy.recordWin(winner.player)
 		BattlePass.addXp(winner.player, Config.BattlePass.XP.RoundWin, "win")
 		pcall(BattlePass.onVictory, winner)
+		task.spawn(function()
+			pcall(Economy.tryClaimFirstWinBonus, winner.player)
+		end)
 	end
 
 	sendFx({

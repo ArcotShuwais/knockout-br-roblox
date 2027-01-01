@@ -42,8 +42,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local C = Config.Coins
+local D = Config.Daily or { StreakRewards = { 25, 50, 75, 100, 125, 150, 200 }, FirstWinBonus = 50 }
 local Q = Config.Quests
 local PREMIUM_PERKS = (Config.BattlePass and Config.BattlePass.PremiumPerks) or {}
+
+local function utcDayNow()
+	return math.floor(os.time() / 86400)
+end
 
 -- Premium earns +CoinMultiplier on these coin sources only (not on Battle Pass
 -- coin claims or Robux coin packs). Uses the Premium flag already tracked in the
@@ -75,7 +80,9 @@ local winsOrderedStore = nil
 local kosOrderedStore = nil
 local orderedTried = false
 local gameFx = nil -- RemoteEvent, set by init
+local dailyStateEvent = nil -- RemoteEvent, set by init
 local playerData = {} -- [Player] = data (see newData)
+local firstWinLock = {} -- [Player] = true while saving first-win bonus
 local runningSaves = {} -- threads of leaver saves that are still running
 local topWinsCache = {} -- { { userId = n, name = s, value = n }, ... }
 local topKOsCache = {}
@@ -106,6 +113,10 @@ local DEFAULT_SAVE = {
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
 	wins = 0,
 	kos = 0,
+	-- Daily retention fields (UTC calendar days, server-authoritative).
+	lastLoginDay = 0,
+	streakDay = 0,
+	lastFirstWinDay = 0,
 }
 
 local function isBadNumber(n, tooBig)
@@ -178,6 +189,9 @@ local function toSaveRecord(value)
 		bundleGrants = {},
 		wins = 0,
 		kos = 0,
+		lastLoginDay = 0,
+		streakDay = 0,
+		lastFirstWinDay = 0,
 	}
 	if type(value) == "table" then
 		coins = value.coins
@@ -195,6 +209,15 @@ local function toSaveRecord(value)
 		end
 		if not isBadNumber(value.kos, 1e9) then
 			record.kos = math.floor(value.kos)
+		end
+		if not isBadNumber(value.lastLoginDay, 1e7) then
+			record.lastLoginDay = math.floor(value.lastLoginDay)
+		end
+		if not isBadNumber(value.streakDay, 100) then
+			record.streakDay = math.floor(value.streakDay)
+		end
+		if not isBadNumber(value.lastFirstWinDay, 1e7) then
+			record.lastFirstWinDay = math.floor(value.lastFirstWinDay)
 		end
 	elseif type(value) == "number" then
 		coins = value
@@ -372,6 +395,9 @@ local function newData()
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
+		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
+		streakDay = 0, -- 1..7 current streak day
+		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
 		lastSavedStatsSig = "",
 	}
 	fillQuests(data)
@@ -446,6 +472,9 @@ local function loadCoins(player, data)
 	end
 	data.wins += record.wins
 	data.kos += record.kos
+	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
+	data.streakDay = record.streakDay
+	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
 	data.loaded = true
 end
 
@@ -484,13 +513,28 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
-	local signature = table.concat({ tostring(value), tostring(data.pass.xp), tostring(data.pass.premium), table.concat(claimed, ","), equippedText, table.concat(owned, ","), table.concat(receipts, ","), table.concat(bundleGrants, ","), tostring(data.wins), tostring(data.kos) }, "|")
+	local signature = table.concat({
+		tostring(value),
+		tostring(data.pass.xp),
+		tostring(data.pass.premium),
+		table.concat(claimed, ","),
+		equippedText,
+		table.concat(owned, ","),
+		table.concat(receipts, ","),
+		table.concat(bundleGrants, ","),
+		tostring(data.wins),
+		tostring(data.kos),
+		tostring(data.lastLoginDay),
+		tostring(data.streakDay),
+		tostring(data.lastFirstWinDay),
+	}, "|")
 	if signature == data.lastSavedSig then
 		return true -- nothing new to write
 	end
 
 	data.lastSavedAt = now
-	-- Coins, pass fields, shop ownership, paid receipts and stats go out together in one record.
+	-- Coins, pass fields, shop ownership, paid receipts, stats and daily retention
+	-- all go out together in one atomic record.
 	local record = {
 		coins = value,
 		passXp = data.pass.xp,
@@ -502,6 +546,9 @@ local function saveNow(player, data, force)
 		bundleGrants = bundleGrants,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
+		lastLoginDay = math.floor(data.lastLoginDay),
+		streakDay = math.floor(data.streakDay),
+		lastFirstWinDay = math.floor(data.lastFirstWinDay),
 	}
 	-- SetAsync is inside pcall.
 	local ok = pcall(function()
@@ -535,6 +582,138 @@ end
 
 local LOAD_FAIL_MESSAGE = "Could not load your data, please rejoin."
 
+-- Pure helper: compute the next streak day and reward given the player's saved
+-- lastLoginDay/streakDay and today's UTC day number.
+function Economy.computeNextStreak(lastLoginDay, streakDay, today)
+	local rewards = D.StreakRewards or { 25, 50, 75, 100, 125, 150, 200 }
+	local maxDays = #rewards
+	lastLoginDay = math.floor(tonumber(lastLoginDay) or 0)
+	streakDay = math.floor(tonumber(streakDay) or 0)
+	today = math.floor(tonumber(today) or utcDayNow())
+
+	if lastLoginDay >= today then
+		local clamped = math.clamp(streakDay, 1, maxDays)
+		return clamped, rewards[clamped] or 0, false -- already claimed today
+	end
+
+	local nextDay = 1
+	if lastLoginDay == today - 1 and streakDay >= 1 and streakDay < maxDays then
+		nextDay = streakDay + 1
+	end
+	return nextDay, math.floor(rewards[nextDay] or 25), true
+end
+
+local function buildDailyPayload(data, justClaimed, rewardAmount)
+	local rewards = D.StreakRewards or { 25, 50, 75, 100, 125, 150, 200 }
+	local today = utcDayNow()
+	local day = math.clamp(math.floor(data.streakDay or 0), 1, #rewards)
+	return {
+		kind = "Streak",
+		day = day,
+		reward = rewardAmount or math.floor(rewards[day] or 0),
+		claimedToday = data.lastLoginDay >= today,
+		justClaimed = justClaimed == true,
+		rewards = rewards,
+		firstWinClaimed = data.lastFirstWinDay >= today,
+		firstWinBonus = math.floor(D.FirstWinBonus or 50),
+	}
+end
+
+local function processDailyLogin(player, data)
+	if not data or not data.loaded or data.loadFailed or not player.Parent then
+		return
+	end
+	local today = utcDayNow()
+	local nextDay, reward, shouldPay = Economy.computeNextStreak(data.lastLoginDay, data.streakDay, today)
+	if not shouldPay then
+		if dailyStateEvent then
+			dailyStateEvent:FireClient(player, buildDailyPayload(data, false, reward))
+		end
+		return
+	end
+
+	local prevLast = data.lastLoginDay
+	local prevStreak = data.streakDay
+	data.lastLoginDay = today
+	data.streakDay = nextDay
+	data.coinsTotal += reward -- login bonus, not counted in "coins this round"
+
+	local ok = saveNow(player, data, true)
+	if ok then
+		if gameFx and player.Parent then
+			gameFx:FireClient(player, {
+				kind = "Coins",
+				amount = reward,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "streak",
+			})
+		end
+		if dailyStateEvent and player.Parent then
+			dailyStateEvent:FireClient(player, buildDailyPayload(data, true, reward))
+		end
+	else
+		-- Save failed: roll back atomically so a later retry never double-pays or drops coins.
+		data.lastLoginDay = prevLast
+		data.streakDay = prevStreak
+		data.coinsTotal -= reward
+	end
+end
+
+-- Daily First Win Bonus: pays Config.Daily.FirstWinBonus ONCE per UTC day when
+-- a real player wins a round. Saved atomically with coins so a rejoin or fast
+-- round restart can never pay twice. Returns the bonus paid (0 if already claimed).
+function Economy.tryClaimFirstWinBonus(player)
+	if not player or firstWinLock[player] then
+		return 0
+	end
+	local data = playerData[player]
+	if not data or not data.loaded or data.loadFailed then
+		return 0
+	end
+	local today = utcDayNow()
+	if data.lastFirstWinDay >= today then
+		return 0
+	end
+	local bonus = math.floor(D.FirstWinBonus or 50)
+	if bonus <= 0 then
+		return 0
+	end
+
+	firstWinLock[player] = true
+	local prevDay = data.lastFirstWinDay
+	data.lastFirstWinDay = today
+	data.coinsTotal += bonus
+
+	local ok = saveNow(player, data, true)
+	firstWinLock[player] = nil
+	if ok then
+		if gameFx and player.Parent then
+			gameFx:FireClient(player, {
+				kind = "Coins",
+				amount = bonus,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "firstWin",
+			})
+		end
+		if dailyStateEvent and player.Parent then
+			dailyStateEvent:FireClient(player, {
+				kind = "FirstWinBonus",
+				amount = bonus,
+				total = data.coinsTotal,
+				firstWinClaimed = true,
+			})
+		end
+		return bonus
+	end
+
+	-- Save failed: roll back so the player can retry on their next win.
+	data.lastFirstWinDay = prevDay
+	data.coinsTotal -= bonus
+	return 0
+end
+
 local function onPlayerAdded(player)
 	if playerData[player] then
 		return
@@ -559,6 +738,8 @@ local function onPlayerAdded(player)
 					end)
 				end
 			end
+		elseif data.loaded then
+			pcall(processDailyLogin, player, data)
 		end
 	end)
 end
@@ -566,6 +747,7 @@ end
 local function onPlayerRemoving(player)
 	local data = playerData[player]
 	playerData[player] = nil
+	firstWinLock[player] = nil
 	if not data then
 		return
 	end
@@ -628,6 +810,7 @@ end
 
 function Economy.init(remotes)
 	gameFx = remotes and remotes.GameFx or nil
+	dailyStateEvent = remotes and remotes.DailyState or nil
 
 	for _, player in Players:GetPlayers() do
 		onPlayerAdded(player)

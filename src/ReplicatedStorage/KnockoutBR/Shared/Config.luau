@@ -297,6 +297,17 @@ Config.Coins = {
 }
 
 -- ============================================================================
+-- DAILY RETENTION (server UTC calendar days, saved inside KnockoutBR_Coins_v1)
+-- ============================================================================
+Config.Daily = {
+	-- 7-day login streak bonuses in coins. Missing a day or finishing day 7
+	-- resets back to day 1. Paid once per UTC day on join (never twice).
+	StreakRewards = { 25, 50, 75, 100, 125, 150, 200 },
+	-- Daily First Win Bonus: extra coins paid once per UTC day on your first win.
+	FirstWinBonus = 50,
+}
+
+-- ============================================================================
 -- QUESTS
 -- Every real player gets ActiveCount quests at a time, picked at random from
 -- Pool. A finished quest pays its reward in coins and is replaced by a new

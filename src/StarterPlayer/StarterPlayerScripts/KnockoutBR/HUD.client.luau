@@ -48,6 +48,7 @@ local roundStateEvent = remotes:WaitForChild("RoundState")
 local gameFxEvent = remotes:WaitForChild("GameFx")
 local toggleSpectateEvent = remotes:WaitForChild("ToggleSpectate")
 local leaderboardStateEvent = remotes:WaitForChild("LeaderboardState")
+local dailyStateEvent = remotes:WaitForChild("DailyState")
 
 ClientFx.start()
 
@@ -569,6 +570,7 @@ local coinPopupBaseX = 172
 local coinPopupBaseY = 62
 local passButton = nil -- created right below; layoutHud guards nil
 local shopButton = nil -- created right below; layoutHud guards nil
+local dailyButton = nil -- created right below; layoutHud guards nil
 local passTitleLabel = nil -- created right below; layoutHud guards nil
 local shopPanel = nil -- created right below; passPanel Visible guard checks nil
 local syncingPanels = false -- true while one panel is closing the other
@@ -650,8 +652,14 @@ local function layoutHud()
 			shopButton.Size = UDim2.fromOffset(72, 28)
 			shopButton.TextSize = 15
 		end
+		if dailyButton then
+			dailyButton.AnchorPoint = Vector2.new(0, 0)
+			dailyButton.Position = UDim2.fromOffset(8, 70)
+			dailyButton.Size = UDim2.fromOffset(72, 24)
+			dailyButton.TextSize = 12
+		end
 		questPanel.AnchorPoint = Vector2.new(0, 0)
-		questPanel.Position = UDim2.fromOffset(8, 72)
+		questPanel.Position = UDim2.fromOffset(8, 100)
 
 		spectateBar.Size = UDim2.fromOffset(math.max(250, math.min(340, viewport.X - 240)), 32)
 		spectateLabel.TextSize = 12
@@ -714,6 +722,12 @@ local function layoutHud()
 			shopButton.Position = UDim2.fromOffset(12, 54)
 			shopButton.Size = UDim2.fromOffset(90, 36)
 			shopButton.TextSize = 20
+		end
+		if dailyButton then
+			dailyButton.AnchorPoint = Vector2.new(0, 0)
+			dailyButton.Position = UDim2.fromOffset(12, 96)
+			dailyButton.Size = UDim2.fromOffset(90, 30)
+			dailyButton.TextSize = 15
 		end
 		questPanel.AnchorPoint = Vector2.new(0, 0.5)
 		questPanel.Position = UDim2.new(0, 10, 0.5, 12)
@@ -2551,6 +2565,8 @@ shopPanel:GetPropertyChangedSignal("Visible"):Connect(function()
 end)
 
 -- Only one modal panel can ever be visible. Opening one closes and redraws the other.
+local dailyPanel = nil
+local refreshDailyUi = nil
 setPanelVisible = function(target)
 	if syncingPanels then
 		return
@@ -2558,6 +2574,10 @@ setPanelVisible = function(target)
 	syncingPanels = true
 	local showPass = target == "Pass"
 	local showShop = target == "Shop"
+	local showDaily = target == "Daily"
+	if dailyPanel then
+		dailyPanel.Visible = showDaily
+	end
 	if showPass then
 		if shopPanel then
 			shopPanel.Visible = false
@@ -2568,6 +2588,14 @@ setPanelVisible = function(target)
 		passPanel.Visible = false
 		shopPanel.Visible = true
 		refreshShopUi()
+	elseif showDaily then
+		passPanel.Visible = false
+		if shopPanel then
+			shopPanel.Visible = false
+		end
+		if refreshDailyUi then
+			refreshDailyUi()
+		end
 	else
 		passPanel.Visible = false
 		shopPanel.Visible = false
@@ -2577,6 +2605,257 @@ setPanelVisible = function(target)
 		shopAction:FireServer("refresh")
 	end
 end
+
+-- ============================================================================
+-- Daily Retention UI: 7-day Login Streak panel + reopen button + First Win popup
+-- ============================================================================
+
+local dailyState = {
+	day = 1,
+	reward = 25,
+	claimedToday = false,
+	rewards = (Config.Daily and Config.Daily.StreakRewards) or { 25, 50, 75, 100, 125, 150, 200 },
+	firstWinClaimed = false,
+	firstWinBonus = (Config.Daily and Config.Daily.FirstWinBonus) or 50,
+}
+
+dailyButton = Instance.new("TextButton")
+dailyButton.Name = "DailyButton"
+dailyButton.Position = UDim2.fromOffset(12, 96)
+dailyButton.Size = UDim2.fromOffset(90, 30)
+dailyButton.BackgroundColor3 = Color3.fromRGB(245, 158, 36)
+dailyButton.BorderSizePixel = 0
+dailyButton.Font = UI.FontBold
+dailyButton.Text = "DAILY"
+dailyButton.TextColor3 = Color3.fromRGB(44, 24, 0)
+dailyButton.TextSize = 15
+dailyButton.ZIndex = 10
+dailyButton.Parent = screenGui
+addCorner(dailyButton, 0.5)
+addLightStroke(dailyButton, 0.25, 1.5, Color3.fromRGB(255, 232, 160))
+
+dailyPanel = Instance.new("Frame")
+dailyPanel.Name = "DailyPanel"
+dailyPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+dailyPanel.Position = UDim2.fromScale(0.5, 0.5)
+dailyPanel.Size = UDim2.fromOffset(440, 224)
+dailyPanel.BackgroundColor3 = UI.Panel
+dailyPanel.BorderSizePixel = 0
+dailyPanel.Visible = false
+dailyPanel.ZIndex = 30
+dailyPanel.Parent = screenGui
+addPixelCorner(dailyPanel, 14)
+addLightStroke(dailyPanel, 0.15, 2, UI.Gold)
+
+local dailyHeader = Instance.new("Frame")
+dailyHeader.Size = UDim2.new(1, 0, 0, 42)
+dailyHeader.BackgroundColor3 = UI.Gold
+dailyHeader.BorderSizePixel = 0
+dailyHeader.ZIndex = 31
+dailyHeader.Parent = dailyPanel
+addPixelCorner(dailyHeader, 14)
+addGradient(dailyHeader, Color3.fromRGB(255, 212, 76), Color3.fromRGB(255, 138, 40), 0)
+local dailyHeaderMask = Instance.new("Frame")
+dailyHeaderMask.Position = UDim2.new(0, 0, 1, -14)
+dailyHeaderMask.Size = UDim2.new(1, 0, 0, 14)
+dailyHeaderMask.BackgroundColor3 = Color3.fromRGB(255, 166, 52)
+dailyHeaderMask.BorderSizePixel = 0
+dailyHeaderMask.ZIndex = 31
+dailyHeaderMask.Parent = dailyHeader
+addGradient(dailyHeaderMask, Color3.fromRGB(255, 212, 76), Color3.fromRGB(255, 138, 40), 0)
+
+local dailyHeaderTitle = newLabel(dailyHeader, "Title", "DAILY LOGIN STREAK", 19, Color3.fromRGB(48, 28, 0), UDim2.fromOffset(16, 0), UDim2.new(1, -60, 1, 0), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+dailyHeaderTitle.ZIndex = 32
+local dailyClose = Instance.new("TextButton")
+dailyClose.Name = "Close"
+dailyClose.AnchorPoint = Vector2.new(1, 0.5)
+dailyClose.Position = UDim2.new(1, -10, 0.5, 0)
+dailyClose.Size = UDim2.fromOffset(28, 28)
+dailyClose.BackgroundColor3 = Color3.fromRGB(48, 28, 0)
+dailyClose.BackgroundTransparency = 0.2
+dailyClose.BorderSizePixel = 0
+dailyClose.Font = UI.FontBold
+dailyClose.Text = "X"
+dailyClose.TextColor3 = COLOR_WHITE
+dailyClose.TextSize = 14
+dailyClose.ZIndex = 33
+dailyClose.Parent = dailyHeader
+addCorner(dailyClose, 0.5)
+
+local dailyStreakTitle = newLabel(dailyPanel, "StreakTitle", "DAY 1 STREAK", 22, COLOR_GOLD, UDim2.new(0.5, 0, 0, 52), UDim2.new(1, -24, 0, 26), Vector2.new(0.5, 0))
+dailyStreakTitle.ZIndex = 32
+local dailyRewardLine = newLabel(dailyPanel, "RewardLine", "+25 COINS", 15, UI.Green, UDim2.new(0.5, 0, 0, 78), UDim2.new(1, -24, 0, 20), Vector2.new(0.5, 0))
+dailyRewardLine.ZIndex = 32
+
+local dotRow = Instance.new("Frame")
+dotRow.Name = "StreakRow"
+dotRow.AnchorPoint = Vector2.new(0.5, 0)
+dotRow.Position = UDim2.new(0.5, 0, 0, 106)
+dotRow.Size = UDim2.new(1, -24, 0, 68)
+dotRow.BackgroundTransparency = 1
+dotRow.ZIndex = 32
+dotRow.Parent = dailyPanel
+local dotLayout = Instance.new("UIListLayout")
+dotLayout.FillDirection = Enum.FillDirection.Horizontal
+dotLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+dotLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+dotLayout.Padding = UDim.new(0, 6)
+dotLayout.Parent = dotRow
+
+local dailyDots = {}
+for i = 1, 7 do
+	local card = Instance.new("Frame")
+	card.Name = "Day_" .. i
+	card.Size = UDim2.fromOffset(52, 62)
+	card.BackgroundColor3 = UI.CardLow
+	card.BorderSizePixel = 0
+	card.ZIndex = 32
+	card.Parent = dotRow
+	addPixelCorner(card, 9)
+	local st = Instance.new("UIStroke")
+	st.Color = UI.Line
+	st.Thickness = 1.5
+	st.Parent = card
+
+	local dLbl = newLabel(card, "DayLabel", "D" .. i, 12, UI.TextSoft, UDim2.new(0.5, 0, 0, 6), UDim2.new(1, -4, 0, 14), Vector2.new(0.5, 0))
+	dLbl.ZIndex = 33
+	local dot = Instance.new("Frame")
+	dot.Name = "Dot"
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.Position = UDim2.new(0.5, 0, 0, 31)
+	dot.Size = UDim2.fromOffset(14, 14)
+	dot.BackgroundColor3 = UI.Track
+	dot.BorderSizePixel = 0
+	dot.ZIndex = 33
+	dot.Parent = card
+	addCorner(dot, 0.5)
+	local amtLbl = newLabel(card, "AmtLabel", tostring(dailyState.rewards[i] or 25), 13, UI.Text, UDim2.new(0.5, 0, 1, -6), UDim2.new(1, -4, 0, 16), Vector2.new(0.5, 1))
+	amtLbl.ZIndex = 33
+	dailyDots[i] = { card = card, stroke = st, dot = dot, dayLbl = dLbl, amtLbl = amtLbl }
+end
+
+local dailyFirstWinLine = newLabel(dailyPanel, "FirstWinLine", "Daily First Win (+50 coins): AVAILABLE", 13, UI.TextSoft, UDim2.new(0.5, 0, 1, -22), UDim2.new(1, -24, 0, 20), Vector2.new(0.5, 1))
+dailyFirstWinLine.ZIndex = 32
+local dailyResetNote = newLabel(dailyPanel, "ResetNote", "Resets daily at 00:00 UTC • One reward per day", 11, UI.TextOff, UDim2.new(0.5, 0, 1, -6), UDim2.new(1, -24, 0, 14), Vector2.new(0.5, 1))
+dailyResetNote.ZIndex = 32
+
+-- Small floating popup for Daily First Win Bonus
+local firstWinPopup = Instance.new("Frame")
+firstWinPopup.Name = "FirstWinPopup"
+firstWinPopup.AnchorPoint = Vector2.new(0.5, 0)
+firstWinPopup.Position = UDim2.new(0.5, 0, 0, 102)
+firstWinPopup.Size = UDim2.fromOffset(300, 74)
+firstWinPopup.BackgroundColor3 = Color3.fromRGB(26, 22, 48)
+firstWinPopup.BorderSizePixel = 0
+firstWinPopup.Visible = false
+firstWinPopup.ZIndex = 35
+firstWinPopup.Parent = screenGui
+addPixelCorner(firstWinPopup, 14)
+addLightStroke(firstWinPopup, 0, 2, UI.Gold)
+local fwTitle = newLabel(firstWinPopup, "Title", "DAILY FIRST WIN BONUS!", 15, COLOR_GOLD, UDim2.new(0.5, 0, 0, 8), UDim2.new(1, -16, 0, 20), Vector2.new(0.5, 0))
+fwTitle.ZIndex = 36
+local fwCoins = newLabel(firstWinPopup, "Coins", "+50 COINS", 22, UI.Green, UDim2.new(0.5, 0, 0, 28), UDim2.new(1, -16, 0, 26), Vector2.new(0.5, 0))
+fwCoins.ZIndex = 36
+local fwSub = newLabel(firstWinPopup, "Sub", "Once per day • Resets 00:00 UTC", 11, UI.TextSoft, UDim2.new(0.5, 0, 1, -6), UDim2.new(1, -16, 0, 14), Vector2.new(0.5, 1))
+fwSub.ZIndex = 36
+local fwCloseBtn = Instance.new("TextButton")
+fwCloseBtn.Size = UDim2.fromScale(1, 1)
+fwCloseBtn.BackgroundTransparency = 1
+fwCloseBtn.Text = ""
+fwCloseBtn.ZIndex = 37
+fwCloseBtn.Parent = firstWinPopup
+local firstWinPopupUntil = 0
+fwCloseBtn.Activated:Connect(function()
+	firstWinPopup.Visible = false
+end)
+
+refreshDailyUi = function()
+	local rewards = dailyState.rewards or { 25, 50, 75, 100, 125, 150, 200 }
+	local day = math.clamp(math.floor(dailyState.day or 1), 1, 7)
+	dailyStreakTitle.Text = string.format("DAY %d STREAK", day)
+	local amt = math.floor(dailyState.reward or rewards[day] or 25)
+	if dailyState.claimedToday then
+		dailyRewardLine.Text = string.format("+%d COINS CLAIMED TODAY!", amt)
+		dailyRewardLine.TextColor3 = UI.Green
+	else
+		dailyRewardLine.Text = string.format("+%d COINS READY", amt)
+		dailyRewardLine.TextColor3 = COLOR_GOLD
+	end
+	for i = 1, 7 do
+		local slot = dailyDots[i]
+		slot.amtLbl.Text = tostring(rewards[i] or 25)
+		local isDone = (i < day) or (i == day and dailyState.claimedToday)
+		local isToday = (i == day)
+		if isDone then
+			slot.card.BackgroundColor3 = Color3.fromRGB(28, 56, 44)
+			slot.stroke.Color = if isToday then UI.Gold else UI.Green
+			slot.stroke.Thickness = if isToday then 2.5 else 1.5
+			slot.dot.BackgroundColor3 = if isToday then UI.Gold else UI.Green
+			slot.dayLbl.TextColor3 = COLOR_WHITE
+			slot.amtLbl.TextColor3 = COLOR_GOLD
+		elseif isToday then
+			slot.card.BackgroundColor3 = Color3.fromRGB(64, 52, 22)
+			slot.stroke.Color = UI.Gold
+			slot.stroke.Thickness = 2.5
+			slot.dot.BackgroundColor3 = UI.Gold
+			slot.dayLbl.TextColor3 = COLOR_WHITE
+			slot.amtLbl.TextColor3 = COLOR_GOLD
+		else
+			slot.card.BackgroundColor3 = UI.CardLow
+			slot.stroke.Color = UI.Line
+			slot.stroke.Thickness = 1
+			slot.dot.BackgroundColor3 = UI.Track
+			slot.dayLbl.TextColor3 = UI.TextSoft
+			slot.amtLbl.TextColor3 = UI.TextSoft
+		end
+	end
+	local bonus = math.floor(dailyState.firstWinBonus or 50)
+	if dailyState.firstWinClaimed then
+		dailyFirstWinLine.Text = string.format("Daily First Win (+%d coins): CLAIMED TODAY", bonus)
+		dailyFirstWinLine.TextColor3 = UI.Green
+	else
+		dailyFirstWinLine.Text = string.format("Daily First Win (+%d coins): AVAILABLE", bonus)
+		dailyFirstWinLine.TextColor3 = COLOR_GOLD
+	end
+end
+
+dailyButton.Activated:Connect(function()
+	setPanelVisible(if dailyPanel.Visible then nil else "Daily")
+end)
+dailyClose.Activated:Connect(function()
+	setPanelVisible(nil)
+end)
+
+dailyStateEvent.OnClientEvent:Connect(function(msg)
+	if type(msg) ~= "table" then
+		return
+	end
+	if msg.kind == "Streak" then
+		dailyState.day = msg.day or 1
+		dailyState.reward = msg.reward or 25
+		dailyState.claimedToday = msg.claimedToday == true
+		if type(msg.rewards) == "table" then
+			dailyState.rewards = msg.rewards
+		end
+		dailyState.firstWinClaimed = msg.firstWinClaimed == true
+		dailyState.firstWinBonus = msg.firstWinBonus or 50
+		refreshDailyUi()
+		if msg.justClaimed and not passPanel.Visible and not shopPanel.Visible then
+			setPanelVisible("Daily")
+		end
+	elseif msg.kind == "FirstWinBonus" then
+		dailyState.firstWinClaimed = true
+		local bonus = math.floor(msg.amount or dailyState.firstWinBonus or 50)
+		fwCoins.Text = string.format("+%d COINS", bonus)
+		firstWinPopup.Visible = true
+		firstWinPopupUntil = os.clock() + 4.5
+		ClientFx.play("Orb", 0.9, 1.25)
+		refreshDailyUi()
+	end
+end)
+
+-- Ensure layoutHud positions the new DAILY button properly right away.
+layoutHud()
 
 shopButton.Activated:Connect(function()
 	setPanelVisible(if shopPanel.Visible then nil else "Shop")
@@ -3352,6 +3631,9 @@ RunService.RenderStepped:Connect(function()
 	end
 	if warningLabel.Visible and now >= warningUntil then
 		warningLabel.Visible = false
+	end
+	if firstWinPopup.Visible and now >= firstWinPopupUntil then
+		firstWinPopup.Visible = false
 	end
 
 	-- Coin popup: float up and fade out

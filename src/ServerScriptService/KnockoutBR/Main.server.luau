@@ -120,6 +120,7 @@ local Remotes = {
 	GameFx = makeRemoteEvent(remotesFolder, "GameFx"), -- server -> phone: hits, knockouts, ring warnings
 	ToggleSpectate = makeRemoteEvent(remotesFolder, "ToggleSpectate"), -- phone -> server: toggle between lobby and arena spectate view
 	LeaderboardState = makeRemoteEvent(remotesFolder, "LeaderboardState"), -- server -> phone: Top Wins and Top KOs for the lobby board
+	DailyState = makeRemoteEvent(remotesFolder, "DailyState"), -- server -> phone: 7-day login streak & daily first win bonus popups
 	PassAction = makeRemoteEvent(remotesFolder, "PassAction"), -- phone -> server: claim a Battle Pass reward ("claim", tier, track) or ("buyPremium")
 	PassState = makeRemoteEvent(remotesFolder, "PassState"), -- server -> phone: pass XP, claimed keys, premium flag, equipped rewards
 	ShopAction = makeRemoteEvent(remotesFolder, "ShopAction"), -- phone -> server: ("buy", itemId) / ("equip", itemId) / ("refresh")
