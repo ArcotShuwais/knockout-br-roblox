@@ -176,19 +176,20 @@ Config.Abilities = {
 		DisplayName = "DASH STRIKE",
 		ShortName = "DASH",
 		Glyph = "dashfist",
-		Color = Color3.fromRGB(80, 210, 255),
+		Color = Color3.fromRGB(30, 135, 255),
 		Sound = "Dash",
-		AimRange = 18, -- studs: nearest rival you can aim the lunge at
+		AimRange = 12, -- studs: nearest rival you can aim at (Distance + HitRadius, so the lunge always reaches)
 		AimVertical = 8, -- studs above/below you that can be aimed at
 		Distance = 8, -- studs you travel (was 34: short lunge)
 		Duration = 0.2, -- seconds the lunge lasts (8 / 0.2 = 40 studs/s, was 155)
-		EdgeMargin = 7, -- studs inside TotalRadius where the lunge hard-stops
+		HitGrace = 0.15, -- seconds after the lunge that still count as a hit (covers network lag)
+		EdgeMargin = 5, -- studs inside the floor's current edge where the lunge hard-stops
 		HitRadius = 4, -- studs around you that knock rivals aside
 		HitHeight = 8, -- studs above/below you that still get hit
 		Knockback = 62, -- sideways push on rivals you pass
 		Upward = 28,
 		StunTime = 0.38,
-		BotRange = 18,
+		BotRange = 12,
 	},
 
 	-- Ground Slam: hop up, smash down, and blast everyone around you outward.
@@ -197,7 +198,7 @@ Config.Abilities = {
 		DisplayName = "GROUND SLAM",
 		ShortName = "SLAM",
 		Glyph = "slam",
-		Color = Color3.fromRGB(255, 150, 60),
+		Color = Color3.fromRGB(240, 110, 25),
 		Sound = "Slam",
 		JumpSpeed = 70, -- upward speed of the hop
 		RiseTime = 0.2, -- seconds the hop is pushed upward
@@ -218,7 +219,7 @@ Config.Abilities = {
 		DisplayName = "TORNADO PUSH",
 		ShortName = "TORNADO",
 		Glyph = "tornado",
-		Color = Color3.fromRGB(140, 235, 190),
+		Color = Color3.fromRGB(20, 165, 100),
 		Sound = "Tornado",
 		AimRange = 30, -- studs: nearest rival the wall is aimed at
 		AimVertical = 8, -- studs above/below you that can be aimed at
@@ -241,7 +242,7 @@ Config.Abilities = {
 		DisplayName = "MAGNET PULL",
 		ShortName = "MAGNET",
 		Glyph = "magnet",
-		Color = Color3.fromRGB(255, 110, 200),
+		Color = Color3.fromRGB(230, 50, 165),
 		Sound = "Magnet",
 		Range = 26, -- studs the pull reaches
 		ConeDegrees = 130, -- total width of the preferred forward arc
@@ -249,6 +250,7 @@ Config.Abilities = {
 		TargetRadius = 2.5, -- extra forgiveness around the target
 		PullSpeed = 110, -- studs per second the victim flies toward you
 		StopDistance = 4.5, -- studs in front of you where the victim stops (inside SHOVE range)
+		BrakeRate = 15, -- slows the pull near the end (higher = later braking) so nobody lands on top of you
 		MaxHold = 0.5, -- longest pull time before the victim is braked
 		Lift = 2, -- small upward pop at the start of the pull
 		StunTime = 0.38, -- seconds the victim is helpless after arriving (your combo window)
@@ -813,6 +815,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
 local A = Config.Abilities
@@ -893,6 +896,20 @@ end
 -- 1. Dash Strike
 -- ============================================================================
 
+-- Studs you can move from "offset" (measured from the arena centre) along the
+-- flat unit vector "direction" before leaving a circle of "radius". Someone
+-- already outside it may still move inward, but never further out.
+local function distanceToEdge(offset, direction, radius)
+	local flat = Vector3.new(offset.X, 0, offset.Z)
+	local along = flat:Dot(direction)
+	local inside = radius * math.max(radius, 0) - flat:Dot(flat)
+	local root = along * along + inside
+	if root < 0 then
+		return math.max(-along, 0) -- misses the circle: stop at the closest point
+	end
+	return math.max(-along + math.sqrt(root), 0)
+end
+
 local function startDashStrike(fighter, fighters, _now)
 	local cfg = A.DashStrike
 	local root = fighter.root
@@ -906,14 +923,24 @@ local function startDashStrike(fighter, fighters, _now)
 	end
 	local direction = ShoveService.flatDirection(hit.flat, forward)
 
-	-- Short, flat lunge: no upward lift and no self knockback.
+	-- How far we may go before the floor's current edge. Worked out up front, so
+	-- the stop does not depend on how late the server sees a player move.
+	local center = Config.Arena.Center
+	local maxRadius = Arena.getFloorRadius() - cfg.EdgeMargin
+	local travel = math.min(cfg.Distance, distanceToEdge(origin - center, direction, maxRadius))
+	if hit.distance > travel + cfg.HitRadius + Shove.TargetRadius then
+		return false -- the edge is in the way: the lunge could not reach them
+	end
+
+	-- Short, flat lunge: no upward lift, no self knockback, stays on its feet.
 	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
-	if not ShoveService.launch(fighter, direction * speed, cfg.Duration, 0.02) then
+	local duration = math.max(travel / speed, 0.03)
+	local velocity = if travel > 0.5 then direction * speed else Vector3.zero
+	if not ShoveService.launch(fighter, velocity, duration, 0, true) then
 		return false
 	end
+	fighter.abilityAim = direction
 	local token = fighter.knockToken
-	local center = Config.Arena.Center
-	local maxRadius = Config.Arena.TotalRadius - cfg.EdgeMargin
 
 	task.spawn(function()
 		local startedAt = os.clock()
@@ -927,14 +954,8 @@ local function startDashStrike(fighter, fighters, _now)
 				break
 			end
 			local position = currentRoot.Position
-
-			-- Hard stop before the arena edge: the dash can never carry the
-			-- caster past TotalRadius - EdgeMargin or into the void.
-			local fromCenter = Vector3.new(position.X - center.X, 0, position.Z - center.Z)
-			if fromCenter.Magnitude >= maxRadius then
-				ShoveService.cancel(fighter)
-				break
-			end
+			-- Where the lunge should be by now (a player's own position arrives late).
+			local lunged = origin + direction * math.min(speed * (os.clock() - startedAt), travel)
 
 			-- Leave a short streak behind us every few studs.
 			if (position - lastTrailPosition).Magnitude >= 3 then
@@ -954,7 +975,9 @@ local function startDashStrike(fighter, fighters, _now)
 				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
 					local offset = target.root.Position - position
 					local flat = Vector3.new(offset.X, 0, offset.Z)
-					if flat.Magnitude <= cfg.HitRadius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.HitHeight then
+					local fromLunge = target.root.Position - lunged
+					local distance = math.min(flat.Magnitude, Vector3.new(fromLunge.X, 0, fromLunge.Z).Magnitude)
+					if distance <= cfg.HitRadius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.HitHeight then
 						hitSet[target] = true
 						-- Push them out to the side of the dash line. If they are
 						-- dead centre in the path, push them straight ahead instead.
@@ -968,7 +991,7 @@ local function startDashStrike(fighter, fighters, _now)
 				end
 			end
 
-			if os.clock() - startedAt >= cfg.Duration then
+			if os.clock() - startedAt >= duration + cfg.HitGrace then
 				break
 			end
 			RunService.Heartbeat:Wait()
@@ -1093,6 +1116,7 @@ local function startTornadoPush(fighter, fighters, _now)
 		return false
 	end
 	local direction = ShoveService.flatDirection(hit.flat, ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0)))
+	fighter.abilityAim = direction
 	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
 
 	-- Two see-through walls: a wide coloured one and a bright thin core,
@@ -1211,6 +1235,7 @@ local function startMagnetPull(fighter, fighters, _now)
 		return false
 	end
 	local token = target.knockToken
+	fighter.abilityAim = -direction
 	reportHit(fighter, target, "MagnetPull")
 
 	-- 2. Steer the victim toward a spot in SHOVE range of the caster until they
@@ -1234,13 +1259,15 @@ local function startMagnetPull(fighter, fighters, _now)
 			local toCaster = ShoveService.flatDirection(-flatOffset, -forward)
 			local constraint = victimRoot:FindFirstChild("LaunchVelocity")
 			if constraint and constraint:IsA("LinearVelocity") then
-				constraint.VectorVelocity = toCaster * cfg.PullSpeed + Vector3.new(0, cfg.Lift, 0)
+				-- Ease off near the end, so they stop in front of you, not on you.
+				local speed = math.min(cfg.PullSpeed, (flatOffset.Magnitude - cfg.StopDistance) * cfg.BrakeRate + 10)
+				constraint.VectorVelocity = toCaster * speed + Vector3.new(0, cfg.Lift, 0)
 			end
 			RunService.Heartbeat:Wait()
 		end
 
 		if isRoundActive() and ShoveService.isTargetable(target) and target.knockToken == token then
-			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
+			ShoveService.launch(target, Vector3.zero, 0.12, cfg.StunTime)
 		end
 	end)
 
@@ -1269,6 +1296,7 @@ function Abilities.use(fighter, fighters)
 		return false, nil
 	end
 
+	fighter.abilityAim = nil -- set by the abilities that aim one way
 	local started = false
 	if abilityId == "DashStrike" then
 		started = startDashStrike(fighter, fighters, os.clock())
@@ -1811,6 +1839,15 @@ function Arena.getSafeRadius()
 		return A.TotalRadius
 	end
 	return A.CoreRadius + (remainingOuter - 1) * A.TileDepth
+end
+
+-- Radius (from the centre) of the floor that is still standing right now.
+-- Dash Strike uses this to stop before the real edge, also after rings fell.
+function Arena.getFloorRadius()
+	if remainingOuter < 0 then
+		return 0
+	end
+	return A.CoreRadius + remainingOuter * A.TileDepth
 end
 
 -- Top-surface centres of every tile on one ring. Power Orbs stand on these.
@@ -4172,6 +4209,7 @@ local function buildEmblem(orb, abilityColor, glyph)
 	gui.Name = "Emblem"
 	gui.Size = UDim2.fromOffset(O.EmblemSize, O.EmblemSize)
 	gui.AlwaysOnTop = false
+	gui.StudsOffset = Vector3.new(0, 0, O.OrbSize / 2 + 0.3) -- in front of the ball, so it never covers the glyph
 	gui.MaxDistance = 180
 	gui.LightInfluence = 0
 	gui.Parent = orb
@@ -4948,6 +4986,7 @@ performAbility = function(fighter)
 		userId = fighter.userId,
 		attackerName = fighter.name,
 		ability = abilityId,
+		aim = fighter.abilityAim, -- the caster's own client turns to face this way
 	})
 
 	-- Battle Pass Dash Trail / Ability Skin visuals for real players.
@@ -5930,8 +5969,9 @@ end
 -- Hold a fighter at a fixed velocity for "holdTime" seconds, then let physics
 -- take over. Humanoid.PlatformStand stays true for "stunTime" more seconds,
 -- so the fighter cannot steer while flying.
+-- keepStanding = true skips the limp body (Dash Strike stays on its feet).
 -- Returns false if the fighter cannot be launched right now.
-function ShoveService.launch(target, velocity, holdTime, stunTime)
+function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
 	local root = target.root
 	local humanoid = target.humanoid
 	if not root or not root.Parent or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
@@ -5959,7 +5999,7 @@ function ShoveService.launch(target, velocity, holdTime, stunTime)
 	linearVelocity.Parent = root
 
 	-- Limp body = no steering while in the air or stunned.
-	humanoid.PlatformStand = true
+	humanoid.PlatformStand = not keepStanding
 
 	local released = false
 	local function releaseVelocity()
@@ -6665,7 +6705,7 @@ local abilityIcon = Instance.new("Frame")
 abilityIcon.Name = "AbilityIcon"
 abilityIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 abilityIcon.Position = UDim2.fromScale(0.5, 0.37)
-abilityIcon.Size = UDim2.fromScale(0.52, 0.52)
+abilityIcon.Size = UDim2.fromScale(0.74, 0.74)
 abilityIcon.BackgroundTransparency = 1
 abilityIcon.ZIndex = 3
 abilityIcon.Parent = abilityButton
@@ -9212,7 +9252,7 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			heldAbility = message.ability
 			ClientFx.play("Orb", 1.0, 1.0)
 			ClientFx.shake(0.25, 0.18)
-			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", abilityConfig and abilityConfig.Color or COLOR_GOLD, 2.0)
+			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", COLOR_WHITE, 2.0)
 		end
 	elseif kind == "Ability" then
 		if message.userId == player.UserId then
@@ -9224,6 +9264,12 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 					ClientFx.shake(0.3, 0.22)
 				end
 			end
+			-- Turn to face the rival the ability was aimed at, so a pulled rival
+			-- ends up in front of you, inside the SHOVE cone.
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and typeof(message.aim) == "Vector3" then
+				root.CFrame = CFrame.lookAt(root.Position, root.Position + message.aim)
+			end
 			-- One-time use: the charge is spent, so the button goes away.
 			heldAbility = nil
 			refreshAbilityIcon(nil)
@@ -9231,8 +9277,8 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 	elseif kind == "AbilityNoTarget" then
 		if message.userId == player.UserId then
 			-- Nobody in range: the charge is kept. Show a clear cue.
-			local abilityConfig = abilityConfigFor(message.ability)
-			showToast("NO TARGET IN RANGE", abilityConfig and abilityConfig.Color or COLOR_SOFT, 1.1)
+			-- White, because the ability colours blend into the arena rings.
+			showToast("NO TARGET IN RANGE", COLOR_WHITE, 1.1)
 			ClientFx.play("Tick", 0.6, 0.7)
 		end
 	elseif kind == "AbilityImpact" then

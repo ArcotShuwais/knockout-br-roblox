@@ -34,6 +34,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
 local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
 
 local A = Config.Abilities
@@ -114,6 +115,20 @@ end
 -- 1. Dash Strike
 -- ============================================================================
 
+-- Studs you can move from "offset" (measured from the arena centre) along the
+-- flat unit vector "direction" before leaving a circle of "radius". Someone
+-- already outside it may still move inward, but never further out.
+local function distanceToEdge(offset, direction, radius)
+	local flat = Vector3.new(offset.X, 0, offset.Z)
+	local along = flat:Dot(direction)
+	local inside = radius * math.max(radius, 0) - flat:Dot(flat)
+	local root = along * along + inside
+	if root < 0 then
+		return math.max(-along, 0) -- misses the circle: stop at the closest point
+	end
+	return math.max(-along + math.sqrt(root), 0)
+end
+
 local function startDashStrike(fighter, fighters, _now)
 	local cfg = A.DashStrike
 	local root = fighter.root
@@ -127,14 +142,24 @@ local function startDashStrike(fighter, fighters, _now)
 	end
 	local direction = ShoveService.flatDirection(hit.flat, forward)
 
-	-- Short, flat lunge: no upward lift and no self knockback.
+	-- How far we may go before the floor's current edge. Worked out up front, so
+	-- the stop does not depend on how late the server sees a player move.
+	local center = Config.Arena.Center
+	local maxRadius = Arena.getFloorRadius() - cfg.EdgeMargin
+	local travel = math.min(cfg.Distance, distanceToEdge(origin - center, direction, maxRadius))
+	if hit.distance > travel + cfg.HitRadius + Shove.TargetRadius then
+		return false -- the edge is in the way: the lunge could not reach them
+	end
+
+	-- Short, flat lunge: no upward lift, no self knockback, stays on its feet.
 	local speed = cfg.Distance / math.max(cfg.Duration, 0.05)
-	if not ShoveService.launch(fighter, direction * speed, cfg.Duration, 0.02) then
+	local duration = math.max(travel / speed, 0.03)
+	local velocity = if travel > 0.5 then direction * speed else Vector3.zero
+	if not ShoveService.launch(fighter, velocity, duration, 0, true) then
 		return false
 	end
+	fighter.abilityAim = direction
 	local token = fighter.knockToken
-	local center = Config.Arena.Center
-	local maxRadius = Config.Arena.TotalRadius - cfg.EdgeMargin
 
 	task.spawn(function()
 		local startedAt = os.clock()
@@ -148,14 +173,8 @@ local function startDashStrike(fighter, fighters, _now)
 				break
 			end
 			local position = currentRoot.Position
-
-			-- Hard stop before the arena edge: the dash can never carry the
-			-- caster past TotalRadius - EdgeMargin or into the void.
-			local fromCenter = Vector3.new(position.X - center.X, 0, position.Z - center.Z)
-			if fromCenter.Magnitude >= maxRadius then
-				ShoveService.cancel(fighter)
-				break
-			end
+			-- Where the lunge should be by now (a player's own position arrives late).
+			local lunged = origin + direction * math.min(speed * (os.clock() - startedAt), travel)
 
 			-- Leave a short streak behind us every few studs.
 			if (position - lastTrailPosition).Magnitude >= 3 then
@@ -175,7 +194,9 @@ local function startDashStrike(fighter, fighters, _now)
 				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
 					local offset = target.root.Position - position
 					local flat = Vector3.new(offset.X, 0, offset.Z)
-					if flat.Magnitude <= cfg.HitRadius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.HitHeight then
+					local fromLunge = target.root.Position - lunged
+					local distance = math.min(flat.Magnitude, Vector3.new(fromLunge.X, 0, fromLunge.Z).Magnitude)
+					if distance <= cfg.HitRadius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.HitHeight then
 						hitSet[target] = true
 						-- Push them out to the side of the dash line. If they are
 						-- dead centre in the path, push them straight ahead instead.
@@ -189,7 +210,7 @@ local function startDashStrike(fighter, fighters, _now)
 				end
 			end
 
-			if os.clock() - startedAt >= cfg.Duration then
+			if os.clock() - startedAt >= duration + cfg.HitGrace then
 				break
 			end
 			RunService.Heartbeat:Wait()
@@ -314,6 +335,7 @@ local function startTornadoPush(fighter, fighters, _now)
 		return false
 	end
 	local direction = ShoveService.flatDirection(hit.flat, ShoveService.flatDirection(root.CFrame.LookVector, Vector3.new(1, 0, 0)))
+	fighter.abilityAim = direction
 	local startPosition = Vector3.new(root.Position.X, floorY, root.Position.Z) + direction * cfg.StartOffset
 
 	-- Two see-through walls: a wide coloured one and a bright thin core,
@@ -432,6 +454,7 @@ local function startMagnetPull(fighter, fighters, _now)
 		return false
 	end
 	local token = target.knockToken
+	fighter.abilityAim = -direction
 	reportHit(fighter, target, "MagnetPull")
 
 	-- 2. Steer the victim toward a spot in SHOVE range of the caster until they
@@ -455,13 +478,15 @@ local function startMagnetPull(fighter, fighters, _now)
 			local toCaster = ShoveService.flatDirection(-flatOffset, -forward)
 			local constraint = victimRoot:FindFirstChild("LaunchVelocity")
 			if constraint and constraint:IsA("LinearVelocity") then
-				constraint.VectorVelocity = toCaster * cfg.PullSpeed + Vector3.new(0, cfg.Lift, 0)
+				-- Ease off near the end, so they stop in front of you, not on you.
+				local speed = math.min(cfg.PullSpeed, (flatOffset.Magnitude - cfg.StopDistance) * cfg.BrakeRate + 10)
+				constraint.VectorVelocity = toCaster * speed + Vector3.new(0, cfg.Lift, 0)
 			end
 			RunService.Heartbeat:Wait()
 		end
 
 		if isRoundActive() and ShoveService.isTargetable(target) and target.knockToken == token then
-			ShoveService.launch(target, Vector3.zero, 0.05, cfg.StunTime)
+			ShoveService.launch(target, Vector3.zero, 0.12, cfg.StunTime)
 		end
 	end)
 
@@ -490,6 +515,7 @@ function Abilities.use(fighter, fighters)
 		return false, nil
 	end
 
+	fighter.abilityAim = nil -- set by the abilities that aim one way
 	local started = false
 	if abilityId == "DashStrike" then
 		started = startDashStrike(fighter, fighters, os.clock())

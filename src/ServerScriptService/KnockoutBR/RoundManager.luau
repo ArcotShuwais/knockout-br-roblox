@@ -282,6 +282,7 @@ performAbility = function(fighter)
 		userId = fighter.userId,
 		attackerName = fighter.name,
 		ability = abilityId,
+		aim = fighter.abilityAim, -- the caster's own client turns to face this way
 	})
 
 	-- Battle Pass Dash Trail / Ability Skin visuals for real players.

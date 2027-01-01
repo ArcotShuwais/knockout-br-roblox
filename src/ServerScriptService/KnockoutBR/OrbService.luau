@@ -97,6 +97,7 @@ local function buildEmblem(orb, abilityColor, glyph)
 	gui.Name = "Emblem"
 	gui.Size = UDim2.fromOffset(O.EmblemSize, O.EmblemSize)
 	gui.AlwaysOnTop = false
+	gui.StudsOffset = Vector3.new(0, 0, O.OrbSize / 2 + 0.3) -- in front of the ball, so it never covers the glyph
 	gui.MaxDistance = 180
 	gui.LightInfluence = 0
 	gui.Parent = orb

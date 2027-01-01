@@ -514,6 +514,15 @@ function Arena.getSafeRadius()
 	return A.CoreRadius + (remainingOuter - 1) * A.TileDepth
 end
 
+-- Radius (from the centre) of the floor that is still standing right now.
+-- Dash Strike uses this to stop before the real edge, also after rings fell.
+function Arena.getFloorRadius()
+	if remainingOuter < 0 then
+		return 0
+	end
+	return A.CoreRadius + remainingOuter * A.TileDepth
+end
+
 -- Top-surface centres of every tile on one ring. Power Orbs stand on these.
 function Arena.getRingTileCenters(ringIndex)
 	return ringCenters[ringIndex]

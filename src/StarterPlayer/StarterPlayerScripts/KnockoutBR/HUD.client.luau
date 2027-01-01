@@ -431,7 +431,7 @@ local abilityIcon = Instance.new("Frame")
 abilityIcon.Name = "AbilityIcon"
 abilityIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 abilityIcon.Position = UDim2.fromScale(0.5, 0.37)
-abilityIcon.Size = UDim2.fromScale(0.52, 0.52)
+abilityIcon.Size = UDim2.fromScale(0.74, 0.74)
 abilityIcon.BackgroundTransparency = 1
 abilityIcon.ZIndex = 3
 abilityIcon.Parent = abilityButton
@@ -2978,7 +2978,7 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			heldAbility = message.ability
 			ClientFx.play("Orb", 1.0, 1.0)
 			ClientFx.shake(0.25, 0.18)
-			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", abilityConfig and abilityConfig.Color or COLOR_GOLD, 2.0)
+			showToast("GOT " .. (abilityConfig and abilityConfig.DisplayName or "ABILITY") .. "!", COLOR_WHITE, 2.0)
 		end
 	elseif kind == "Ability" then
 		if message.userId == player.UserId then
@@ -2990,6 +2990,12 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 					ClientFx.shake(0.3, 0.22)
 				end
 			end
+			-- Turn to face the rival the ability was aimed at, so a pulled rival
+			-- ends up in front of you, inside the SHOVE cone.
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and typeof(message.aim) == "Vector3" then
+				root.CFrame = CFrame.lookAt(root.Position, root.Position + message.aim)
+			end
 			-- One-time use: the charge is spent, so the button goes away.
 			heldAbility = nil
 			refreshAbilityIcon(nil)
@@ -2997,8 +3003,8 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 	elseif kind == "AbilityNoTarget" then
 		if message.userId == player.UserId then
 			-- Nobody in range: the charge is kept. Show a clear cue.
-			local abilityConfig = abilityConfigFor(message.ability)
-			showToast("NO TARGET IN RANGE", abilityConfig and abilityConfig.Color or COLOR_SOFT, 1.1)
+			-- White, because the ability colours blend into the arena rings.
+			showToast("NO TARGET IN RANGE", COLOR_WHITE, 1.1)
 			ClientFx.play("Tick", 0.6, 0.7)
 		end
 	elseif kind == "AbilityImpact" then

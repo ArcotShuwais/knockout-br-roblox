@@ -278,10 +278,10 @@ Safety notes from Roblox: an MCP client can read and change **any place you can 
 | Orb pickup reach / look | `Orbs.PickupRadius` (4), `Orbs.PickupHeight` (9), `Orbs.OrbHeight`, `Orbs.OrbSize`, `Orbs.LightBrightness`, `Orbs.LightRange`, `Orbs.EmblemSize` (54 px emblem badge). Each orb is coloured by its ability (`Abilities.<Ability>.Color`). |
 | Which ability each orb holds | `Orbs.AbilityCycle` = `{ "DashStrike", "GroundSlam", "TornadoPush", "MagnetPull" }`, in pedestal order and cycling over the 10 pedestals |
 | Do bots go for orbs? | `Orbs.BotSeekChance` (0.4; set 0 to switch off) |
-| **Dash Strike** | `Abilities.DashStrike`: `AimRange` (18), `Distance` (8), `Duration` (0.2 s = 40 studs/s), `EdgeMargin` (7 studs inside `TotalRadius`), `HitRadius` (4), `Knockback` (62), `Upward` (28), `StunTime` (0.38). One-time use, no cooldown |
+| **Dash Strike** | `Abilities.DashStrike`: `AimRange` (12), `Distance` (8), `Duration` (0.2 s = 40 studs/s), `HitGrace` (0.15 s), `EdgeMargin` (5 studs inside the floor's current edge, also after rings fell), `HitRadius` (4), `Knockback` (62), `Upward` (28), `StunTime` (0.38). One-time use, no cooldown |
 | **Ground Slam** | `Abilities.GroundSlam`: `Radius` (15), `Knockback` (80), `Upward` (42), `JumpSpeed` (70), `RiseTime` (0.2 s), `SlamSpeed` (68), `FallTime` (0.09 s), `StunTime` (0.45). One-time use, no cooldown |
 | **Tornado Push** | `Abilities.TornadoPush`: `AimRange` (30), `HalfWidth` (8), `Distance` (46), `Speed` (36), `Knockback` (62), `Upward` (24), `StunTime` (0.4). One-time use, no cooldown |
-| **Magnet Pull** | `Abilities.MagnetPull`: `Range` (26), `ConeDegrees` (130; falls back to the nearest rival in range), `PullSpeed` (110), `StopDistance` (4.5, inside SHOVE range), `MaxHold` (0.5 s), `StunTime` (0.38 — your combo window). One-time use, no cooldown |
+| **Magnet Pull** | `Abilities.MagnetPull`: `Range` (26), `ConeDegrees` (130; falls back to the nearest rival in range), `PullSpeed` (110), `StopDistance` (4.5, inside SHOVE range), `BrakeRate` (15, eases the pull near the end), `MaxHold` (0.5 s), `StunTime` (0.38 — your combo window). One-time use, no cooldown |
 | Ability button name / emblem / colour / sound | `Abilities.<Ability>.ShortName`, `.Glyph`, `.Color`, `.Sound`, `.DisplayName` |
 | When bots try an ability | `Abilities.<Ability>.BotRange` |
 | Crumbles per round | `Crumble.Interval` (9.5 s, keep 8–11), `Crumble.WarningTime` (2.5 s) |
@@ -320,10 +320,10 @@ How the numbers fit together, so rounds stay about 80–95 seconds:
   - `findTargets(...)` is the forward-cone hit test (used by SHOVE and by Magnet Pull). `credit(...)` records the last hitter for the 5-second ring-out credit. `cancel(fighter)` stops a launch and gives control back (ring-out, podium).
   - `tryShove(attacker, fighters)` checks the fighter is alive, not stunned and off cooldown, then hits up to 3 fighters in the cone. Cool-downs are kept on the server.
 - `Abilities` — the four orb abilities. `Abilities.use(fighter, fighters)` checks the fighter, the round and the stun state, picks the nearest rival in range, then runs one of:
-  - **Dash Strike** — a short flat `launch` toward the nearest rival at `Distance / Duration` (8 studs in 0.2 s, no lift), with a loop that knocks aside anyone passed (once per dash), leaves a short streak and cancels the dash at `TotalRadius - EdgeMargin` so it cannot go off the edge.
+  - **Dash Strike** — a short flat `launch` toward the nearest rival at `Distance / Duration` (8 studs in 0.2 s, no lift), with a loop that knocks aside anyone passed (once per dash), leaves a short streak and is cut short at `Arena.getFloorRadius() - EdgeMargin` so it cannot go off the edge, even after rings fell. The dasher stays on their feet.
   - **Ground Slam** — a short upward `launch`, then a short, gentle downward `launch` (gravity finishes the fall, so the feet cannot clip the floor). When the feet are back at floor height it draws the shockwave ring and pushes everyone inside `Radius` outward.
   - **Tornado Push** — two see-through wall parts move forward 46 studs at 36 studs/s. Any fighter inside the wall is pushed along with it (once per wall).
-  - **Magnet Pull** — finds the nearest rival in the forward arc (or the nearest rival in range if the arc is empty), launches them toward you, steers them to `StopDistance` each frame, then brakes them and stuns them for `StunTime`.
+  - **Magnet Pull** — finds the nearest rival in the forward arc (or the nearest rival in range if the arc is empty), launches them toward you, steers them to `StopDistance` each frame, then brakes them and stuns them for `StunTime`. The caster turns to face the rival, so the SHOVE lands.
   - On success the charge is spent (`fighter.ability = nil`): every ability is one-time use, and the HUD removes the button. If no rival is in range the ability returns `noTarget`, keeps the charge, and the HUD shows `NO TARGET IN RANGE`. `Abilities.give(fighter, abilityId)` gives the ability held by the orb that was touched.
 - `OrbService` — builds a pedestal and a glowing, bobbing orb on tile centres of rings 1–3. Each pedestal's ability comes from `Orbs.AbilityCycle`; the orb takes that ability's colour and carries a drawn emblem badge (a `BillboardGui` tile with white bars), and the pedestal is tinted to match. While the round is active a Heartbeat loop checks every fighter (players and bots) against every active orb, hides a grabbed orb for `RespawnTime` seconds, and calls back to the round manager. `onRingDrop` lets pedestals on a crumbled ring fall too. `getSeekPoint` gives bots the nearest safe orb.
 - `BotService` — builds each bot from a random `HumanoidDescription`, gives it a random name, and runs its AI 10 times a second: chase and shove the nearest rival; use a held ability when a rival is inside that ability's `BotRange`; walk between safe spots inside `safeRadius × 0.6` (sometimes toward a free orb); retreat to the centre past `safeRadius × 0.8`; never chase onto a doomed ring.
@@ -479,17 +479,22 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Owner of all 3 bundles joins | 2350 coins once; still 2350 after rejoining |
 | Coin pack test purchases (Studio) | Prompts showed 300 / 800 / 2000 coins at 49 / 99 / 199 Robux; test purchases paid 300, 800 and 2000 coins once each; still 3100 coins and 3 receipts after rejoining |
 | 8-ring arena | 12 spawns and 10 orbs in place; rings drop every 9.5 s from the outside in. Natural rounds with 11 bots and an idle player ended after 38-46 s, because the bots knock each other out before the floor runs out. With two fighters held on the core to the end, the core dropped at 85.6 s and the podium came at 86.7 s |
-| Premium perks (owner / free) | Knockout 3 / 2, round win 13 / 10, orb 1 / 1 (fixed after this test: an orb now pays 2 for Premium owners), quests 38 / 30, 50 / 40, 25 / 20, 75 / 60; pass XP 24 / 20, 120 / 100, 48 / 40 |
+| Premium perks (owner / free) | Knockout 3 / 2, round win 13 / 10, orb 2 / 1, quests 38 / 30, 50 / 40, 25 / 20, 75 / 60; pass XP 24 / 20, 120 / 100, 48 / 40 |
 | Perks strip | Fits at 705x338 and on desktop; the tier track scrolls inside its own box |
 | Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |
 | Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
+| Ability orbs | Every orb shows its colour and emblem, readable from about 100 studs away on a phone screen |
+| One-time abilities | The button disappears after one use and a second tap does nothing; with nobody near, `NO TARGET IN RANGE` shows and the charge is kept |
+| Magnet Pull | First tap pulls a rival from 20 studs in front or behind to 2-5 studs; the next SHOVE sends them flying |
+| Slam, Tornado, Dash | Each hit the nearest rival, also when facing away |
+| Dash at the rim | Full floor (edge 112): got no further out than 108. After the outer ring fell (edge 100): stopped at 97.3. Never fell |
+| Natural bot round with abilities | 17 abilities used, 11 knock-outs, podium after 41 s, no game errors in Output |
 | Data load failure (forced) | 3 attempts, kicked with "Could not load your data, please rejoin.", nothing saved |
 
 Not tested yet:
 
-- The 1 January evening code changes (written on Freebuff, not opened in Studio yet): ability-coloured orbs with drawn emblems, one-time-use abilities and the `NO TARGET IN RANGE` cue, nearest-rival aiming for every ability, the new Magnet Pull pull-to-feet, the 8-stud edge-safe Dash Strike, and the 2-coin orb payout for Premium owners. `selene src` reports 0 errors, 0 warnings and `rojo build` builds `KnockoutBR.rbxlx`.
 - The new panels and rewards with 2 or more real players (an earlier 2-player test passed before them).
 - Deluxe and Ultimate as a purchase (their join bonus was tested), and any purchase with real Robux.
 

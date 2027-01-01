@@ -203,8 +203,9 @@ end
 -- Hold a fighter at a fixed velocity for "holdTime" seconds, then let physics
 -- take over. Humanoid.PlatformStand stays true for "stunTime" more seconds,
 -- so the fighter cannot steer while flying.
+-- keepStanding = true skips the limp body (Dash Strike stays on its feet).
 -- Returns false if the fighter cannot be launched right now.
-function ShoveService.launch(target, velocity, holdTime, stunTime)
+function ShoveService.launch(target, velocity, holdTime, stunTime, keepStanding)
 	local root = target.root
 	local humanoid = target.humanoid
 	if not root or not root.Parent or not humanoid or not humanoid.Parent or humanoid.Health <= 0 then
@@ -232,7 +233,7 @@ function ShoveService.launch(target, velocity, holdTime, stunTime)
 	linearVelocity.Parent = root
 
 	-- Limp body = no steering while in the air or stunned.
-	humanoid.PlatformStand = true
+	humanoid.PlatformStand = not keepStanding
 
 	local released = false
 	local function releaseVelocity()
