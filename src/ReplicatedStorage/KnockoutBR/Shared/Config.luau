@@ -147,10 +147,10 @@ Config.Orbs = {
 	-- asset ID (e.g. "rbxassetid://12345678"), both the orb emblem and the
 	-- HUD ability button show that image over the ability's colour.
 	EmblemImages = {
-		DashStrike = "", -- assets/orbs/dash.png
-		GroundSlam = "", -- assets/orbs/slam.png
-		TornadoPush = "", -- assets/orbs/tornado.png
-		MagnetPull = "", -- assets/orbs/magnetpull.png
+		DashStrike = "rbxassetid://140407851459832", -- assets/orbs/dash.png (from Decal 82027450018631)
+		GroundSlam = "rbxassetid://115037579709707", -- assets/orbs/slam.png (from Decal 86971771135000)
+		TornadoPush = "rbxassetid://121853117797072", -- assets/orbs/tornado.png (from Decal 82136312442660)
+		MagnetPull = "rbxassetid://79513636383397", -- assets/orbs/magnetpull.png (from Decal 108898717393648)
 	},
 }
 
