@@ -1308,10 +1308,15 @@ function Arena.getRingTileCenters(ringIndex)
 	return ringCenters[ringIndex]
 end
 
--- CFrames for the fighters' start spots. They form one circle near the centre.
+-- CFrames for the fighters' start spots: evenly spaced around 360° on the safe
+-- outer ring (Ring 7, just inside Ring 8 which crumbles first), facing centre.
 function Arena.getSpawnPads(count)
 	local pads = {}
 	local radius = Config.Round.SpawnRingRadius
+	local maxSafeRadius = A.CoreRadius + math.max(0, A.RingCount - 1.5) * A.TileDepth
+	if radius > maxSafeRadius then
+		radius = maxSafeRadius
+	end
 	for i = 1, count do
 		local angle = (i - 1) / count * math.pi * 2
 		local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))

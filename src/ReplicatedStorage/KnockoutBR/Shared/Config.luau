@@ -82,7 +82,7 @@ Config.Round = {
 	MaxDuration = 95, -- safety timer: a little above the ~85.5 s crumble, then the whole arena drops
 	FallKillY = -45, -- fall below this height and you are out
 	KillCreditWindow = 5, -- seconds a hit (or ability hit) counts for the ring-out credit
-	SpawnRingRadius = 10, -- fighters start in a circle this far from the centre
+	SpawnRingRadius = 94, -- mid-Ring 7 (88..100): wide 360° spread inside Ring 8 (which drops first)
 	SpectateDelay = 1.1, -- seconds a knocked-out player watches their fall
 	SpectatePosition = Vector3.new(0, 90, 0), -- fallback height window used by spectator camera
 }
