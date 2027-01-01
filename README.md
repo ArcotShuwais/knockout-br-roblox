@@ -402,7 +402,7 @@ How the numbers fit together, so rounds stay about 80–95 seconds:
 
 ## 9. Shop
 
-The **SHOP** button opens the Shop panel in the Roblox dark tab style, with six tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other) **Buy Coins** (Robux Developer Product coin packs) and **Actions** (Robux Chaos Actions, section 14). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
+The **SHOP** button opens the Shop panel in the Roblox dark tab style, with six tabs: **Cosmetics** (the coin shop below), **Equip** (everything you own), **Bundles** (Robux GamePass bundles), **Pass** (the Season 1 track, sharing its state with the **PASS** button panel, so a claim in one shows in the other), **Buy Coins** (Robux Developer Product coin packs) and **Actions** (Robux Chaos Actions, section 14). The coin balance pill stays in the header on every tab. Each tab has a small "How to get" line at the top (coins from matches and quests, Robux for bundles and coin packs) and scrolls inside its own list, never the whole HUD. Items and prices are in `Config.Shop.Items`; the server module is `ShopService.luau`.
 
 **Item logos:** `assets/logos/` holds Kitler's real item logos as PNG files named by item Id. The uploaded asset IDs are in `Config.ItemIcons`; an item listed there shows its logo in the Shop, the Equip tab and the Battle Pass. To add one, upload the PNG as an **Image** in Studio's Asset Manager and add `itemId = "rbxassetid://..."` to that table. Use the **Image** ID, not the Decal ID the Creator Hub shows (a Decal ID renders blank); the Decal IDs are in the comments beside each entry. Items without an entry keep their code-drawn tile. All 22 cosmetics have a logo wired.
 
@@ -503,7 +503,7 @@ The **PASS** button and the shop's **Pass** tab show the same vertical list: one
 | Every cosmetic, one at a time | Studio Play on an isolated QA DataStore: 5 titles (match, podium, lobby), 4 shove trails, 2 dash trails, 6 ring-outs on real knockouts, 5 poses on real wins; equipped choices survived a rejoin and equips of unowned items were refused |
 | No pass items in the coin shop | Studio Play on isolated QA saves: 9 items, none from the pass; direct buy requests for the 6 removed items refused; all 6 still equip when owned; claiming their tiers paid 80 / 90 / 100 / 110 / 120 / 130 once, and 0 on a second claim or after a rejoin |
 | Pre-publish check | Studio Play on fresh QA saves. Phone 705x338 by tap and swipe: all 5 Shop tabs, both PASS tabs, equip and unequip, Daily, SHOVE, ability button, death lobby and spectate. Desktop: the same tabs, plus one full round at real speed: 12 of 12 spawned, a ring fell every 9.5 s, podium with cape, 3-2-1, next round 12 of 12, no errors or warnings. 9 shop items with no pass items, 22 of 22 icons, already-owned tier rewards paid 80 / 90 / 100 / 110 / 120 / 130 once, Dash Strike moved about 10 studs with no rival alive |
-| Chaos Actions | Studio Play on fresh QA saves with fake receipts: all 5 fire with their effect and banner, a repeat buy fires again, a repeated receipt never does, podium and intermission buys are held (also through a rejoin) and fire next round. Actions tab checked at desktop and 705x338. Real Robux prompts and matches with several real players were not tested |
+| Chaos Actions | Studio Play on fresh QA saves with fake receipts: all 5 fire with their effect and banner, a repeat buy fires again, a repeated receipt never does, podium and intermission buys are held (also through a rejoin) and fire next round. Actions tab checked at desktop and 705x338 with the 5 real prices. Each button opens the Roblox prompt for its own product ID, and a free Studio test purchase through the quick REVIVE button put the player back in the round. A purchase with real Robux and matches with several real players were not tested |
 | Legend Pose, Royal Eclipse, Brawler title match their cards | Studio Play on a QA save, desktop and 705x338: crossed arms with a gold cape in the match, lobby and on a real podium win, after a respawn and a rejoin; dark sun with gold rim, rays and violet swirl on a real knockout; steel title with an orange edge. R6 arms checked on a display rig |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
 | Ability orbs | All four uploaded orb logos (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`, resolved from Creator Hub Decal IDs to Image IDs) load cleanly on both the orbs (42 px max above the ball, circular clip with no white corners) and the HUD ability button; zero console errors |
@@ -565,19 +565,19 @@ If you set a different Robux price in the Creator Hub, change the matching `Robu
 
 The **Actions** tab in the SHOP sells five one-tap effects for Robux. No coins, no inventory: each one fires as soon as it is bought and can be bought again any number of times. When one fires, everyone sees a short banner such as `Player triggered METEOR SHOWER!`.
 
-### Developer Products to create (PLACEHOLDER IDs)
+### Developer Products (created and wired)
 
-Create these in Creator Hub → your game → Monetization → **Developer Products** (not GamePasses), then put each ID in its line at the top of `Config.Robux` in `Config.luau`. Search for `PLACEHOLDER` to find all five.
+These are Kitler's real products from Creator Hub → your game → Monetization → **Developer Products**. Each ID has its own line at the top of `Config.Robux` in `Config.luau`.
 
-| Product name | Robux | Config line | ID now |
+| Product name | Robux | Config line | Product ID |
 | --- | --- | --- | --- |
-| Revive Now | 39 | `ActionReviveProductId` | `0` (PLACEHOLDER) |
-| Nuke Shove | 49 | `ActionNukeShoveProductId` | `0` (PLACEHOLDER) |
-| Meteor Shower | 79 | `ActionMeteorShowerProductId` | `0` (PLACEHOLDER) |
-| Mega Tornado | 99 | `ActionMegaTornadoProductId` | `0` (PLACEHOLDER) |
-| Collapse Outer Ring | 149 | `ActionCollapseRingProductId` | `0` (PLACEHOLDER) |
+| Revive Now | 49 | `ActionReviveProductId` | `3757906154` |
+| Nuke Shove | 79 | `ActionNukeShoveProductId` | `3757906853` |
+| Meteor Shower | 99 | `ActionMeteorShowerProductId` | `3757907316` |
+| Mega Tornado | 59 | `ActionMegaTornadoProductId` | `3757907834` |
+| Collapse Outer Ring | 99 | `ActionCollapseRingProductId` | `3757908549` |
 
-While an ID is `0` its button says **Coming soon** and nothing can be bought. `0` is used instead of a made-up number because a made-up number could be somebody else's product. `RobuxPrice` in `Config.Robux.Actions` is only the button text; the real price is the one in Creator Hub, so keep them equal.
+If an ID is ever set back to `0`, its button says **Coming soon** and nothing can be bought. `RobuxPrice` in `Config.Robux.Actions` is only the button text; the real price is the one in Creator Hub, so keep them equal.
 
 ### What each one does
 

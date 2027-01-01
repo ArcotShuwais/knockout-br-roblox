@@ -828,8 +828,8 @@ Config.Poses = {
 --     CoinPack300ProductId  = 3757517068 - "300 Coins"   (49 Robux)
 --     CoinPack800ProductId  = 3757517825 - "800 Coins"   (99 Robux)
 --     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
---   Developer Products (repeatable, Chaos Actions): PLACEHOLDER, not created yet.
---     Search for PLACEHOLDER to find the five ID lines. See README section 14.
+--   Developer Products (repeatable, Chaos Actions): the five Action... lines below.
+--     See README section 14.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -839,13 +839,13 @@ Config.Robux = {
 	CoinPack800ProductId = 3757517825,
 	CoinPack2000ProductId = 3757518785,
 
-	-- Chaos Actions: PLACEHOLDER IDs. Replace each 0 with the real Developer
-	-- Product ID. While an ID is 0 its button says "Coming soon".
-	ActionReviveProductId = 0, -- PLACEHOLDER - "Revive Now" (39 Robux)
-	ActionNukeShoveProductId = 0, -- PLACEHOLDER - "Nuke Shove" (49 Robux)
-	ActionMeteorShowerProductId = 0, -- PLACEHOLDER - "Meteor Shower" (79 Robux)
-	ActionMegaTornadoProductId = 0, -- PLACEHOLDER - "Mega Tornado" (99 Robux)
-	ActionCollapseRingProductId = 0, -- PLACEHOLDER - "Collapse Outer Ring" (149 Robux)
+	-- Chaos Actions: the real Developer Product IDs from Creator Hub.
+	-- While an ID is 0 its button says "Coming soon".
+	ActionReviveProductId = 3757906154, -- "Revive Now" (49 Robux)
+	ActionNukeShoveProductId = 3757906853, -- "Nuke Shove" (79 Robux)
+	ActionMeteorShowerProductId = 3757907316, -- "Meteor Shower" (99 Robux)
+	ActionMegaTornadoProductId = 3757907834, -- "Mega Tornado" (59 Robux)
+	ActionCollapseRingProductId = 3757908549, -- "Collapse Outer Ring" (99 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -902,11 +902,11 @@ Config.Robux = {
 	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
 	-- Name is what the server-wide banner says. Tuning is in Config.Actions.
 	Actions = {
-		{ Id = "revive", Title = "Revive Now", Name = "REVIVE", RobuxPrice = 39, Color = Color3.fromRGB(70, 215, 130), Info = "Knocked out? Jump back in with a 2 s shield." },
-		{ Id = "nuke", Title = "Nuke Shove", Name = "NUKE SHOVE", RobuxPrice = 49, Color = Color3.fromRGB(255, 200, 60), Info = "One huge blast that launches every rival near you." },
-		{ Id = "meteor", Title = "Meteor Shower", Name = "METEOR SHOWER", RobuxPrice = 79, Color = Color3.fromRGB(255, 110, 50), Info = "6 meteors smash holes in the floor." },
-		{ Id = "tornado", Title = "Mega Tornado", Name = "MEGA TORNADO", RobuxPrice = 99, Color = Color3.fromRGB(70, 205, 190), Info = "A giant tornado sweeps the arena for 6 s." },
-		{ Id = "collapse", Title = "Collapse Outer Ring", Name = "RING COLLAPSE", RobuxPrice = 149, Color = Color3.fromRGB(240, 70, 90), Info = "The outer ring starts crumbling right now." },
+		{ Id = "revive", Title = "Revive Now", Name = "REVIVE", RobuxPrice = 49, Color = Color3.fromRGB(70, 215, 130), Info = "Knocked out? Jump back in with a 2 s shield." },
+		{ Id = "nuke", Title = "Nuke Shove", Name = "NUKE SHOVE", RobuxPrice = 79, Color = Color3.fromRGB(255, 200, 60), Info = "One huge blast that launches every rival near you." },
+		{ Id = "meteor", Title = "Meteor Shower", Name = "METEOR SHOWER", RobuxPrice = 99, Color = Color3.fromRGB(255, 110, 50), Info = "6 meteors smash holes in the floor." },
+		{ Id = "tornado", Title = "Mega Tornado", Name = "MEGA TORNADO", RobuxPrice = 59, Color = Color3.fromRGB(70, 205, 190), Info = "A giant tornado sweeps the arena for 6 s." },
+		{ Id = "collapse", Title = "Collapse Outer Ring", Name = "RING COLLAPSE", RobuxPrice = 99, Color = Color3.fromRGB(240, 70, 90), Info = "The outer ring starts crumbling right now." },
 	},
 }
 
