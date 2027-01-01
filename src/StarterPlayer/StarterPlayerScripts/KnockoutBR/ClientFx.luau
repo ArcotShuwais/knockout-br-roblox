@@ -30,12 +30,168 @@ local shakeEndsAt = 0
 local shakeDuration = 0.001
 local shakeStrength = 0
 
--- Start the camera shake loop. Safe to call more than once.
+local function startArenaVisuals()
+	local startedAt = os.clock()
+	local lastRimTick = 0
+	local vortexCache = {} -- { model, baseCF, speed }
+	local nebulaCache = {} -- { model, baseCF, speed }
+	local debrisCache = {} -- { model, baseCF, bobAmp, bobSpeed, bobPhase, spinSpeed }
+	local cachedBackdrop = nil
+	local cachedArena = nil
+	local rimCache = {} -- list of OuterRim parts
+	local rimConns = {}
+
+	local function clearRimConns()
+		for _, c in rimConns do
+			c:Disconnect()
+		end
+		table.clear(rimConns)
+		table.clear(rimCache)
+	end
+
+	local function rebuildBackdropCache(backdrop)
+		cachedBackdrop = backdrop
+		table.clear(vortexCache)
+		table.clear(nebulaCache)
+		table.clear(debrisCache)
+
+		local vortex = backdrop:FindFirstChild("VortexRings")
+		if vortex then
+			for _, m in vortex:GetChildren() do
+				if m:IsA("Model") and m.PrimaryPart then
+					table.insert(vortexCache, {
+						model = m,
+						baseCF = m:GetPivot(),
+						speed = m:GetAttribute("SpinSpeed") or 0.05,
+					})
+				end
+			end
+		end
+
+		local nebula = backdrop:FindFirstChild("NebulaBands")
+		if nebula then
+			for _, m in nebula:GetChildren() do
+				if m:IsA("Model") and m.PrimaryPart then
+					table.insert(nebulaCache, {
+						model = m,
+						baseCF = m:GetPivot(),
+						speed = m:GetAttribute("SpinSpeed") or 0.008,
+					})
+				end
+			end
+		end
+
+		local debris = backdrop:FindFirstChild("AnimatedDebris")
+		if debris then
+			for _, m in debris:GetChildren() do
+				if m:IsA("Model") and m.PrimaryPart then
+					table.insert(debrisCache, {
+						model = m,
+						baseCF = m:GetPivot(),
+						bobAmp = m:GetAttribute("BobAmp") or 2,
+						bobSpeed = m:GetAttribute("BobSpeed") or 0.5,
+						bobPhase = m:GetAttribute("BobPhase") or 0,
+						spinSpeed = m:GetAttribute("SpinSpeed") or 0.05,
+					})
+				end
+			end
+		end
+	end
+
+	local function bindArenaRims(arenaFolder)
+		if cachedArena == arenaFolder then
+			return
+		end
+		clearRimConns()
+		cachedArena = arenaFolder
+		if not arenaFolder then
+			return
+		end
+		for _, child in arenaFolder:GetChildren() do
+			if child.Name == "OuterRim" and child:IsA("BasePart") then
+				table.insert(rimCache, child)
+			end
+		end
+		table.insert(rimConns, arenaFolder.ChildAdded:Connect(function(child)
+			if child.Name == "OuterRim" and child:IsA("BasePart") then
+				table.insert(rimCache, child)
+			end
+		end))
+		table.insert(rimConns, arenaFolder.ChildRemoved:Connect(function(child)
+			if child.Name == "OuterRim" then
+				local idx = table.find(rimCache, child)
+				if idx then
+					table.remove(rimCache, idx)
+				end
+			end
+		end))
+	end
+
+	local dangerHot = Color3.fromRGB(255, 110, 80)
+	RunService.Heartbeat:Connect(function()
+		local ko = Workspace:FindFirstChild("KnockoutBR")
+		if not ko then
+			return
+		end
+		local now = os.clock()
+		local t = now - startedAt
+
+		local backdrop = ko:FindFirstChild("Backdrop")
+		if backdrop and backdrop ~= cachedBackdrop then
+			rebuildBackdropCache(backdrop)
+		end
+
+		for _, v in vortexCache do
+			if v.model.Parent then
+				v.model:PivotTo(v.baseCF * CFrame.Angles(0, t * v.speed, 0))
+			end
+		end
+		for _, n in nebulaCache do
+			if n.model.Parent then
+				n.model:PivotTo(n.baseCF * CFrame.Angles(0, t * n.speed, 0))
+			end
+		end
+		for _, d in debrisCache do
+			if d.model.Parent then
+				local bob = math.sin(t * d.bobSpeed + d.bobPhase) * d.bobAmp
+				d.model:PivotTo(d.baseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, t * d.spinSpeed, 0))
+			end
+		end
+
+		-- Subtle pulsing ring edges + faster glow on the upcoming crumble ring (~15 Hz).
+		local arenaFolder = ko:FindFirstChild("Arena")
+		if arenaFolder ~= cachedArena then
+			bindArenaRims(arenaFolder)
+		end
+		if arenaFolder and now - lastRimTick >= 0.066 then
+			lastRimTick = now
+			local nextDrop = arenaFolder:GetAttribute("NextDropRing")
+			local dangerPulse = 0.5 + 0.5 * math.sin(t * 6.0)
+			for _, rim in rimCache do
+				if rim.Parent and rim:GetAttribute("Warning") ~= true then
+					local base = rim:GetAttribute("BaseColor")
+					if typeof(base) == "Color3" then
+						local ring = rim:GetAttribute("Ring") or 0
+						if nextDrop and ring == nextDrop then
+							rim.Color = base:Lerp(dangerHot, 0.20 + 0.45 * dangerPulse)
+						else
+							local wave = 0.5 + 0.5 * math.sin(t * 2.2 - ring * 0.55)
+							rim.Color = base:Lerp(Color3.new(1, 1, 1), 0.08 * wave)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- Start the camera shake loop and cosmic arena animations. Safe to call more than once.
 function ClientFx.start()
 	if started then
 		return
 	end
 	started = true
+	startArenaVisuals()
 
 	RunService:BindToRenderStep(SHAKE_BINDING, Enum.RenderPriority.Camera.Value + 2, function()
 		local now = os.clock()

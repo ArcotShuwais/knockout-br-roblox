@@ -8,7 +8,7 @@ A mobile-first arcade **knockback battle royale** for Roblox. No guns, no buildi
 
 | Part | What is in the game |
 | --- | --- |
-| Arena | 8 crumbling rings + core, 224 studs across. A ring drops every 9.5 s after a 2.5 s red warning; the whole floor is gone after about 85 s, so that is the longest a round lasts. |
+| Arena | 8 crumbling rings + core, 224 studs across, with glowing neon rims along a cyan-to-crimson colour ramp, pulsing outer edge on the next drop ring, starry cosmic sky, soft nebula puffs, swirling void vortex, bobbing floating rocks/monoliths, and light void sparks. A ring drops every 9.5 s after a 2.5 s red warning; the whole floor is gone after about 85 s, so that is the longest a round lasts. |
 | SHOVE | Forward cone, 2.5 s cooldown, checked on the server. |
 | 4 abilities (from Power Orbs) | **Dash Strike** (short 8-stud lunge that stops before the edge), **Ground Slam** (blast everyone within 15 studs), **Tornado Push** (a wide wind wall that sweeps 46 studs), **Magnet Pull** (yank the nearest rival to your feet). Each orb shows its ability colour and emblem, and every ability is **one-time use** until you grab another orb. |
 | Coins and quests | 2 per ring-out, 10 per win, 1 per orb (2 for Premium owners), plus 3 active quests (quest rewards unchanged). A good round pays about 12–20 coins. |
@@ -489,6 +489,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Poses on R15 | All 5 idle and 5 podium poses look different; the podium pose played after a real win. R6 not tested |
 | Coin pay | +2 per ring-out, +1 per orb, +10 for the win; Robux coins are not counted in "this round" |
 | Ability orbs | All four uploaded orb logos (`DashStrike`, `GroundSlam`, `TornadoPush`, `MagnetPull`, resolved from Creator Hub Decal IDs to Image IDs) load cleanly on both the orbs (42 px max above the ball, circular clip with no white corners) and the HUD ability button; zero console errors |
+| Cosmic arena look pass | Dark starry sky, soft `ParticleEmitter` nebula/under-glow (no hard edges), 6 swirling neon vortex rings, bobbing crystal islands/near debris/monoliths, light void sparks, 8-ring cyan-to-crimson ramp with neon outer rims and next-drop-ring pulse; 60.1 FPS in Studio desktop view with zero console errors and all gameplay constants unchanged |
 | One-time abilities | The button disappears after one use and a second tap does nothing; with nobody near, `NO TARGET IN RANGE` shows and the charge is kept |
 | Magnet Pull | First tap pulls a rival from 20 studs in front or behind to 2-5 studs; the next SHOVE sends them flying |
 | Slam, Tornado, Dash | Each hit the nearest rival, also when facing away |

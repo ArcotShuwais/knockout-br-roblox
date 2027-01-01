@@ -40,21 +40,23 @@ Config.Arena = {
 	ShakeAmplitude = 0.22, -- studs the warning tiles jitter
 	ShakeFrequency = 30, -- shakes per second
 
-	CoreColor = Color3.fromRGB(40, 46, 96),
-	EmblemColor = Color3.fromRGB(120, 240, 255),
+	CoreColor = Color3.fromRGB(24, 28, 68),
+	EmblemColor = Color3.fromRGB(80, 235, 255),
 
-	-- Ring colours, repeating from the inside out.
+	-- Safe-core-to-danger-outer colour ramp across the 8 crumble rings.
 	RingColors = {
-		Color3.fromRGB(64, 196, 255),
-		Color3.fromRGB(72, 120, 255),
-		Color3.fromRGB(168, 96, 255),
-		Color3.fromRGB(255, 96, 168),
-		Color3.fromRGB(255, 150, 70),
-		Color3.fromRGB(255, 214, 80),
+		Color3.fromRGB(40, 225, 255), -- Ring 1 (safest): cyan
+		Color3.fromRGB(42, 175, 255), -- Ring 2: electric aqua-blue
+		Color3.fromRGB(65, 120, 255), -- Ring 3: cobalt blue
+		Color3.fromRGB(112, 82, 255), -- Ring 4: indigo
+		Color3.fromRGB(168, 70, 255), -- Ring 5: vivid violet
+		Color3.fromRGB(222, 68, 225), -- Ring 6: neon orchid
+		Color3.fromRGB(255, 65, 175), -- Ring 7: hot magenta
+		Color3.fromRGB(255, 58, 128), -- Ring 8 (outer edge): crimson-magenta
 	},
 
-	VoidColor = Color3.fromRGB(34, 12, 86), -- glowing haze far below the arena
-	VoidHazeColor = Color3.fromRGB(88, 34, 160),
+	VoidColor = Color3.fromRGB(6, 3, 16), -- deep cosmic abyss below the arena
+	VoidHazeColor = Color3.fromRGB(92, 34, 185), -- soft nebula glow beneath the core
 }
 
 -- ============================================================================
@@ -371,13 +373,28 @@ Config.Podium = {
 -- LOOK
 -- ============================================================================
 Config.Look = {
-	Ambient = Color3.fromRGB(105, 105, 140),
-	OutdoorAmbient = Color3.fromRGB(125, 125, 160),
-	Brightness = 2.4,
-	ClockTime = 15.5,
-	FogColor = Color3.fromRGB(70, 40, 130),
-	FogStart = 380,
-	FogEnd = 1400,
+	Ambient = Color3.fromRGB(82, 74, 128),
+	OutdoorAmbient = Color3.fromRGB(104, 94, 162),
+	Brightness = 1.65,
+	ClockTime = 0.35, -- deep starry night sky (no pale-blue daytime sky)
+	FogColor = Color3.fromRGB(12, 6, 28),
+	FogStart = 280,
+	FogEnd = 1100,
+
+	-- Cosmic sky, atmosphere and glow settings (used by Main.server.luau)
+	StarCount = 4000,
+	AtmosphereDensity = 0.22,
+	AtmosphereOffset = 0.08,
+	AtmosphereColor = Color3.fromRGB(22, 10, 48),
+	AtmosphereDecay = Color3.fromRGB(4, 2, 12),
+	AtmosphereHaze = 1.2,
+	AtmosphereGlare = 0.1,
+	BloomIntensity = 0.30,
+	BloomSize = 18,
+	BloomThreshold = 1.15,
+	ColorContrast = 0.14,
+	ColorSaturation = 0.22,
+	ColorTint = Color3.fromRGB(240, 234, 255),
 }
 
 -- ============================================================================
