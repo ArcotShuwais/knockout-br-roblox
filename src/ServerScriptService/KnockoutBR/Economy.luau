@@ -55,12 +55,16 @@ end
 -- player's pass data, so no extra ownership check or web call is made.
 local PERK_COIN_REASONS = { elimination = true, win = true, orb = true, quest = true }
 
+local function hasPremiumData(data)
+	return data ~= nil and ((data.pass and data.pass.premium == true) or data.giftedPremium == true)
+end
+
 local function applyCoinPerk(data, amount, reason)
 	local mult = tonumber(PREMIUM_PERKS.CoinMultiplier) or 1
 	if mult == 1 or not PERK_COIN_REASONS[reason] then
 		return amount
 	end
-	if data.pass and data.pass.premium then
+	if hasPremiumData(data) then
 		local boosted = math.round(amount * mult)
 		if reason == "orb" and boosted <= amount then
 			-- 1 orb coin * 1.25 rounds back to 1. Pay a minimum +1 so the
@@ -124,6 +128,11 @@ local DEFAULT_SAVE = {
 	heldActions = {},
 	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
 	bundleGrants = {},
+	-- Saved gift ownership (Roblox cannot grant a GamePass to another account).
+	giftedPremium = false,
+	giftedBundles = {},
+	-- Gifts paid for while no eligible target was available: { { id, action } }.
+	heldGifts = {},
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
 	wins = 0,
 	kos = 0,
@@ -261,6 +270,9 @@ local function toSaveRecord(value)
 		receipts = {},
 		heldActions = {},
 		bundleGrants = {},
+		giftedPremium = false,
+		giftedBundles = {},
+		heldGifts = {},
 		wins = 0,
 		kos = 0,
 		lastLoginDay = 0,
@@ -282,6 +294,9 @@ local function toSaveRecord(value)
 		record.receipts = cleanKeys(value.receipts)
 		record.heldActions = cleanHeldActions(value.heldActions)
 		record.bundleGrants = cleanKeys(value.bundleGrants)
+		record.giftedPremium = value.giftedPremium == true
+		record.giftedBundles = cleanKeys(value.giftedBundles)
+		record.heldGifts = cleanHeldActions(value.heldGifts)
 		if not isBadNumber(value.wins, 1e9) then
 			record.wins = math.floor(value.wins)
 		end
@@ -509,8 +524,11 @@ local function newData()
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
 		heldActions = {}, -- list of { id, action }: paid Chaos Actions waiting to fire
+		heldGifts = {}, -- list of { id, action }: paid Gifts waiting to be sent
 		committing = {}, -- [purchaseId] = true while that receipt is being saved
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
+		giftedPremium = false, -- true if Premium Pass was received as a gift
+		giftedBundles = {}, -- [bundleId] = true (bundles received as a gift)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
@@ -572,8 +590,11 @@ local function loadCoins(player, data)
 	local record = toSaveRecord(value)
 	data.coinsTotal += record.coins
 	data.pass.xp += record.passXp
-	if record.passPremium then
+	if record.passPremium or record.giftedPremium then
 		data.pass.premium = true
+	end
+	if record.giftedPremium then
+		data.giftedPremium = true
 	end
 	for _, key in record.passClaimed do
 		data.pass.claimed[key] = true
@@ -594,6 +615,12 @@ local function loadCoins(player, data)
 	end
 	for _, id in record.bundleGrants do
 		data.bundleGrants[id] = true
+	end
+	for _, id in record.giftedBundles do
+		data.giftedBundles[id] = true
+	end
+	for _, entry in record.heldGifts do
+		table.insert(data.heldGifts, entry)
 	end
 	data.wins += record.wins
 	data.kos += record.kos
@@ -642,10 +669,20 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
+	local giftedBundles = {}
+	for id in data.giftedBundles do
+		table.insert(giftedBundles, id)
+	end
+	table.sort(giftedBundles)
 	local heldActions = cleanHeldActions(data.heldActions)
 	local heldIds = {}
 	for _, entry in heldActions do
 		table.insert(heldIds, entry.id)
+	end
+	local heldGifts = cleanHeldActions(data.heldGifts)
+	local heldGiftIds = {}
+	for _, entry in heldGifts do
+		table.insert(heldGiftIds, entry.id)
 	end
 	local signature = table.concat({
 		tostring(value),
@@ -656,7 +693,10 @@ local function saveNow(player, data, force)
 		table.concat(owned, ","),
 		table.concat(receipts, ","),
 		table.concat(heldIds, ","),
+		table.concat(heldGiftIds, ","),
 		table.concat(bundleGrants, ","),
+		tostring(data.giftedPremium),
+		table.concat(giftedBundles, ","),
 		tostring(data.wins),
 		tostring(data.kos),
 		tostring(data.lastLoginDay),
@@ -680,7 +720,10 @@ local function saveNow(player, data, force)
 		shopOwned = owned,
 		receipts = receipts,
 		heldActions = heldActions,
+		heldGifts = heldGifts,
 		bundleGrants = bundleGrants,
+		giftedPremium = data.giftedPremium == true,
+		giftedBundles = giftedBundles,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
 		lastLoginDay = math.floor(data.lastLoginDay),
@@ -1741,6 +1784,240 @@ function Economy.addCoinBoost(seconds, multiplier)
 	coinBoostUntil = math.max(now, coinBoostUntil) + seconds
 	coinBoostMultiplier = multiplier
 	return coinBoostUntil - now
+end
+
+-- ============================================================================
+-- Gifting (see GiftService.luau)
+-- ============================================================================
+
+local function resolveData(playerOrUserId)
+	local player = if typeof(playerOrUserId) == "Instance"
+		then playerOrUserId
+		elseif type(playerOrUserId) == "number" then Players:GetPlayerByUserId(playerOrUserId)
+		else nil
+	if not player then
+		return nil, nil
+	end
+	return player, playerData[player]
+end
+
+-- Single source of truth for Premium ownership: true if the player owns the
+-- GamePass OR received Premium as a saved gift.
+function Economy.hasPremium(playerOrUserId)
+	local _, data = resolveData(playerOrUserId)
+	return data ~= nil and data.loaded and hasPremiumData(data)
+end
+
+function Economy.hasGiftedPremium(playerOrUserId)
+	local _, data = resolveData(playerOrUserId)
+	return data ~= nil and data.loaded and data.giftedPremium == true
+end
+
+function Economy.hasGiftedBundle(playerOrUserId, bundleId)
+	local _, data = resolveData(playerOrUserId)
+	return data ~= nil and data.loaded and data.giftedBundles[bundleId] == true
+end
+
+function Economy.getGiftedBundles(playerOrUserId)
+	local _, data = resolveData(playerOrUserId)
+	return if data and data.loaded then data.giftedBundles else {}
+end
+
+function Economy.hasReceipt(player, purchaseId)
+	local data = player and playerData[player]
+	return data ~= nil and data.loaded and data.receipts[purchaseId] == true
+end
+
+-- Record a paid receipt id on the buyer's save (after the receiver's gift is saved).
+function Economy.recordReceipt(player, purchaseId)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false
+	end
+	if data.receipts[purchaseId] then
+		return true
+	end
+	data.receipts[purchaseId] = true
+	if saveNow(player, data, true) then
+		return true
+	end
+	data.receipts[purchaseId] = nil
+	return false
+end
+
+-- Hold a paid gift on the buyer's save (used when no eligible target was present
+-- or the target left before the receipt arrived). Writes receipt + held gift in ONE save.
+-- Returns "new", "done" (receipt already saved) or false (save failed, retry later).
+function Economy.holdGift(player, purchaseId, giftId)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false
+	end
+	if data.committing[purchaseId] then
+		return false
+	end
+	if data.receipts[purchaseId] then
+		return "done"
+	end
+	data.committing[purchaseId] = true
+	data.receipts[purchaseId] = true
+	local entry = { id = purchaseId, action = giftId }
+	table.insert(data.heldGifts, entry)
+	local ok = saveNow(player, data, true)
+	data.committing[purchaseId] = nil
+	if ok then
+		return "new"
+	end
+	data.receipts[purchaseId] = nil
+	local index = table.find(data.heldGifts, entry)
+	if index then
+		table.remove(data.heldGifts, index)
+	end
+	return false
+end
+
+function Economy.getHeldGifts(player)
+	local data = player and playerData[player]
+	return if data and data.loaded then data.heldGifts else {}
+end
+
+function Economy.getHeldGiftCounts(player)
+	local counts = {}
+	for _, entry in Economy.getHeldGifts(player) do
+		counts[entry.action] = (counts[entry.action] or 0) + 1
+	end
+	return counts
+end
+
+function Economy.takeHeldGift(player, purchaseId)
+	local data = player and playerData[player]
+	if not data or not data.loaded then
+		return false
+	end
+	for index, entry in data.heldGifts do
+		if entry.id == purchaseId then
+			table.remove(data.heldGifts, index)
+			if saveNow(player, data, true) then
+				return true
+			end
+			table.insert(data.heldGifts, 1, entry)
+			return false
+		end
+	end
+	return false
+end
+
+-- Grant a gifted Premium Pass or Bundle to the receiver atomically in ONE save.
+-- Using purchaseId in the receiver's receipts guarantees the same receipt can never
+-- grant twice even if the buyer's follow-up save fails and Roblox retries.
+-- Returns true when durably saved (or already applied for this purchaseId). Yields.
+function Economy.grantGift(receiver, purchaseId, gift, bundleDef)
+	if not receiver or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false, 0
+	end
+	local data = playerData[receiver]
+	if not data then
+		return false, 0
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false, 0
+	end
+	local giftKey = "gift:" .. purchaseId
+	if data.committing[giftKey] then
+		return false, 0
+	end
+	if data.receipts[giftKey] then
+		return true, 0 -- already delivered for this receipt
+	end
+
+	local prevPremium = data.pass.premium
+	local prevGiftedPremium = data.giftedPremium
+	local addedOwned = {}
+	local addedBonus = 0
+	local setBundleGrant = false
+	local setGiftedBundle = false
+
+	if gift.Kind == "premium" then
+		data.pass.premium = true
+		data.giftedPremium = true
+	elseif gift.Kind == "bundle" and bundleDef then
+		if not data.giftedBundles[bundleDef.Id] then
+			data.giftedBundles[bundleDef.Id] = true
+			setGiftedBundle = true
+		end
+		for _, item in bundleDef.Items or {} do
+			if type(item.Id) == "string" and not data.shopOwned[item.Id] then
+				data.shopOwned[item.Id] = true
+				table.insert(addedOwned, item.Id)
+			end
+		end
+		local bonus = math.floor(tonumber(bundleDef.CoinBonus) or 0)
+		if bonus > 0 and not data.bundleGrants[bundleDef.Id] then
+			data.bundleGrants[bundleDef.Id] = true
+			data.coinsTotal += bonus
+			addedBonus = bonus
+			setBundleGrant = true
+		end
+	else
+		return false, 0
+	end
+
+	data.committing[giftKey] = true
+	data.receipts[giftKey] = true
+	local ok = saveNow(receiver, data, true)
+	data.committing[giftKey] = nil
+	if ok then
+		if addedBonus > 0 and gameFx and receiver.Parent then
+			gameFx:FireClient(receiver, {
+				kind = "Coins",
+				amount = addedBonus,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "bundle",
+			})
+		end
+		return true, addedBonus
+	end
+
+	-- Save failed: roll back everything atomically.
+	data.receipts[giftKey] = nil
+	data.pass.premium = prevPremium
+	data.giftedPremium = prevGiftedPremium
+	if setGiftedBundle and bundleDef then
+		data.giftedBundles[bundleDef.Id] = nil
+	end
+	for _, id in addedOwned do
+		data.shopOwned[id] = nil
+	end
+	if setBundleGrant and bundleDef then
+		data.bundleGrants[bundleDef.Id] = nil
+		data.coinsTotal -= addedBonus
+	end
+	return false, 0
 end
 
 -- The coin and quest part of the RoundState message for one player.

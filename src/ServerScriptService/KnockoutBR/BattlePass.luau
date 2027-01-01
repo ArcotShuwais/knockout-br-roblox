@@ -337,6 +337,11 @@ end
 -- State to the client
 -- ============================================================================
 
+-- Single source of truth for Premium ownership (GamePass OR saved gift).
+function BattlePass.HasPremium(userId)
+	return Economy.hasPremium(userId)
+end
+
 local function sendState(player)
 	local pass = Economy.getPass(player)
 	if not pass or not passState then
@@ -345,7 +350,7 @@ local function sendState(player)
 	passState:FireClient(player, {
 		xp = pass.xp,
 		claimed = pass.claimed,
-		premium = pass.premium,
+		premium = Economy.hasPremium(player.UserId),
 		equipped = pass.equipped,
 		premiumActive = BP.PremiumGamePassId ~= 0,
 		premiumPrice = BP.PremiumPriceRobux,
@@ -389,7 +394,7 @@ function BattlePass.addXp(player, amount, reason)
 	end
 	-- Permanent Premium perk: +XpMultiplier pass XP from every source.
 	local xpMult = tonumber(BP.PremiumPerks and BP.PremiumPerks.XpMultiplier) or 1
-	if pass.premium and xpMult ~= 1 then
+	if Economy.hasPremium(player.UserId) and xpMult ~= 1 then
 		amount = math.round(amount * xpMult)
 	end
 
@@ -480,7 +485,7 @@ local function handleClaim(player, tierArg, track)
 	if pass.xp < xpForTier(tierNumber) then
 		return -- tier not reached yet
 	end
-	if track == "Premium" and not pass.premium then
+	if track == "Premium" and not Economy.hasPremium(player.UserId) then
 		return -- Premium not owned (or not for sale yet)
 	end
 
@@ -647,7 +652,7 @@ function BattlePass.checkPremium(player)
 		return
 	end
 	if BP.PremiumGamePassId == 0 then
-		pass.premium = false -- not for sale yet: nobody owns Premium
+		pass.premium = Economy.hasGiftedPremium(player) -- never wipe a gifted Premium
 		return
 	end
 	local ok, owns = pcall(function()

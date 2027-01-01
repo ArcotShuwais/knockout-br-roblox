@@ -834,6 +834,8 @@ Config.Poses = {
 --     See README section 14.
 --   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
 --     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
+--   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -857,6 +859,13 @@ Config.Robux = {
 	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
 	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
 	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
+
+	-- Gifts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
+	-- While an ID is 0 its button says "Coming soon".
+	GiftPremiumProductId = 0, -- PLACEHOLDER - "Gift Premium Pass" (249 Robux)
+	GiftStarterProductId = 0, -- PLACEHOLDER - "Gift Starter Bundle" (199 Robux)
+	GiftDeluxeProductId = 0, -- PLACEHOLDER - "Gift Deluxe Bundle" (399 Robux)
+	GiftUltimateProductId = 0, -- PLACEHOLDER - "Gift Ultimate Bundle" (799 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -928,6 +937,16 @@ Config.Robux = {
 		{ Id = "quests", Title = "Quest Reroll", RobuxPrice = 19, Color = Color3.fromRGB(90, 170, 255), Info = "Swap your 3 daily quests for 3 new ones." },
 		{ Id = "coins2x", Title = "2x Coins Server Boost", RobuxPrice = 99, Color = Color3.fromRGB(255, 215, 70), Info = "Everyone here earns 2x coins for 15 minutes." },
 	},
+
+	-- Gifts: repeatable Developer Products run by GiftService.
+	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
+	-- Kind is "premium" or "bundle" (with BundleId pointing into Config.Robux.Bundles).
+	Gifts = {
+		{ Id = "gift_premium", Title = "Gift Premium Pass", Name = "PREMIUM PASS", Kind = "premium", RobuxPrice = 249, Color = Color3.fromRGB(255, 200, 60), Info = "Gift the Season 1 Premium Pass to another player." },
+		{ Id = "gift_starter", Title = "Gift Starter Bundle", Name = "STARTER BUNDLE", Kind = "bundle", BundleId = "bundle_starter", RobuxPrice = 199, Color = Color3.fromRGB(70, 205, 220), Info = "Gift Starter Bundle cosmetics + 250 coins." },
+		{ Id = "gift_deluxe", Title = "Gift Deluxe Bundle", Name = "DELUXE BUNDLE", Kind = "bundle", BundleId = "bundle_deluxe", RobuxPrice = 399, Color = Color3.fromRGB(255, 165, 60), Info = "Gift Deluxe Bundle cosmetics + 600 coins." },
+		{ Id = "gift_ultimate", Title = "Gift Ultimate Bundle", Name = "ULTIMATE BUNDLE", Kind = "bundle", BundleId = "bundle_ultimate", RobuxPrice = 799, Color = Color3.fromRGB(190, 110, 255), Info = "Gift Ultimate Bundle cosmetics + 1500 coins." },
+	},
 }
 
 -- ============================================================================
@@ -994,7 +1013,7 @@ function Config.Actions.tornadoOffset(path, t)
 	return path.direction * (path.length * (2 * p - 1)) + side * (path.sway * math.sin(2 * math.pi * p))
 end
 
--- Link each bundle, coin pack, action and boost to the ID fields at the top of
+-- Link each bundle, coin pack, action, boost and gift to the ID fields at the top of
 -- Config.Robux, so Kitler only ever edits those ID lines.
 do
 	local R = Config.Robux
@@ -1013,6 +1032,10 @@ do
 	R.Boosts[2].ProductId = R.BoostStreakSaverProductId
 	R.Boosts[3].ProductId = R.BoostQuestRerollProductId
 	R.Boosts[4].ProductId = R.BoostDoubleCoinsProductId
+	R.Gifts[1].ProductId = R.GiftPremiumProductId
+	R.Gifts[2].ProductId = R.GiftStarterProductId
+	R.Gifts[3].ProductId = R.GiftDeluxeProductId
+	R.Gifts[4].ProductId = R.GiftUltimateProductId
 end
 
 return Config
@@ -3968,6 +3991,11 @@ end
 -- State to the client
 -- ============================================================================
 
+-- Single source of truth for Premium ownership (GamePass OR saved gift).
+function BattlePass.HasPremium(userId)
+	return Economy.hasPremium(userId)
+end
+
 local function sendState(player)
 	local pass = Economy.getPass(player)
 	if not pass or not passState then
@@ -3976,7 +4004,7 @@ local function sendState(player)
 	passState:FireClient(player, {
 		xp = pass.xp,
 		claimed = pass.claimed,
-		premium = pass.premium,
+		premium = Economy.hasPremium(player.UserId),
 		equipped = pass.equipped,
 		premiumActive = BP.PremiumGamePassId ~= 0,
 		premiumPrice = BP.PremiumPriceRobux,
@@ -4020,7 +4048,7 @@ function BattlePass.addXp(player, amount, reason)
 	end
 	-- Permanent Premium perk: +XpMultiplier pass XP from every source.
 	local xpMult = tonumber(BP.PremiumPerks and BP.PremiumPerks.XpMultiplier) or 1
-	if pass.premium and xpMult ~= 1 then
+	if Economy.hasPremium(player.UserId) and xpMult ~= 1 then
 		amount = math.round(amount * xpMult)
 	end
 
@@ -4111,7 +4139,7 @@ local function handleClaim(player, tierArg, track)
 	if pass.xp < xpForTier(tierNumber) then
 		return -- tier not reached yet
 	end
-	if track == "Premium" and not pass.premium then
+	if track == "Premium" and not Economy.hasPremium(player.UserId) then
 		return -- Premium not owned (or not for sale yet)
 	end
 
@@ -4278,7 +4306,7 @@ function BattlePass.checkPremium(player)
 		return
 	end
 	if BP.PremiumGamePassId == 0 then
-		pass.premium = false -- not for sale yet: nobody owns Premium
+		pass.premium = Economy.hasGiftedPremium(player) -- never wipe a gifted Premium
 		return
 	end
 	local ok, owns = pcall(function()
@@ -5139,12 +5167,16 @@ end
 -- player's pass data, so no extra ownership check or web call is made.
 local PERK_COIN_REASONS = { elimination = true, win = true, orb = true, quest = true }
 
+local function hasPremiumData(data)
+	return data ~= nil and ((data.pass and data.pass.premium == true) or data.giftedPremium == true)
+end
+
 local function applyCoinPerk(data, amount, reason)
 	local mult = tonumber(PREMIUM_PERKS.CoinMultiplier) or 1
 	if mult == 1 or not PERK_COIN_REASONS[reason] then
 		return amount
 	end
-	if data.pass and data.pass.premium then
+	if hasPremiumData(data) then
 		local boosted = math.round(amount * mult)
 		if reason == "orb" and boosted <= amount then
 			-- 1 orb coin * 1.25 rounds back to 1. Pay a minimum +1 so the
@@ -5208,6 +5240,11 @@ local DEFAULT_SAVE = {
 	heldActions = {},
 	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
 	bundleGrants = {},
+	-- Saved gift ownership (Roblox cannot grant a GamePass to another account).
+	giftedPremium = false,
+	giftedBundles = {},
+	-- Gifts paid for while no eligible target was available: { { id, action } }.
+	heldGifts = {},
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
 	wins = 0,
 	kos = 0,
@@ -5345,6 +5382,9 @@ local function toSaveRecord(value)
 		receipts = {},
 		heldActions = {},
 		bundleGrants = {},
+		giftedPremium = false,
+		giftedBundles = {},
+		heldGifts = {},
 		wins = 0,
 		kos = 0,
 		lastLoginDay = 0,
@@ -5366,6 +5406,9 @@ local function toSaveRecord(value)
 		record.receipts = cleanKeys(value.receipts)
 		record.heldActions = cleanHeldActions(value.heldActions)
 		record.bundleGrants = cleanKeys(value.bundleGrants)
+		record.giftedPremium = value.giftedPremium == true
+		record.giftedBundles = cleanKeys(value.giftedBundles)
+		record.heldGifts = cleanHeldActions(value.heldGifts)
 		if not isBadNumber(value.wins, 1e9) then
 			record.wins = math.floor(value.wins)
 		end
@@ -5593,8 +5636,11 @@ local function newData()
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
 		heldActions = {}, -- list of { id, action }: paid Chaos Actions waiting to fire
+		heldGifts = {}, -- list of { id, action }: paid Gifts waiting to be sent
 		committing = {}, -- [purchaseId] = true while that receipt is being saved
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
+		giftedPremium = false, -- true if Premium Pass was received as a gift
+		giftedBundles = {}, -- [bundleId] = true (bundles received as a gift)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
@@ -5656,8 +5702,11 @@ local function loadCoins(player, data)
 	local record = toSaveRecord(value)
 	data.coinsTotal += record.coins
 	data.pass.xp += record.passXp
-	if record.passPremium then
+	if record.passPremium or record.giftedPremium then
 		data.pass.premium = true
+	end
+	if record.giftedPremium then
+		data.giftedPremium = true
 	end
 	for _, key in record.passClaimed do
 		data.pass.claimed[key] = true
@@ -5678,6 +5727,12 @@ local function loadCoins(player, data)
 	end
 	for _, id in record.bundleGrants do
 		data.bundleGrants[id] = true
+	end
+	for _, id in record.giftedBundles do
+		data.giftedBundles[id] = true
+	end
+	for _, entry in record.heldGifts do
+		table.insert(data.heldGifts, entry)
 	end
 	data.wins += record.wins
 	data.kos += record.kos
@@ -5726,10 +5781,20 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
+	local giftedBundles = {}
+	for id in data.giftedBundles do
+		table.insert(giftedBundles, id)
+	end
+	table.sort(giftedBundles)
 	local heldActions = cleanHeldActions(data.heldActions)
 	local heldIds = {}
 	for _, entry in heldActions do
 		table.insert(heldIds, entry.id)
+	end
+	local heldGifts = cleanHeldActions(data.heldGifts)
+	local heldGiftIds = {}
+	for _, entry in heldGifts do
+		table.insert(heldGiftIds, entry.id)
 	end
 	local signature = table.concat({
 		tostring(value),
@@ -5740,7 +5805,10 @@ local function saveNow(player, data, force)
 		table.concat(owned, ","),
 		table.concat(receipts, ","),
 		table.concat(heldIds, ","),
+		table.concat(heldGiftIds, ","),
 		table.concat(bundleGrants, ","),
+		tostring(data.giftedPremium),
+		table.concat(giftedBundles, ","),
 		tostring(data.wins),
 		tostring(data.kos),
 		tostring(data.lastLoginDay),
@@ -5764,7 +5832,10 @@ local function saveNow(player, data, force)
 		shopOwned = owned,
 		receipts = receipts,
 		heldActions = heldActions,
+		heldGifts = heldGifts,
 		bundleGrants = bundleGrants,
+		giftedPremium = data.giftedPremium == true,
+		giftedBundles = giftedBundles,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
 		lastLoginDay = math.floor(data.lastLoginDay),
@@ -6827,6 +6898,240 @@ function Economy.addCoinBoost(seconds, multiplier)
 	return coinBoostUntil - now
 end
 
+-- ============================================================================
+-- Gifting (see GiftService.luau)
+-- ============================================================================
+
+local function resolveData(playerOrUserId)
+	local player = if typeof(playerOrUserId) == "Instance"
+		then playerOrUserId
+		elseif type(playerOrUserId) == "number" then Players:GetPlayerByUserId(playerOrUserId)
+		else nil
+	if not player then
+		return nil, nil
+	end
+	return player, playerData[player]
+end
+
+-- Single source of truth for Premium ownership: true if the player owns the
+-- GamePass OR received Premium as a saved gift.
+function Economy.hasPremium(playerOrUserId)
+	local _, data = resolveData(playerOrUserId)
+	return data ~= nil and data.loaded and hasPremiumData(data)
+end
+
+function Economy.hasGiftedPremium(playerOrUserId)
+	local _, data = resolveData(playerOrUserId)
+	return data ~= nil and data.loaded and data.giftedPremium == true
+end
+
+function Economy.hasGiftedBundle(playerOrUserId, bundleId)
+	local _, data = resolveData(playerOrUserId)
+	return data ~= nil and data.loaded and data.giftedBundles[bundleId] == true
+end
+
+function Economy.getGiftedBundles(playerOrUserId)
+	local _, data = resolveData(playerOrUserId)
+	return if data and data.loaded then data.giftedBundles else {}
+end
+
+function Economy.hasReceipt(player, purchaseId)
+	local data = player and playerData[player]
+	return data ~= nil and data.loaded and data.receipts[purchaseId] == true
+end
+
+-- Record a paid receipt id on the buyer's save (after the receiver's gift is saved).
+function Economy.recordReceipt(player, purchaseId)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false
+	end
+	if data.receipts[purchaseId] then
+		return true
+	end
+	data.receipts[purchaseId] = true
+	if saveNow(player, data, true) then
+		return true
+	end
+	data.receipts[purchaseId] = nil
+	return false
+end
+
+-- Hold a paid gift on the buyer's save (used when no eligible target was present
+-- or the target left before the receipt arrived). Writes receipt + held gift in ONE save.
+-- Returns "new", "done" (receipt already saved) or false (save failed, retry later).
+function Economy.holdGift(player, purchaseId, giftId)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false
+	end
+	if data.committing[purchaseId] then
+		return false
+	end
+	if data.receipts[purchaseId] then
+		return "done"
+	end
+	data.committing[purchaseId] = true
+	data.receipts[purchaseId] = true
+	local entry = { id = purchaseId, action = giftId }
+	table.insert(data.heldGifts, entry)
+	local ok = saveNow(player, data, true)
+	data.committing[purchaseId] = nil
+	if ok then
+		return "new"
+	end
+	data.receipts[purchaseId] = nil
+	local index = table.find(data.heldGifts, entry)
+	if index then
+		table.remove(data.heldGifts, index)
+	end
+	return false
+end
+
+function Economy.getHeldGifts(player)
+	local data = player and playerData[player]
+	return if data and data.loaded then data.heldGifts else {}
+end
+
+function Economy.getHeldGiftCounts(player)
+	local counts = {}
+	for _, entry in Economy.getHeldGifts(player) do
+		counts[entry.action] = (counts[entry.action] or 0) + 1
+	end
+	return counts
+end
+
+function Economy.takeHeldGift(player, purchaseId)
+	local data = player and playerData[player]
+	if not data or not data.loaded then
+		return false
+	end
+	for index, entry in data.heldGifts do
+		if entry.id == purchaseId then
+			table.remove(data.heldGifts, index)
+			if saveNow(player, data, true) then
+				return true
+			end
+			table.insert(data.heldGifts, 1, entry)
+			return false
+		end
+	end
+	return false
+end
+
+-- Grant a gifted Premium Pass or Bundle to the receiver atomically in ONE save.
+-- Using purchaseId in the receiver's receipts guarantees the same receipt can never
+-- grant twice even if the buyer's follow-up save fails and Roblox retries.
+-- Returns true when durably saved (or already applied for this purchaseId). Yields.
+function Economy.grantGift(receiver, purchaseId, gift, bundleDef)
+	if not receiver or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false, 0
+	end
+	local data = playerData[receiver]
+	if not data then
+		return false, 0
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false, 0
+	end
+	local giftKey = "gift:" .. purchaseId
+	if data.committing[giftKey] then
+		return false, 0
+	end
+	if data.receipts[giftKey] then
+		return true, 0 -- already delivered for this receipt
+	end
+
+	local prevPremium = data.pass.premium
+	local prevGiftedPremium = data.giftedPremium
+	local addedOwned = {}
+	local addedBonus = 0
+	local setBundleGrant = false
+	local setGiftedBundle = false
+
+	if gift.Kind == "premium" then
+		data.pass.premium = true
+		data.giftedPremium = true
+	elseif gift.Kind == "bundle" and bundleDef then
+		if not data.giftedBundles[bundleDef.Id] then
+			data.giftedBundles[bundleDef.Id] = true
+			setGiftedBundle = true
+		end
+		for _, item in bundleDef.Items or {} do
+			if type(item.Id) == "string" and not data.shopOwned[item.Id] then
+				data.shopOwned[item.Id] = true
+				table.insert(addedOwned, item.Id)
+			end
+		end
+		local bonus = math.floor(tonumber(bundleDef.CoinBonus) or 0)
+		if bonus > 0 and not data.bundleGrants[bundleDef.Id] then
+			data.bundleGrants[bundleDef.Id] = true
+			data.coinsTotal += bonus
+			addedBonus = bonus
+			setBundleGrant = true
+		end
+	else
+		return false, 0
+	end
+
+	data.committing[giftKey] = true
+	data.receipts[giftKey] = true
+	local ok = saveNow(receiver, data, true)
+	data.committing[giftKey] = nil
+	if ok then
+		if addedBonus > 0 and gameFx and receiver.Parent then
+			gameFx:FireClient(receiver, {
+				kind = "Coins",
+				amount = addedBonus,
+				total = data.coinsTotal,
+				round = data.coinsRound,
+				reason = "bundle",
+			})
+		end
+		return true, addedBonus
+	end
+
+	-- Save failed: roll back everything atomically.
+	data.receipts[giftKey] = nil
+	data.pass.premium = prevPremium
+	data.giftedPremium = prevGiftedPremium
+	if setGiftedBundle and bundleDef then
+		data.giftedBundles[bundleDef.Id] = nil
+	end
+	for _, id in addedOwned do
+		data.shopOwned[id] = nil
+	end
+	if setBundleGrant and bundleDef then
+		data.bundleGrants[bundleDef.Id] = nil
+		data.coinsTotal -= addedBonus
+	end
+	return false, 0
+end
+
 -- The coin and quest part of the RoundState message for one player.
 function Economy.buildState(player)
 	local data = playerData[player]
@@ -6862,7 +7167,277 @@ return Economy
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="13">
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">GiftService</string>
+          <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - GiftService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.GiftService
+
+	Gifting (Config.Robux.Gifts): four repeatable Developer Products that grant
+	the Premium Pass or a Bundle to another player via saved grants (Roblox does
+	not allow granting a GamePass to another account).
+
+	Flow:
+	  1. Buyer picks a gift and an eligible player in the server (cannot pick
+	     self, cannot pick someone who already owns it).
+	  2. If the buyer already has a saved gift of that kind (heldGifts), it is
+	     sent immediately without opening a purchase prompt.
+	  3. Otherwise RobuxService opens PromptProductPurchase(buyer, gift.ProductId).
+	  4. On ProcessReceipt, the receiver's gift is saved FIRST (idempotent via
+	     "gift:" .. purchaseId in their receipts), then the buyer's receipt is
+	     saved. The receiver gets a banner "<BUYER> gifted you the <NAME>!" and
+	     the buyer gets a confirmation banner.
+	  5. Fallback when no target was picked, the target left before the receipt
+	     arrived, or the target already owns it: the gift is saved on the buyer's
+	     record (heldGifts) and the receipt returns PurchaseGranted so Robux is
+	     never eaten or left pending. The buyer can send it later for free.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
+
+local GiftService = {}
+
+local gameFx = nil -- RemoteEvent GameFx, set by init
+local hooks = {
+	hasBundle = function(_, _)
+		return false
+	end,
+	onBundleGranted = function(_, _) end,
+	refreshShop = function(_) end,
+}
+
+local giftById = {}
+local bundleById = {}
+local pendingGift = {} -- [buyer Player] = { giftId = string, targetUserId = number }
+
+for _, gift in (Config.Robux and Config.Robux.Gifts or {}) do
+	giftById[gift.Id] = gift
+end
+for _, bundle in (Config.Robux and Config.Robux.Bundles or {}) do
+	bundleById[bundle.Id] = bundle
+end
+
+local function banner(player, giftId, text)
+	if gameFx and player and player.Parent then
+		gameFx:FireClient(player, {
+			kind = "ActionHeld",
+			action = giftId,
+			text = text,
+		})
+	end
+end
+
+function GiftService.configure(cfg)
+	if type(cfg) ~= "table" then
+		return
+	end
+	for key, fn in cfg do
+		if hooks[key] ~= nil and type(fn) == "function" then
+			hooks[key] = fn
+		end
+	end
+end
+
+function GiftService.init(remotes)
+	gameFx = remotes and remotes.GameFx or nil
+	Players.PlayerRemoving:Connect(function(player)
+		pendingGift[player] = nil
+	end)
+end
+
+-- Does this player already own what this gift grants (via GamePass OR gift)?
+function GiftService.playerHasGift(userId, gift)
+	if type(userId) ~= "number" or not gift then
+		return false
+	end
+	if gift.Kind == "premium" then
+		return BattlePass.HasPremium(userId)
+	elseif gift.Kind == "bundle" and gift.BundleId then
+		return hooks.hasBundle(userId, gift.BundleId)
+	end
+	return false
+end
+
+-- Send the list of other players in this server with their ownership status.
+function GiftService.sendPlayerList(buyer, giftId)
+	local gift = giftById[giftId]
+	if not buyer or not gift or not gameFx then
+		return
+	end
+	local list = {}
+	for _, other in Players:GetPlayers() do
+		if other ~= buyer then
+			table.insert(list, {
+				userId = other.UserId,
+				name = other.Name,
+				displayName = other.DisplayName,
+				hasIt = GiftService.playerHasGift(other.UserId, gift),
+			})
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.hasIt ~= b.hasIt then
+			return not a.hasIt
+		end
+		return a.displayName:lower() < b.displayName:lower()
+	end)
+	local heldCounts = Economy.getHeldGiftCounts(buyer)
+	gameFx:FireClient(buyer, {
+		kind = "GiftList",
+		giftId = giftId,
+		title = gift.Name,
+		held = heldCounts[giftId] or 0,
+		players = list,
+	})
+end
+
+function GiftService.getHeldCounts(player)
+	return Economy.getHeldGiftCounts(player)
+end
+
+function GiftService.clearPending(player)
+	pendingGift[player] = nil
+end
+
+local function notifyDelivered(buyer, receiver, gift)
+	if gift.Kind == "premium" then
+		BattlePass.sendState(receiver)
+	elseif gift.Kind == "bundle" and gift.BundleId then
+		hooks.onBundleGranted(receiver, gift.BundleId)
+	end
+	hooks.refreshShop(receiver)
+	if buyer and buyer.Parent then
+		hooks.refreshShop(buyer)
+	end
+	local buyerName = buyer and buyer.DisplayName or "Someone"
+	local receiverName = receiver and receiver.DisplayName or "your friend"
+	banner(receiver, gift.Id, string.format("%s gifted you the %s!", buyerName, gift.Name))
+	banner(buyer, gift.Id, string.format("Sent %s to %s!", gift.Name, receiverName))
+end
+
+-- Try sending a held gift the buyer already paid for earlier. Returns true if handled.
+function GiftService.trySendHeld(buyer, giftId, targetUserId)
+	local gift = giftById[giftId]
+	if not buyer or not gift then
+		return false
+	end
+	local held = nil
+	for _, entry in Economy.getHeldGifts(buyer) do
+		if entry.action == giftId then
+			held = entry
+			break
+		end
+	end
+	if not held then
+		return false
+	end
+	if type(targetUserId) ~= "number" or targetUserId == buyer.UserId then
+		banner(buyer, giftId, "You cannot gift to yourself!")
+		return true
+	end
+	local target = Players:GetPlayerByUserId(targetUserId)
+	if not target or not target.Parent then
+		banner(buyer, giftId, "That player left the server.")
+		return true
+	end
+	if GiftService.playerHasGift(target.UserId, gift) then
+		banner(buyer, giftId, target.DisplayName .. " already has it!")
+		return true
+	end
+	local bundleDef = if gift.BundleId then bundleById[gift.BundleId] else nil
+	local granted = Economy.grantGift(target, held.id, gift, bundleDef)
+	if not granted then
+		banner(buyer, giftId, "Could not deliver right now. Try again!")
+		return true
+	end
+	Economy.takeHeldGift(buyer, held.id)
+	notifyDelivered(buyer, target, gift)
+	return true
+end
+
+-- Validate a gift target before opening PromptProductPurchase.
+-- Returns true when RobuxService should open the purchase prompt.
+function GiftService.preparePurchase(buyer, giftId, targetUserId)
+	local gift = giftById[giftId]
+	if not buyer or not gift then
+		return false
+	end
+	if not gift.ProductId or gift.ProductId == 0 then
+		return false
+	end
+	if type(targetUserId) ~= "number" or targetUserId == buyer.UserId then
+		banner(buyer, giftId, "You cannot gift to yourself!")
+		return false
+	end
+	local target = Players:GetPlayerByUserId(targetUserId)
+	if not target or not target.Parent then
+		banner(buyer, giftId, "That player left the server.")
+		return false
+	end
+	if GiftService.playerHasGift(target.UserId, gift) then
+		banner(buyer, giftId, target.DisplayName .. " already has it!")
+		return false
+	end
+	pendingGift[buyer] = { giftId = giftId, targetUserId = targetUserId }
+	return true
+end
+
+-- Handle a paid Developer Product receipt for a gift.
+-- Returns true only when durably saved so RobuxService answers PurchaseGranted. Yields.
+function GiftService.onReceipt(buyer, purchaseId, giftId)
+	local gift = giftById[giftId]
+	if not buyer or not gift then
+		return false
+	end
+	if Economy.hasReceipt(buyer, purchaseId) then
+		pendingGift[buyer] = nil
+		return true -- never grant twice for one receipt
+	end
+
+	local pending = pendingGift[buyer]
+	local targetUserId = if pending and pending.giftId == giftId then pending.targetUserId else nil
+	local target = if targetUserId and targetUserId ~= buyer.UserId then Players:GetPlayerByUserId(targetUserId) else nil
+
+	if target and target.Parent and not GiftService.playerHasGift(target.UserId, gift) then
+		local bundleDef = if gift.BundleId then bundleById[gift.BundleId] else nil
+		local granted = Economy.grantGift(target, purchaseId, gift, bundleDef)
+		if not granted then
+			return false -- retry later; nothing recorded on buyer yet
+		end
+		if not Economy.recordReceipt(buyer, purchaseId) then
+			return false -- receiver gift is already idempotent via "gift:" .. purchaseId
+		end
+		pendingGift[buyer] = nil
+		notifyDelivered(buyer, target, gift)
+		return true
+	end
+
+	-- Fallback: no target picked, target left, self, or target already owns it.
+	-- Save the gift on the buyer's record so they can send it later for free, and
+	-- never leave the receipt pending.
+	local heldResult = Economy.holdGift(buyer, purchaseId, giftId)
+	if heldResult == false then
+		return false
+	end
+	pendingGift[buyer] = nil
+	if heldResult == "new" then
+		hooks.refreshShop(buyer)
+		banner(buyer, giftId, string.format("%s saved! Pick someone in Gifts to send it.", gift.Name))
+	end
+	return true
+end
+
+return GiftService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="14">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -7007,7 +7582,7 @@ print("[SHOVE OFF!] Server ready. Phase 1: core fun loop.")
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">OrbService</string>
           <string name="Source"><![CDATA[--[[
@@ -7439,7 +8014,7 @@ return OrbService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">RobuxService</string>
           <string name="Source"><![CDATA[--[[
@@ -7471,12 +8046,19 @@ return OrbService
 	  * Same prompt and the same ProcessReceipt. BoostService makes the change and
 	    saves it together with the receipt.
 
+	Gifts (Developer Products):
+	  * Same prompt and the same ProcessReceipt. GiftService grants the Premium
+	    Pass or Bundle to the chosen receiver via saved flags, or holds it on
+	    the buyer if the target is unavailable.
+
 	ShopService calls:
 		RobuxService.promptBundle(player, bundleId)
 		RobuxService.promptCoinPack(player, packId)
 		RobuxService.promptAction(player, actionId)
 		RobuxService.promptBoost(player, boostId)
+		RobuxService.promptGift(player, giftId, targetUserId)
 		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
+		RobuxService.hasBundle(userId, bundleId) -> boolean
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -7487,6 +8069,7 @@ local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild
 local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local GiftService = require(script.Parent:WaitForChild("GiftService"))
 
 local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
 
@@ -7502,6 +8085,8 @@ local actionById = {}
 local actionByProductId = {}
 local boostById = {}
 local boostByProductId = {}
+local giftById = {}
+local giftByProductId = {}
 local promptOpen = {} -- [Player] = true while a Developer Product window is on their screen
 
 for _, bundle in Robux.Bundles or {} do
@@ -7525,6 +8110,13 @@ for _, boost in Robux.Boosts or {} do
 	boostById[boost.Id] = boost
 	if boost.ProductId and boost.ProductId ~= 0 then
 		boostByProductId[boost.ProductId] = boost
+	end
+end
+
+for _, gift in Robux.Gifts or {} do
+	giftById[gift.Id] = gift
+	if gift.ProductId and gift.ProductId ~= 0 then
+		giftByProductId[gift.ProductId] = gift
 	end
 end
 
@@ -7581,6 +8173,13 @@ local function checkBundles(player)
 		return
 	end
 	ownedBundles[player] = ownedBundles[player] or {}
+	-- Gifted bundles count identically to GamePass ownership.
+	for bundleId, owned in Economy.getGiftedBundles(player) do
+		if owned and bundleById[bundleId] then
+			ownedBundles[player][bundleId] = true
+			unlockBundle(player, bundleById[bundleId])
+		end
+	end
 	for _, bundle in Robux.Bundles or {} do
 		local gamePassId = bundle.GamePassId
 		if gamePassId and gamePassId ~= 0 then
@@ -7596,7 +8195,36 @@ local function checkBundles(player)
 end
 
 function RobuxService.getOwnedBundles(player)
-	return ownedBundles[player] or {}
+	local result = {}
+	for id, owned in (ownedBundles[player] or {}) do
+		if owned then
+			result[id] = true
+		end
+	end
+	for id, owned in Economy.getGiftedBundles(player) do
+		if owned then
+			result[id] = true
+		end
+	end
+	return result
+end
+
+-- Single source of truth for bundle ownership (GamePass OR saved gift).
+function RobuxService.hasBundle(userId, bundleId)
+	local player = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	if player and ownedBundles[player] and ownedBundles[player][bundleId] then
+		return true
+	end
+	return Economy.hasGiftedBundle(userId, bundleId)
+end
+
+function RobuxService.onBundleGranted(player, bundleId)
+	if not player or not bundleById[bundleId] then
+		return
+	end
+	ownedBundles[player] = ownedBundles[player] or {}
+	ownedBundles[player][bundleId] = true
+	notify(player)
 end
 
 function RobuxService.promptBundle(player, bundleId)
@@ -7651,6 +8279,21 @@ function RobuxService.promptBoost(player, boostId)
 	end
 end
 
+-- Send a held gift for free if the buyer already paid for one; otherwise validate
+-- the target and open PromptProductPurchase.
+function RobuxService.promptGift(player, giftId, targetUserId)
+	if GiftService.trySendHeld(player, giftId, targetUserId) then
+		return
+	end
+	local gift = giftById[giftId]
+	if not gift or not gift.ProductId or gift.ProductId == 0 then
+		return
+	end
+	if GiftService.preparePurchase(player, giftId, targetUserId) then
+		promptProduct(player, gift.ProductId)
+	end
+end
+
 local function handleReceipt(receiptInfo)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
@@ -7673,6 +8316,14 @@ local function handleReceipt(receiptInfo)
 		end
 		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	local gift = giftByProductId[receiptInfo.ProductId]
+	if gift then
+		local ok, saved = pcall(GiftService.onReceipt, player, tostring(receiptInfo.PurchaseId), gift.Id)
+		if not ok then
+			warn("[SHOVE OFF!] Gift receipt failed: " .. tostring(saved))
+		end
+		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	local pack = packByProductId[receiptInfo.ProductId]
 	if not pack then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -7692,10 +8343,13 @@ function RobuxService.start()
 
 	-- Fires when the window closes, bought or not.
 	pcall(function()
-		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId)
+		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _, wasPurchased)
 			local player = Players:GetPlayerByUserId(userId)
 			if player then
 				promptOpen[player] = nil
+				if not wasPurchased then
+					GiftService.clearPending(player)
+				end
 			end
 		end)
 	end)
@@ -7738,7 +8392,7 @@ return RobuxService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">RoundManager</string>
           <string name="Source"><![CDATA[--[[
@@ -7774,6 +8428,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local GiftService = require(script.Parent:WaitForChild("GiftService"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 local ShopService = require(script.Parent:WaitForChild("ShopService"))
@@ -8619,6 +9274,12 @@ function RoundManager.init(remotes)
 	BattlePass.init(Remotes)
 	ShopService.init(Remotes)
 	BoostService.init(Remotes)
+	GiftService.configure({
+		hasBundle = RobuxService.hasBundle,
+		onBundleGranted = RobuxService.onBundleGranted,
+		refreshShop = ShopService.sendState,
+	})
+	GiftService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({
@@ -8951,7 +9612,7 @@ return RoundManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[--[[
@@ -8966,6 +9627,8 @@ return RoundManager
 	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
 	  * ShopAction:FireServer("buyAction", id)     -- open the Developer Product prompt for a Chaos Action
 	  * ShopAction:FireServer("buyBoost", id)      -- open the Developer Product prompt for a Boost
+	  * ShopAction:FireServer("giftList", giftId)  -- send list of players eligible for a gift
+	  * ShopAction:FireServer("buyGift", giftId, targetUserId) -- send a held gift or open the purchase prompt
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -8979,6 +9642,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local GiftService = require(script.Parent:WaitForChild("GiftService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 
 local Shop = Config.Shop
@@ -9076,6 +9740,7 @@ local function sendState(player)
 		passClaimed = pass.claimed,
 		equipped = pass.equipped,
 		bundlesOwned = RobuxService.getOwnedBundles(player),
+		heldGifts = GiftService.getHeldCounts(player),
 	})
 end
 
@@ -9182,7 +9847,7 @@ function ShopService.init(remotes)
 	end
 
 	if shopAction then
-		shopAction.OnServerEvent:Connect(function(player, action, arg)
+		shopAction.OnServerEvent:Connect(function(player, action, arg, arg2)
 			if action == "buy" then
 				pcall(handleBuy, player, arg)
 			elseif action == "equip" then
@@ -9206,6 +9871,14 @@ function ShopService.init(remotes)
 				-- Only opens the Roblox prompt, like buyAction.
 				if type(arg) == "string" then
 					pcall(RobuxService.promptBoost, player, arg)
+				end
+			elseif action == "giftList" then
+				if type(arg) == "string" then
+					pcall(GiftService.sendPlayerList, player, arg)
+				end
+			elseif action == "buyGift" then
+				if type(arg) == "string" then
+					pcall(RobuxService.promptGift, player, arg, arg2)
 				end
 			elseif action == "refresh" then
 				sendState(player)
@@ -9241,7 +9914,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">ShoveService</string>
           <string name="Source"><![CDATA[--[[
@@ -9642,25 +10315,25 @@ return ShoveService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="19">
+  <Item class="SoundService" referent="20">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="20">
+  <Item class="StarterPlayer" referent="21">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="21">
+    <Item class="StarterPlayerScripts" referent="22">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="22">
+      <Item class="Folder" referent="23">
         <Properties>
           <string name="Name">KnockoutBR</string>
         </Properties>
-        <Item class="LocalScript" referent="23">
+        <Item class="LocalScript" referent="24">
           <Properties>
             <string name="Name">ActionFx</string>
             <string name="Source"><![CDATA[--[[
@@ -9693,7 +10366,7 @@ local hud = player:WaitForChild("PlayerGui"):WaitForChild("KnockoutHUD")
 local spectateBar = hud:WaitForChild("SpectateBar")
 
 local defs = {}
-for _, list in { Config.Robux.Actions, Config.Robux.Boosts } do
+for _, list in { Config.Robux.Actions, Config.Robux.Boosts, Config.Robux.Gifts } do
 	for _, def in list do
 		defs[def.Id] = def
 	end
@@ -10051,7 +10724,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">ClientFx</string>
             <string name="Source"><![CDATA[--[[
@@ -10301,7 +10974,7 @@ return ClientFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="25">
+        <Item class="LocalScript" referent="26">
           <Properties>
             <string name="Name">CosmeticFx</string>
             <string name="Source"><![CDATA[--[[
@@ -11240,7 +11913,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="26">
+        <Item class="LocalScript" referent="27">
           <Properties>
             <string name="Name">DashGuard</string>
             <string name="Source"><![CDATA[--[[
@@ -11313,7 +11986,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="27">
+        <Item class="LocalScript" referent="28">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -12444,6 +13117,10 @@ UI.TileColors = {
 	action_streak = { Color3.fromRGB(240, 105, 45), "flame" },
 	action_quests = { Color3.fromRGB(65, 140, 245), "checklist" },
 	action_coins2x = { Color3.fromRGB(235, 175, 30), "double" },
+	action_gift_premium = { Color3.fromRGB(245, 190, 45), "gift" },
+	action_gift_starter = { Color3.fromRGB(55, 185, 200), "gift" },
+	action_gift_deluxe = { Color3.fromRGB(245, 145, 45), "gift" },
+	action_gift_ultimate = { Color3.fromRGB(165, 95, 240), "gift" },
 	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
@@ -12714,6 +13391,13 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(15, 15, 0.38, 0.42, 0, tint, 8)
 		s(22, 22, 0.62, 0.6, 0, white, 11)
 		s(15, 15, 0.62, 0.6, 0, tint, 8)
+	elseif glyph == "gift" then
+		-- Wrapped gift box with ribbon and bow
+		s(24, 16, 0.5, 0.64, 0, white, 3)
+		s(26, 6, 0.5, 0.38, 0, white, 2)
+		s(5, 22, 0.5, 0.56, 0, tint, 0)
+		s(9, 6, 0.36, 0.24, -22, white, 3)
+		s(9, 6, 0.64, 0.24, 22, white, 3)
 	elseif glyph == "diamond" then
 		s(20, 20, 0.5, 0.5, 45, white, 3)
 		s(10, 10, 0.5, 0.5, 45, tint, 2)
@@ -13310,7 +13994,7 @@ local shopAction = remotes:WaitForChild("ShopAction")
 local shopStateEvent = remotes:WaitForChild("ShopState")
 local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
 
-local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {} }
+local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {}, heldGifts = {} }
 
 shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
@@ -13562,8 +14246,9 @@ makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coi
 UI.ActionsScroll = packsScroll:Clone()
 UI.ActionsScroll.Name = "ActionItems"
 UI.ActionsScroll.Parent = shopPanel
-makeHowToGetLine("Actions", "Instant, and you can buy again any time. An action that cannot fire yet is saved. Boosts are below.")
+makeHowToGetLine("Actions", "Instant, repeatable. Actions fire right away; Boosts and Gifts are below.")
 UI.ActionRows = {}
+UI.GiftRows = {}
 function UI.addActionRow(action, y, remoteAction)
 	local card = Instance.new("Frame")
 	card.Name = "Action_" .. tostring(action.Id)
@@ -13590,8 +14275,8 @@ function UI.addActionRow(action, y, remoteAction)
 	btn.Position = UDim2.new(1, -10, 0.5, 0)
 	btn.Size = UDim2.fromOffset(112, 34)
 	btn.Activated:Connect(function()
-		if btn:GetAttribute("State") == "premium" then
-			shopAction:FireServer(remoteAction, action.Id) -- opens the Roblox prompt, nothing else
+		if btn:GetAttribute("State") == "premium" or (remoteAction == "giftList" and btn:GetAttribute("State") == "claim") then
+			shopAction:FireServer(remoteAction, action.Id) -- opens the Roblox prompt or gift picker
 		end
 	end)
 	if not action.ProductId or action.ProductId == 0 then
@@ -13599,7 +14284,9 @@ function UI.addActionRow(action, y, remoteAction)
 	else
 		setTrackButton(btn, tostring(action.RobuxPrice) .. " Robux", "premium")
 	end
-	table.insert(UI.ActionRows, { action = action, info = infoLbl, button = btn })
+	local row = { action = action, info = infoLbl, button = btn }
+	table.insert(UI.ActionRows, row)
+	return row
 end
 do
 	local y = 0
@@ -13614,6 +14301,146 @@ do
 	for _, boost in ROBUX.Boosts or {} do
 		UI.addActionRow(boost, y, "buyBoost")
 		y += 58
+	end
+	local giftHeading = newLabel(UI.ActionsScroll, "GiftsHeading", "GIFTS", 14, UI.Gold, UDim2.fromOffset(4, y + 2), UDim2.new(1, -12, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	giftHeading.Font = UI.FontBold
+	giftHeading.ZIndex = 23
+	y += 26
+	for _, gift in ROBUX.Gifts or {} do
+		local row = UI.addActionRow(gift, y, "giftList")
+		UI.GiftRows[gift.Id] = row
+		y += 58
+	end
+end
+
+-- Compact player picker for Gifts (fits inside desktop and 663x311 phone shop panel).
+local giftPicker = Instance.new("Frame")
+giftPicker.Name = "GiftPicker"
+giftPicker.AnchorPoint = Vector2.new(0.5, 0.5)
+giftPicker.Position = UDim2.fromScale(0.5, 0.54)
+giftPicker.Size = UDim2.fromScale(0.86, 0.8)
+giftPicker.BackgroundColor3 = Color3.fromRGB(22, 18, 42)
+giftPicker.BorderSizePixel = 0
+giftPicker.Visible = false
+giftPicker.ZIndex = 35
+giftPicker.Parent = shopPanel
+addPixelCorner(giftPicker, 12)
+addLightStroke(giftPicker, 0.25, 1.5, UI.Gold)
+local giftPickerSizeConstraint = Instance.new("UISizeConstraint")
+giftPickerSizeConstraint.MaxSize = Vector2.new(380, 252)
+giftPickerSizeConstraint.Parent = giftPicker
+
+local giftPickerTitle = newLabel(giftPicker, "Title", "Gift to...", 16, UI.Gold, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+giftPickerTitle.Font = UI.FontBold
+giftPickerTitle.ZIndex = 36
+
+local giftPickerScroll = Instance.new("ScrollingFrame")
+giftPickerScroll.Name = "Players"
+giftPickerScroll.Position = UDim2.fromOffset(12, 36)
+giftPickerScroll.Size = UDim2.new(1, -24, 1, -84)
+giftPickerScroll.BackgroundColor3 = Color3.fromRGB(16, 13, 30)
+giftPickerScroll.BorderSizePixel = 0
+giftPickerScroll.ScrollBarThickness = 6
+giftPickerScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+giftPickerScroll.CanvasSize = UDim2.fromOffset(0, 0)
+giftPickerScroll.ZIndex = 36
+giftPickerScroll.Parent = giftPicker
+addPixelCorner(giftPickerScroll, 8)
+local giftListLayout = Instance.new("UIListLayout")
+giftListLayout.Padding = UDim.new(0, 5)
+giftListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+giftListLayout.Parent = giftPickerScroll
+local giftListPad = Instance.new("UIPadding")
+giftListPad.PaddingTop = UDim.new(0, 5)
+giftListPad.PaddingBottom = UDim.new(0, 5)
+giftListPad.PaddingLeft = UDim.new(0, 5)
+giftListPad.PaddingRight = UDim.new(0, 5)
+giftListPad.Parent = giftPickerScroll
+
+local giftCancelBtn = makeActionButton(giftPicker, "CancelButton", 14)
+giftCancelBtn.AnchorPoint = Vector2.new(0.5, 1)
+giftCancelBtn.Position = UDim2.new(0.5, 0, 1, -8)
+giftCancelBtn.Size = UDim2.fromOffset(112, 32)
+giftCancelBtn.ZIndex = 36
+setTrackButton(giftCancelBtn, "Cancel", "locked")
+giftCancelBtn.Activated:Connect(function()
+	giftPicker.Visible = false
+end)
+
+UI.GiftPicker = giftPicker
+function UI.showGiftPicker(payload)
+	if type(payload) ~= "table" then
+		return
+	end
+	local giftId = payload.giftId
+	local held = tonumber(payload.held) or 0
+	giftPickerTitle.Text = if held > 0
+		then string.format("Send saved %s (%d):", tostring(payload.title or "GIFT"), held)
+		else string.format("Gift %s to:", tostring(payload.title or "GIFT"))
+	for _, child in giftPickerScroll:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local playersList = payload.players or {}
+	if #playersList == 0 then
+		local empty = newLabel(giftPickerScroll, "Empty", "No other players in this server.", 13, UI.TextSoft, UDim2.fromOffset(0, 0), UDim2.new(1, -4, 0, 44), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+		empty.Font = UI.Font
+		empty.ZIndex = 37
+	else
+		for index, entry in playersList do
+			local row = Instance.new("Frame")
+			row.Name = "Player_" .. tostring(entry.userId)
+			row.LayoutOrder = index
+			row.Size = UDim2.new(1, -6, 0, 38)
+			row.BackgroundColor3 = if entry.hasIt then Color3.fromRGB(28, 24, 44) else UI.Card
+			row.BorderSizePixel = 0
+			row.ZIndex = 37
+			row.Parent = giftPickerScroll
+			addPixelCorner(row, 8)
+			local labelText = if entry.displayName and entry.displayName ~= entry.name
+				then string.format("%s (@%s)", tostring(entry.displayName), tostring(entry.name))
+				else tostring(entry.name or entry.displayName)
+			local pLbl = newLabel(row, "PlayerName", labelText, 13, if entry.hasIt then UI.TextSoft else UI.Text, UDim2.fromOffset(10, 0), UDim2.new(1, -104, 1, 0), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+			pLbl.Font = UI.FontBold
+			pLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			pLbl.ZIndex = 38
+			local pickBtn = makeActionButton(row, "PickButton", 12)
+			pickBtn.AnchorPoint = Vector2.new(1, 0.5)
+			pickBtn.Position = UDim2.new(1, -6, 0.5, 0)
+			pickBtn.Size = UDim2.fromOffset(82, 28)
+			pickBtn.ZIndex = 38
+			if entry.hasIt then
+				setTrackButton(pickBtn, "has it", "locked")
+			else
+				setTrackButton(pickBtn, if held > 0 then "Send" else "Gift", if held > 0 then "claim" else "premium")
+				pickBtn.Activated:Connect(function()
+					giftPicker.Visible = false
+					shopAction:FireServer("buyGift", giftId, entry.userId)
+				end)
+			end
+		end
+	end
+	giftPicker.Visible = true
+end
+
+function UI.refreshGiftRows()
+	local heldGifts = shopInfo.heldGifts or {}
+	for giftId, row in UI.GiftRows do
+		local count = heldGifts[giftId] or 0
+		if count > 0 then
+			row.info.Text = string.format("SAVED x%d: tap to send for free!", count)
+			row.info.TextColor3 = UI.Gold
+			setTrackButton(row.button, string.format("Send x%d", count), "claim")
+		else
+			row.info.Text = row.action.Info
+			row.info.TextColor3 = UI.TextSoft
+			if not row.action.ProductId or row.action.ProductId == 0 then
+				setTrackButton(row.button, "Coming soon", "locked")
+			else
+				setTrackButton(row.button, tostring(row.action.RobuxPrice) .. " Robux", "premium")
+			end
+		end
 	end
 end
 
@@ -13630,6 +14457,9 @@ end
 -- Paid actions that wait for their moment show that on their row.
 function UI.showHeldActions(held)
 	for _, row in UI.ActionRows do
+		if UI.GiftRows[row.action.Id] then
+			continue
+		end
 		local count = held and held[row.action.Id] or 0
 		local text = row.action.Info
 		local lost = player:GetAttribute("BrokenStreak")
@@ -14504,11 +15334,13 @@ shopStateEvent.OnClientEvent:Connect(function(state)
 	shopInfo.coins = tonumber(state.coins) or 0
 	shopInfo.owned = state.owned or {}
 	shopInfo.bundlesOwned = state.bundlesOwned or {}
+	shopInfo.heldGifts = state.heldGifts or {}
 	if type(state.passClaimed) == "table" then
 		shopInfo.passClaimed = state.passClaimed
 	end
 	shopInfo.equipped = state.equipped or {}
 	passInfo.equipped = shopInfo.equipped
+	UI.refreshGiftRows()
 	refreshPassUi()
 	refreshShopUi()
 end)
@@ -15132,6 +15964,8 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			heldAbility = nil
 			refreshAbilityIcon(nil)
 		end
+	elseif kind == "GiftList" then
+		UI.showGiftPicker(message)
 	elseif kind == "AbilityNoTarget" then
 		if message.userId == player.UserId then
 			-- Nobody in range (or at the rim facing out): the charge is kept. Show a clear cue.
@@ -15325,7 +16159,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="28">
+        <Item class="LocalScript" referent="29">
           <Properties>
             <string name="Name">PoseClient</string>
             <string name="Source"><![CDATA[--[[
@@ -15649,7 +16483,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="29">
+  <Item class="Workspace" referent="30">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

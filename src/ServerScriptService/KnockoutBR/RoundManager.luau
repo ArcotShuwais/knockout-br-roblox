@@ -31,6 +31,7 @@ local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local GiftService = require(script.Parent:WaitForChild("GiftService"))
 local OrbService = require(script.Parent:WaitForChild("OrbService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 local ShopService = require(script.Parent:WaitForChild("ShopService"))
@@ -876,6 +877,12 @@ function RoundManager.init(remotes)
 	BattlePass.init(Remotes)
 	ShopService.init(Remotes)
 	BoostService.init(Remotes)
+	GiftService.configure({
+		hasBundle = RobuxService.hasBundle,
+		onBundleGranted = RobuxService.onBundleGranted,
+		refreshShop = ShopService.sendState,
+	})
+	GiftService.init(Remotes)
 
 	-- Hook the ability module up to the round state and to the HUD messages.
 	Abilities.configure({

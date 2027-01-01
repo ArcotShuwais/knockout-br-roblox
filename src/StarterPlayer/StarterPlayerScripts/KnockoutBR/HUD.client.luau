@@ -1126,6 +1126,10 @@ UI.TileColors = {
 	action_streak = { Color3.fromRGB(240, 105, 45), "flame" },
 	action_quests = { Color3.fromRGB(65, 140, 245), "checklist" },
 	action_coins2x = { Color3.fromRGB(235, 175, 30), "double" },
+	action_gift_premium = { Color3.fromRGB(245, 190, 45), "gift" },
+	action_gift_starter = { Color3.fromRGB(55, 185, 200), "gift" },
+	action_gift_deluxe = { Color3.fromRGB(245, 145, 45), "gift" },
+	action_gift_ultimate = { Color3.fromRGB(165, 95, 240), "gift" },
 	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
@@ -1396,6 +1400,13 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(15, 15, 0.38, 0.42, 0, tint, 8)
 		s(22, 22, 0.62, 0.6, 0, white, 11)
 		s(15, 15, 0.62, 0.6, 0, tint, 8)
+	elseif glyph == "gift" then
+		-- Wrapped gift box with ribbon and bow
+		s(24, 16, 0.5, 0.64, 0, white, 3)
+		s(26, 6, 0.5, 0.38, 0, white, 2)
+		s(5, 22, 0.5, 0.56, 0, tint, 0)
+		s(9, 6, 0.36, 0.24, -22, white, 3)
+		s(9, 6, 0.64, 0.24, 22, white, 3)
 	elseif glyph == "diamond" then
 		s(20, 20, 0.5, 0.5, 45, white, 3)
 		s(10, 10, 0.5, 0.5, 45, tint, 2)
@@ -1992,7 +2003,7 @@ local shopAction = remotes:WaitForChild("ShopAction")
 local shopStateEvent = remotes:WaitForChild("ShopState")
 local SHOP_ITEMS = (Config.Shop and Config.Shop.Items) or {}
 
-local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {} }
+local shopInfo = { coins = 0, owned = {}, passClaimed = {}, equipped = {}, bundlesOwned = {}, heldGifts = {} }
 
 shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
@@ -2244,8 +2255,9 @@ makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coi
 UI.ActionsScroll = packsScroll:Clone()
 UI.ActionsScroll.Name = "ActionItems"
 UI.ActionsScroll.Parent = shopPanel
-makeHowToGetLine("Actions", "Instant, and you can buy again any time. An action that cannot fire yet is saved. Boosts are below.")
+makeHowToGetLine("Actions", "Instant, repeatable. Actions fire right away; Boosts and Gifts are below.")
 UI.ActionRows = {}
+UI.GiftRows = {}
 function UI.addActionRow(action, y, remoteAction)
 	local card = Instance.new("Frame")
 	card.Name = "Action_" .. tostring(action.Id)
@@ -2272,8 +2284,8 @@ function UI.addActionRow(action, y, remoteAction)
 	btn.Position = UDim2.new(1, -10, 0.5, 0)
 	btn.Size = UDim2.fromOffset(112, 34)
 	btn.Activated:Connect(function()
-		if btn:GetAttribute("State") == "premium" then
-			shopAction:FireServer(remoteAction, action.Id) -- opens the Roblox prompt, nothing else
+		if btn:GetAttribute("State") == "premium" or (remoteAction == "giftList" and btn:GetAttribute("State") == "claim") then
+			shopAction:FireServer(remoteAction, action.Id) -- opens the Roblox prompt or gift picker
 		end
 	end)
 	if not action.ProductId or action.ProductId == 0 then
@@ -2281,7 +2293,9 @@ function UI.addActionRow(action, y, remoteAction)
 	else
 		setTrackButton(btn, tostring(action.RobuxPrice) .. " Robux", "premium")
 	end
-	table.insert(UI.ActionRows, { action = action, info = infoLbl, button = btn })
+	local row = { action = action, info = infoLbl, button = btn }
+	table.insert(UI.ActionRows, row)
+	return row
 end
 do
 	local y = 0
@@ -2296,6 +2310,146 @@ do
 	for _, boost in ROBUX.Boosts or {} do
 		UI.addActionRow(boost, y, "buyBoost")
 		y += 58
+	end
+	local giftHeading = newLabel(UI.ActionsScroll, "GiftsHeading", "GIFTS", 14, UI.Gold, UDim2.fromOffset(4, y + 2), UDim2.new(1, -12, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	giftHeading.Font = UI.FontBold
+	giftHeading.ZIndex = 23
+	y += 26
+	for _, gift in ROBUX.Gifts or {} do
+		local row = UI.addActionRow(gift, y, "giftList")
+		UI.GiftRows[gift.Id] = row
+		y += 58
+	end
+end
+
+-- Compact player picker for Gifts (fits inside desktop and 663x311 phone shop panel).
+local giftPicker = Instance.new("Frame")
+giftPicker.Name = "GiftPicker"
+giftPicker.AnchorPoint = Vector2.new(0.5, 0.5)
+giftPicker.Position = UDim2.fromScale(0.5, 0.54)
+giftPicker.Size = UDim2.fromScale(0.86, 0.8)
+giftPicker.BackgroundColor3 = Color3.fromRGB(22, 18, 42)
+giftPicker.BorderSizePixel = 0
+giftPicker.Visible = false
+giftPicker.ZIndex = 35
+giftPicker.Parent = shopPanel
+addPixelCorner(giftPicker, 12)
+addLightStroke(giftPicker, 0.25, 1.5, UI.Gold)
+local giftPickerSizeConstraint = Instance.new("UISizeConstraint")
+giftPickerSizeConstraint.MaxSize = Vector2.new(380, 252)
+giftPickerSizeConstraint.Parent = giftPicker
+
+local giftPickerTitle = newLabel(giftPicker, "Title", "Gift to...", 16, UI.Gold, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 24), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+giftPickerTitle.Font = UI.FontBold
+giftPickerTitle.ZIndex = 36
+
+local giftPickerScroll = Instance.new("ScrollingFrame")
+giftPickerScroll.Name = "Players"
+giftPickerScroll.Position = UDim2.fromOffset(12, 36)
+giftPickerScroll.Size = UDim2.new(1, -24, 1, -84)
+giftPickerScroll.BackgroundColor3 = Color3.fromRGB(16, 13, 30)
+giftPickerScroll.BorderSizePixel = 0
+giftPickerScroll.ScrollBarThickness = 6
+giftPickerScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+giftPickerScroll.CanvasSize = UDim2.fromOffset(0, 0)
+giftPickerScroll.ZIndex = 36
+giftPickerScroll.Parent = giftPicker
+addPixelCorner(giftPickerScroll, 8)
+local giftListLayout = Instance.new("UIListLayout")
+giftListLayout.Padding = UDim.new(0, 5)
+giftListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+giftListLayout.Parent = giftPickerScroll
+local giftListPad = Instance.new("UIPadding")
+giftListPad.PaddingTop = UDim.new(0, 5)
+giftListPad.PaddingBottom = UDim.new(0, 5)
+giftListPad.PaddingLeft = UDim.new(0, 5)
+giftListPad.PaddingRight = UDim.new(0, 5)
+giftListPad.Parent = giftPickerScroll
+
+local giftCancelBtn = makeActionButton(giftPicker, "CancelButton", 14)
+giftCancelBtn.AnchorPoint = Vector2.new(0.5, 1)
+giftCancelBtn.Position = UDim2.new(0.5, 0, 1, -8)
+giftCancelBtn.Size = UDim2.fromOffset(112, 32)
+giftCancelBtn.ZIndex = 36
+setTrackButton(giftCancelBtn, "Cancel", "locked")
+giftCancelBtn.Activated:Connect(function()
+	giftPicker.Visible = false
+end)
+
+UI.GiftPicker = giftPicker
+function UI.showGiftPicker(payload)
+	if type(payload) ~= "table" then
+		return
+	end
+	local giftId = payload.giftId
+	local held = tonumber(payload.held) or 0
+	giftPickerTitle.Text = if held > 0
+		then string.format("Send saved %s (%d):", tostring(payload.title or "GIFT"), held)
+		else string.format("Gift %s to:", tostring(payload.title or "GIFT"))
+	for _, child in giftPickerScroll:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local playersList = payload.players or {}
+	if #playersList == 0 then
+		local empty = newLabel(giftPickerScroll, "Empty", "No other players in this server.", 13, UI.TextSoft, UDim2.fromOffset(0, 0), UDim2.new(1, -4, 0, 44), Vector2.new(0, 0), Enum.TextXAlignment.Center)
+		empty.Font = UI.Font
+		empty.ZIndex = 37
+	else
+		for index, entry in playersList do
+			local row = Instance.new("Frame")
+			row.Name = "Player_" .. tostring(entry.userId)
+			row.LayoutOrder = index
+			row.Size = UDim2.new(1, -6, 0, 38)
+			row.BackgroundColor3 = if entry.hasIt then Color3.fromRGB(28, 24, 44) else UI.Card
+			row.BorderSizePixel = 0
+			row.ZIndex = 37
+			row.Parent = giftPickerScroll
+			addPixelCorner(row, 8)
+			local labelText = if entry.displayName and entry.displayName ~= entry.name
+				then string.format("%s (@%s)", tostring(entry.displayName), tostring(entry.name))
+				else tostring(entry.name or entry.displayName)
+			local pLbl = newLabel(row, "PlayerName", labelText, 13, if entry.hasIt then UI.TextSoft else UI.Text, UDim2.fromOffset(10, 0), UDim2.new(1, -104, 1, 0), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+			pLbl.Font = UI.FontBold
+			pLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			pLbl.ZIndex = 38
+			local pickBtn = makeActionButton(row, "PickButton", 12)
+			pickBtn.AnchorPoint = Vector2.new(1, 0.5)
+			pickBtn.Position = UDim2.new(1, -6, 0.5, 0)
+			pickBtn.Size = UDim2.fromOffset(82, 28)
+			pickBtn.ZIndex = 38
+			if entry.hasIt then
+				setTrackButton(pickBtn, "has it", "locked")
+			else
+				setTrackButton(pickBtn, if held > 0 then "Send" else "Gift", if held > 0 then "claim" else "premium")
+				pickBtn.Activated:Connect(function()
+					giftPicker.Visible = false
+					shopAction:FireServer("buyGift", giftId, entry.userId)
+				end)
+			end
+		end
+	end
+	giftPicker.Visible = true
+end
+
+function UI.refreshGiftRows()
+	local heldGifts = shopInfo.heldGifts or {}
+	for giftId, row in UI.GiftRows do
+		local count = heldGifts[giftId] or 0
+		if count > 0 then
+			row.info.Text = string.format("SAVED x%d: tap to send for free!", count)
+			row.info.TextColor3 = UI.Gold
+			setTrackButton(row.button, string.format("Send x%d", count), "claim")
+		else
+			row.info.Text = row.action.Info
+			row.info.TextColor3 = UI.TextSoft
+			if not row.action.ProductId or row.action.ProductId == 0 then
+				setTrackButton(row.button, "Coming soon", "locked")
+			else
+				setTrackButton(row.button, tostring(row.action.RobuxPrice) .. " Robux", "premium")
+			end
+		end
 	end
 end
 
@@ -2312,6 +2466,9 @@ end
 -- Paid actions that wait for their moment show that on their row.
 function UI.showHeldActions(held)
 	for _, row in UI.ActionRows do
+		if UI.GiftRows[row.action.Id] then
+			continue
+		end
 		local count = held and held[row.action.Id] or 0
 		local text = row.action.Info
 		local lost = player:GetAttribute("BrokenStreak")
@@ -3186,11 +3343,13 @@ shopStateEvent.OnClientEvent:Connect(function(state)
 	shopInfo.coins = tonumber(state.coins) or 0
 	shopInfo.owned = state.owned or {}
 	shopInfo.bundlesOwned = state.bundlesOwned or {}
+	shopInfo.heldGifts = state.heldGifts or {}
 	if type(state.passClaimed) == "table" then
 		shopInfo.passClaimed = state.passClaimed
 	end
 	shopInfo.equipped = state.equipped or {}
 	passInfo.equipped = shopInfo.equipped
+	UI.refreshGiftRows()
 	refreshPassUi()
 	refreshShopUi()
 end)
@@ -3814,6 +3973,8 @@ gameFxEvent.OnClientEvent:Connect(function(message)
 			heldAbility = nil
 			refreshAbilityIcon(nil)
 		end
+	elseif kind == "GiftList" then
+		UI.showGiftPicker(message)
 	elseif kind == "AbilityNoTarget" then
 		if message.userId == player.UserId then
 			-- Nobody in range (or at the rim facing out): the charge is kept. Show a clear cue.

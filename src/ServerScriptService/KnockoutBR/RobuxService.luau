@@ -27,12 +27,19 @@
 	  * Same prompt and the same ProcessReceipt. BoostService makes the change and
 	    saves it together with the receipt.
 
+	Gifts (Developer Products):
+	  * Same prompt and the same ProcessReceipt. GiftService grants the Premium
+	    Pass or Bundle to the chosen receiver via saved flags, or holds it on
+	    the buyer if the target is unavailable.
+
 	ShopService calls:
 		RobuxService.promptBundle(player, bundleId)
 		RobuxService.promptCoinPack(player, packId)
 		RobuxService.promptAction(player, actionId)
 		RobuxService.promptBoost(player, boostId)
+		RobuxService.promptGift(player, giftId, targetUserId)
 		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
+		RobuxService.hasBundle(userId, bundleId) -> boolean
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -43,6 +50,7 @@ local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild
 local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local BoostService = require(script.Parent:WaitForChild("BoostService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local GiftService = require(script.Parent:WaitForChild("GiftService"))
 
 local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
 
@@ -58,6 +66,8 @@ local actionById = {}
 local actionByProductId = {}
 local boostById = {}
 local boostByProductId = {}
+local giftById = {}
+local giftByProductId = {}
 local promptOpen = {} -- [Player] = true while a Developer Product window is on their screen
 
 for _, bundle in Robux.Bundles or {} do
@@ -81,6 +91,13 @@ for _, boost in Robux.Boosts or {} do
 	boostById[boost.Id] = boost
 	if boost.ProductId and boost.ProductId ~= 0 then
 		boostByProductId[boost.ProductId] = boost
+	end
+end
+
+for _, gift in Robux.Gifts or {} do
+	giftById[gift.Id] = gift
+	if gift.ProductId and gift.ProductId ~= 0 then
+		giftByProductId[gift.ProductId] = gift
 	end
 end
 
@@ -137,6 +154,13 @@ local function checkBundles(player)
 		return
 	end
 	ownedBundles[player] = ownedBundles[player] or {}
+	-- Gifted bundles count identically to GamePass ownership.
+	for bundleId, owned in Economy.getGiftedBundles(player) do
+		if owned and bundleById[bundleId] then
+			ownedBundles[player][bundleId] = true
+			unlockBundle(player, bundleById[bundleId])
+		end
+	end
 	for _, bundle in Robux.Bundles or {} do
 		local gamePassId = bundle.GamePassId
 		if gamePassId and gamePassId ~= 0 then
@@ -152,7 +176,36 @@ local function checkBundles(player)
 end
 
 function RobuxService.getOwnedBundles(player)
-	return ownedBundles[player] or {}
+	local result = {}
+	for id, owned in (ownedBundles[player] or {}) do
+		if owned then
+			result[id] = true
+		end
+	end
+	for id, owned in Economy.getGiftedBundles(player) do
+		if owned then
+			result[id] = true
+		end
+	end
+	return result
+end
+
+-- Single source of truth for bundle ownership (GamePass OR saved gift).
+function RobuxService.hasBundle(userId, bundleId)
+	local player = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	if player and ownedBundles[player] and ownedBundles[player][bundleId] then
+		return true
+	end
+	return Economy.hasGiftedBundle(userId, bundleId)
+end
+
+function RobuxService.onBundleGranted(player, bundleId)
+	if not player or not bundleById[bundleId] then
+		return
+	end
+	ownedBundles[player] = ownedBundles[player] or {}
+	ownedBundles[player][bundleId] = true
+	notify(player)
 end
 
 function RobuxService.promptBundle(player, bundleId)
@@ -207,6 +260,21 @@ function RobuxService.promptBoost(player, boostId)
 	end
 end
 
+-- Send a held gift for free if the buyer already paid for one; otherwise validate
+-- the target and open PromptProductPurchase.
+function RobuxService.promptGift(player, giftId, targetUserId)
+	if GiftService.trySendHeld(player, giftId, targetUserId) then
+		return
+	end
+	local gift = giftById[giftId]
+	if not gift or not gift.ProductId or gift.ProductId == 0 then
+		return
+	end
+	if GiftService.preparePurchase(player, giftId, targetUserId) then
+		promptProduct(player, gift.ProductId)
+	end
+end
+
 local function handleReceipt(receiptInfo)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
@@ -229,6 +297,14 @@ local function handleReceipt(receiptInfo)
 		end
 		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	local gift = giftByProductId[receiptInfo.ProductId]
+	if gift then
+		local ok, saved = pcall(GiftService.onReceipt, player, tostring(receiptInfo.PurchaseId), gift.Id)
+		if not ok then
+			warn("[SHOVE OFF!] Gift receipt failed: " .. tostring(saved))
+		end
+		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	local pack = packByProductId[receiptInfo.ProductId]
 	if not pack then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -248,10 +324,13 @@ function RobuxService.start()
 
 	-- Fires when the window closes, bought or not.
 	pcall(function()
-		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId)
+		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _, wasPurchased)
 			local player = Players:GetPlayerByUserId(userId)
 			if player then
 				promptOpen[player] = nil
+				if not wasPurchased then
+					GiftService.clearPending(player)
+				end
 			end
 		end)
 	end)

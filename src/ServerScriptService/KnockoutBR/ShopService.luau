@@ -10,6 +10,8 @@
 	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
 	  * ShopAction:FireServer("buyAction", id)     -- open the Developer Product prompt for a Chaos Action
 	  * ShopAction:FireServer("buyBoost", id)      -- open the Developer Product prompt for a Boost
+	  * ShopAction:FireServer("giftList", giftId)  -- send list of players eligible for a gift
+	  * ShopAction:FireServer("buyGift", giftId, targetUserId) -- send a held gift or open the purchase prompt
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -23,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
+local GiftService = require(script.Parent:WaitForChild("GiftService"))
 local RobuxService = require(script.Parent:WaitForChild("RobuxService"))
 
 local Shop = Config.Shop
@@ -120,6 +123,7 @@ local function sendState(player)
 		passClaimed = pass.claimed,
 		equipped = pass.equipped,
 		bundlesOwned = RobuxService.getOwnedBundles(player),
+		heldGifts = GiftService.getHeldCounts(player),
 	})
 end
 
@@ -226,7 +230,7 @@ function ShopService.init(remotes)
 	end
 
 	if shopAction then
-		shopAction.OnServerEvent:Connect(function(player, action, arg)
+		shopAction.OnServerEvent:Connect(function(player, action, arg, arg2)
 			if action == "buy" then
 				pcall(handleBuy, player, arg)
 			elseif action == "equip" then
@@ -250,6 +254,14 @@ function ShopService.init(remotes)
 				-- Only opens the Roblox prompt, like buyAction.
 				if type(arg) == "string" then
 					pcall(RobuxService.promptBoost, player, arg)
+				end
+			elseif action == "giftList" then
+				if type(arg) == "string" then
+					pcall(GiftService.sendPlayerList, player, arg)
+				end
+			elseif action == "buyGift" then
+				if type(arg) == "string" then
+					pcall(RobuxService.promptGift, player, arg, arg2)
 				end
 			elseif action == "refresh" then
 				sendState(player)

@@ -818,6 +818,8 @@ Config.Poses = {
 --     See README section 14.
 --   Developer Products (repeatable, Boosts): PLACEHOLDER, not created yet.
 --     Search for PLACEHOLDER to find the four Boost... lines. See README section 15.
+--   Developer Products (repeatable, Gifts): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find the four Gift... lines. See README section 16.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -841,6 +843,13 @@ Config.Robux = {
 	BoostStreakSaverProductId = 0, -- PLACEHOLDER - "Streak Saver" (29 Robux)
 	BoostQuestRerollProductId = 0, -- PLACEHOLDER - "Quest Reroll" (19 Robux)
 	BoostDoubleCoinsProductId = 0, -- PLACEHOLDER - "2x Coins Server Boost" (99 Robux)
+
+	-- Gifts: PLACEHOLDER IDs. Replace each 0 with the real Developer Product ID.
+	-- While an ID is 0 its button says "Coming soon".
+	GiftPremiumProductId = 0, -- PLACEHOLDER - "Gift Premium Pass" (249 Robux)
+	GiftStarterProductId = 0, -- PLACEHOLDER - "Gift Starter Bundle" (199 Robux)
+	GiftDeluxeProductId = 0, -- PLACEHOLDER - "Gift Deluxe Bundle" (399 Robux)
+	GiftUltimateProductId = 0, -- PLACEHOLDER - "Gift Ultimate Bundle" (799 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -912,6 +921,16 @@ Config.Robux = {
 		{ Id = "quests", Title = "Quest Reroll", RobuxPrice = 19, Color = Color3.fromRGB(90, 170, 255), Info = "Swap your 3 daily quests for 3 new ones." },
 		{ Id = "coins2x", Title = "2x Coins Server Boost", RobuxPrice = 99, Color = Color3.fromRGB(255, 215, 70), Info = "Everyone here earns 2x coins for 15 minutes." },
 	},
+
+	-- Gifts: repeatable Developer Products run by GiftService.
+	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
+	-- Kind is "premium" or "bundle" (with BundleId pointing into Config.Robux.Bundles).
+	Gifts = {
+		{ Id = "gift_premium", Title = "Gift Premium Pass", Name = "PREMIUM PASS", Kind = "premium", RobuxPrice = 249, Color = Color3.fromRGB(255, 200, 60), Info = "Gift the Season 1 Premium Pass to another player." },
+		{ Id = "gift_starter", Title = "Gift Starter Bundle", Name = "STARTER BUNDLE", Kind = "bundle", BundleId = "bundle_starter", RobuxPrice = 199, Color = Color3.fromRGB(70, 205, 220), Info = "Gift Starter Bundle cosmetics + 250 coins." },
+		{ Id = "gift_deluxe", Title = "Gift Deluxe Bundle", Name = "DELUXE BUNDLE", Kind = "bundle", BundleId = "bundle_deluxe", RobuxPrice = 399, Color = Color3.fromRGB(255, 165, 60), Info = "Gift Deluxe Bundle cosmetics + 600 coins." },
+		{ Id = "gift_ultimate", Title = "Gift Ultimate Bundle", Name = "ULTIMATE BUNDLE", Kind = "bundle", BundleId = "bundle_ultimate", RobuxPrice = 799, Color = Color3.fromRGB(190, 110, 255), Info = "Gift Ultimate Bundle cosmetics + 1500 coins." },
+	},
 }
 
 -- ============================================================================
@@ -978,7 +997,7 @@ function Config.Actions.tornadoOffset(path, t)
 	return path.direction * (path.length * (2 * p - 1)) + side * (path.sway * math.sin(2 * math.pi * p))
 end
 
--- Link each bundle, coin pack, action and boost to the ID fields at the top of
+-- Link each bundle, coin pack, action, boost and gift to the ID fields at the top of
 -- Config.Robux, so Kitler only ever edits those ID lines.
 do
 	local R = Config.Robux
@@ -997,6 +1016,10 @@ do
 	R.Boosts[2].ProductId = R.BoostStreakSaverProductId
 	R.Boosts[3].ProductId = R.BoostQuestRerollProductId
 	R.Boosts[4].ProductId = R.BoostDoubleCoinsProductId
+	R.Gifts[1].ProductId = R.GiftPremiumProductId
+	R.Gifts[2].ProductId = R.GiftStarterProductId
+	R.Gifts[3].ProductId = R.GiftDeluxeProductId
+	R.Gifts[4].ProductId = R.GiftUltimateProductId
 end
 
 return Config

@@ -28,7 +28,7 @@ local hud = player:WaitForChild("PlayerGui"):WaitForChild("KnockoutHUD")
 local spectateBar = hud:WaitForChild("SpectateBar")
 
 local defs = {}
-for _, list in { Config.Robux.Actions, Config.Robux.Boosts } do
+for _, list in { Config.Robux.Actions, Config.Robux.Boosts, Config.Robux.Gifts } do
 	for _, def in list do
 		defs[def.Id] = def
 	end
