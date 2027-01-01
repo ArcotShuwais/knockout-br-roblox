@@ -420,7 +420,7 @@ The four rare top-shelf items are sold only in the coin shop and never appear in
 
 ## 10. Battle Pass - Season 1: SHOVE OFF!
 
-The **PASS** button opens one scrolling track: Premium on top, Free below. Everything is in `Config.BattlePass`; the server module is `BattlePass.luau`.
+The **PASS** button and the shop's **Pass** tab show the same vertical list: one row per tier, Premium card on the left and Free card on the right. Every list uses one up/down `ScrollingFrame` (`styleVerticalScroll` in `HUD.client.luau`); never nest a second one inside it, because the outer list takes the mouse wheel. Everything is in `Config.BattlePass`; the server module is `BattlePass.luau`.
 
 | Tier | Total XP | Free | Premium |
 | --- | --- | --- | --- |
@@ -485,6 +485,7 @@ The **PASS** button opens one scrolling track: Premium on top, Free below. Every
 | Coin pack test purchases (Studio) | Prompts showed 300 / 800 / 2000 coins at 49 / 99 / 199 Robux; test purchases paid 300, 800 and 2000 coins once each; still 3100 coins and 3 receipts after rejoining |
 | 8-ring arena | 12 spawns and 10 orbs in place; rings drop every 9.5 s from the outside in. Natural rounds with 11 bots and an idle player ended after 38-46 s, because the bots knock each other out before the floor runs out. With two fighters held on the core to the end, the core dropped at 85.6 s and the podium came at 86.7 s |
 | Premium perks (owner / free) | Knockout 3 / 2, round win 13 / 10, orb 2 / 1, quests 38 / 30, 50 / 40, 25 / 20, 75 / 60; pass XP 24 / 20, 120 / 100, 48 / 40 |
+| List scrolling | Studio Play on desktop and a simulated 705x338 touch phone: Shop Pass tab and PASS panel reach Tier 10 by mouse wheel, scroll bar drag and touch drag, and Claim works there; Cosmetics and Equip scroll on both; Bundles and Buy Coins fit on desktop and scroll on the phone; zero console errors |
 | Perks strip | Fits at 705x338 and on desktop; the tier track scrolls inside its own box |
 | Black Hole logo | Shows on its tile in the Equip tab, Shop → Pass and the PASS panel |
 | Rare shelf | All 4 items bought for 5500 coins, equipped, and showed their tile, tag, burst colour or pose |

@@ -9169,6 +9169,18 @@ local function setTrackButton(button, text, style)
 	button:SetAttribute("State", style)
 end
 
+-- Every list scrolls the same way: wheel, touch drag, or a bar wide enough to grab.
+-- Never nest one ScrollingFrame in another: the outer one takes the mouse wheel.
+local SCROLL_BAR = 10
+local function styleVerticalScroll(scroll, color)
+	scroll.Active = true
+	scroll.ScrollingEnabled = true
+	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroll.ScrollBarThickness = SCROLL_BAR
+	scroll.ScrollBarImageColor3 = color
+	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar -- content never sits under the bar
+end
+
 local function makeActionButton(parent, name, textSize)
 	local btn = Instance.new("TextButton")
 	btn.Name = name
@@ -9630,7 +9642,7 @@ local function buildRewardIcon(parent, reward, pos, scale)
 	return badge, shade
 end
 
--- Rewards tab content: single horizontal track (Premium row on top, Free row below)
+-- Rewards tab content: one vertical list, a row per tier (Premium card | Free card)
 local passRewardsPage = Instance.new("Frame")
 passRewardsPage.Name = "RewardsPage"
 passRewardsPage.Position = UDim2.fromOffset(12, 56)
@@ -9684,57 +9696,29 @@ passXpFill.Parent = passXpBar
 addPixelCorner(passXpFill, 4)
 addGradient(passXpFill, PASS_THEME.headerLeft, PASS_THEME.headerRight)
 
--- Pinned left rail labeling the Premium (top) and Free (bottom) rows
-local railWidth = 74
-do
-	local rail = Instance.new("Frame")
-	rail.Name = "TrackRail"
-	rail.Position = UDim2.fromOffset(0, 74)
-	rail.Size = UDim2.new(0, railWidth, 1, -84)
-	rail.BackgroundTransparency = 1
-	rail.ZIndex = 22
-	rail.Parent = passRewardsPage
-
-	local function railTag(name, text, yScale, yOffset, from, to, textColor)
-		local tag = Instance.new("Frame")
-		tag.Name = name
-		tag.Position = UDim2.new(0, 0, yScale, yOffset)
-		tag.Size = UDim2.new(1, 0, 0.5, -4)
-		tag.BackgroundColor3 = COLOR_WHITE
-		tag.BorderSizePixel = 0
-		tag.ZIndex = 22
-		tag.Parent = rail
-		addPixelCorner(tag, 10)
-		addGradient(tag, from, to, 90)
-		local label = newLabel(tag, "Label", text, 13, textColor, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
-		label.Font = UI.FontBold
-		label.ZIndex = 23
-	end
-	railTag("PremiumRail", "Premium", 0, 0, PASS_THEME.headerLeft, Color3.fromRGB(255, 160, 40), PASS_THEME.onHeader)
-	railTag("FreeRail", "Free", 0.5, 4, Color3.fromRGB(84, 226, 146), Color3.fromRGB(24, 184, 104), Color3.fromRGB(0, 40, 20))
-end
-
-local COL_W = 200
-local COL_GAP = 8
 local passScroll = Instance.new("ScrollingFrame")
 passScroll.Name = "PassTiers"
-passScroll.Position = UDim2.fromOffset(railWidth + 8, 40)
-passScroll.Size = UDim2.new(1, -(railWidth + 8), 1, -40)
+passScroll.Position = UDim2.fromOffset(0, 38)
+passScroll.Size = UDim2.new(1, 0, 1, -38)
 passScroll.BackgroundTransparency = 1
 passScroll.BorderSizePixel = 0
-passScroll.ScrollingDirection = Enum.ScrollingDirection.X
-passScroll.ScrollBarThickness = 5
-passScroll.ScrollBarImageColor3 = PASS_THEME.accent
-passScroll.CanvasSize = UDim2.fromOffset(#BP.Tiers * (COL_W + COL_GAP) - COL_GAP + 2, 0)
+styleVerticalScroll(passScroll, PASS_THEME.accent)
 passScroll.ZIndex = 21
 passScroll.Parent = passRewardsPage
 
+local TIER_BADGE_W = 66 -- space for the tier badge on the left of every row
+
+-- Put something in the left (0) or right (1) half of the space beside the badge.
+local function placeTierColumn(guiObject, column, y, height)
+	guiObject.Position = UDim2.new(column * 0.5, TIER_BADGE_W - column * (TIER_BADGE_W / 2 - 4), 0, y)
+	guiObject.Size = UDim2.new(0.5, -(TIER_BADGE_W / 2) - 8, 0, height)
+end
+
 -- Returns a table with the parts refreshPassUi restyles, or nil for an empty slot.
-local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
+local function buildRewardCard(parent, name, list, column, accent)
 	local card = Instance.new("Frame")
 	card.Name = name
-	card.Position = UDim2.new(0, 1, yScale, yOffset)
-	card.Size = UDim2.new(1, -2, 0.5, -4)
+	placeTierColumn(card, column, 1, 70)
 	card.BackgroundColor3 = UI.Card
 	card.BorderSizePixel = 0
 	card.ZIndex = 22
@@ -9782,43 +9766,48 @@ local function buildRewardCard(parent, name, list, yScale, yOffset, accent)
 	return { card = card, stroke = stroke, shades = shades, name = nameLbl, button = btn, accent = accent }
 end
 
-local passRows = {}
-for index, tier in BP.Tiers do
-	local col = Instance.new("Frame")
-	col.Name = "Tier" .. tostring(tier.Tier)
-	col.Position = UDim2.fromOffset((index - 1) * (COL_W + COL_GAP), 1)
-	col.Size = UDim2.new(0, COL_W, 1, -11)
-	col.BackgroundTransparency = 1
-	col.ZIndex = 22
-	col.Parent = passScroll
+-- Column headings plus one row per tier, starting at y = top inside a vertical list.
+-- Used by the PASS panel and the shop Pass tab, so both look and scroll the same.
+local function buildTierList(scroll, top)
+	local rows = {}
+	for column, info in { { "Premium", UI.Gold }, { "Free", UI.Green } } do
+		local heading = newLabel(scroll, info[1] .. "Heading", info[1], 12, info[2], UDim2.new(), UDim2.new(), Vector2.new(0, 0))
+		placeTierColumn(heading, column - 1, top, 18)
+		heading.Font = UI.FontBold
+		heading.ZIndex = 23
+	end
+	for index, tier in BP.Tiers do
+		local row = Instance.new("Frame")
+		row.Name = "Tier" .. tostring(tier.Tier)
+		row.Position = UDim2.fromOffset(0, top + 24 + (index - 1) * 80)
+		row.Size = UDim2.new(1, 0, 0, 72)
+		row.BackgroundTransparency = 1
+		row.ZIndex = 22
+		row.Parent = scroll
 
-	-- Tier badge + total XP required
-	local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 13, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(66, 26), Vector2.new(0, 0))
-	badge.Font = UI.FontBold
-	badge.BackgroundTransparency = 0
-	badge.ZIndex = 23
-	addPixelCorner(badge, 13)
-	local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 12, UI.TextOff, UDim2.fromOffset(76, 0), UDim2.new(1, -80, 0, 26), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-	xpLabel.Font = UI.FontBold
-	xpLabel.ZIndex = 23
+		-- Tier badge + total XP required
+		local badge = newLabel(row, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 13), UDim2.fromOffset(58, 22), Vector2.new(0, 0))
+		badge.Font = UI.FontBold
+		badge.BackgroundTransparency = 0
+		badge.ZIndex = 23
+		addPixelCorner(badge, 12)
+		local xpLabel = newLabel(row, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(1, 39), UDim2.fromOffset(58, 18), Vector2.new(0, 0))
+		xpLabel.Font = UI.FontBold
+		xpLabel.ZIndex = 23
 
-	-- Body container aligned with the pinned left rail
-	local body = Instance.new("Frame")
-	body.Name = "Cards"
-	body.Position = UDim2.fromOffset(0, 33)
-	body.Size = UDim2.new(1, 0, 1, -33)
-	body.BackgroundTransparency = 1
-	body.ZIndex = 22
-	body.Parent = col
-
-	passRows[index] = {
-		tier = tier,
-		badge = badge,
-		xpLabel = xpLabel,
-		Premium = buildRewardCard(body, "PremiumCard", tier.Premium, 0, 0, UI.Gold),
-		Free = buildRewardCard(body, "FreeCard", tier.Free, 0.5, 4, UI.Green),
-	}
+		rows[index] = {
+			tier = tier,
+			badge = badge,
+			xpLabel = xpLabel,
+			Premium = buildRewardCard(row, "PremiumCard", tier.Premium, 0, UI.Gold),
+			Free = buildRewardCard(row, "FreeCard", tier.Free, 1, UI.Green),
+		}
+	end
+	scroll.CanvasSize = UDim2.fromOffset(0, top + 24 + #BP.Tiers * 80)
+	return rows
 end
+
+local passRows = buildTierList(passScroll, 0)
 
 -- Premium tab content
 local passPremiumPage = Instance.new("Frame")
@@ -10174,8 +10163,7 @@ shopScroll.Position = UDim2.fromOffset(12, 70)
 shopScroll.Size = UDim2.new(1, -24, 1, -80)
 shopScroll.BackgroundTransparency = 1
 shopScroll.BorderSizePixel = 0
-shopScroll.ScrollBarThickness = 5
-shopScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+styleVerticalScroll(shopScroll, SHOP_THEME.accent)
 shopScroll.CanvasSize = UDim2.new()
 shopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 shopScroll.ZIndex = 21
@@ -10189,27 +10177,22 @@ equipScroll.Position = UDim2.fromOffset(12, 70)
 equipScroll.Size = UDim2.new(1, -24, 1, -80)
 equipScroll.BackgroundTransparency = 1
 equipScroll.BorderSizePixel = 0
-equipScroll.ScrollBarThickness = 5
-equipScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+styleVerticalScroll(equipScroll, SHOP_THEME.accent)
 equipScroll.Visible = false
 equipScroll.ZIndex = 21
 equipScroll.Parent = shopPanel
 makeHowToGetLine("Equip", "How to get: coins from matches and quests, Battle Pass rewards and Robux bundles.")
 
 -- Pass tab content: Season 1 pass inside the shop (shares passInfo with the Pass panel).
--- Uses a vertical ScrollingFrame so the Premium benefits card + buy button always sit
--- clearly above the fold on 705x338 phones while keeping the horizontal 10-tier track
--- at full readable card height below it.
+-- One vertical list: the Premium benefits card + buy button first, then one row per
+-- tier (Premium card | Free card), so the same scroll reaches Tier 10 on every device.
 local shopPassPage = Instance.new("ScrollingFrame")
 shopPassPage.Name = "ShopPassPage"
 shopPassPage.Position = UDim2.fromOffset(12, 70)
 shopPassPage.Size = UDim2.new(1, -24, 1, -80)
 shopPassPage.BackgroundTransparency = 1
 shopPassPage.BorderSizePixel = 0
-shopPassPage.ScrollingDirection = Enum.ScrollingDirection.Y
-shopPassPage.ScrollBarThickness = 5
-shopPassPage.ScrollBarImageColor3 = PASS_THEME.accent
-shopPassPage.CanvasSize = UDim2.fromOffset(0, 326)
+styleVerticalScroll(shopPassPage, PASS_THEME.accent)
 shopPassPage.Visible = false
 shopPassPage.ZIndex = 21
 shopPassPage.Parent = shopPanel
@@ -10328,81 +10311,7 @@ do
 	shopPassTierLabel.Font = UI.FontBold
 	shopPassTierLabel.ZIndex = 23
 
-	-- Pinned left rail labeling the Premium (top) and Free (bottom) rows
-	local railW = 60
-	local rail = Instance.new("Frame")
-	rail.Name = "ShopPassRail"
-	rail.Position = UDim2.fromOffset(0, 160)
-	rail.Size = UDim2.fromOffset(railW, 152)
-	rail.BackgroundTransparency = 1
-	rail.ZIndex = 22
-	rail.Parent = shopPassPage
-
-	local function railTag(name, text, yScale, yOffset, from, to, textColor)
-		local tag = Instance.new("Frame")
-		tag.Name = name
-		tag.Position = UDim2.new(0, 0, yScale, yOffset)
-		tag.Size = UDim2.new(1, 0, 0.5, -4)
-		tag.BackgroundColor3 = COLOR_WHITE
-		tag.BorderSizePixel = 0
-		tag.ZIndex = 22
-		tag.Parent = rail
-		addPixelCorner(tag, 10)
-		addGradient(tag, from, to, 90)
-		local label = newLabel(tag, "Label", text, 11, textColor, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1), Vector2.new(0.5, 0.5))
-		label.Font = UI.FontBold
-		label.ZIndex = 23
-	end
-	railTag("PremiumRail", "Premium", 0, 0, PASS_THEME.headerLeft, Color3.fromRGB(255, 160, 40), PASS_THEME.onHeader)
-	railTag("FreeRail", "Free", 0.5, 4, Color3.fromRGB(84, 226, 146), Color3.fromRGB(24, 184, 104), Color3.fromRGB(0, 40, 20))
-
-	local shopPassScroll = Instance.new("ScrollingFrame")
-	shopPassScroll.Name = "ShopPassTiers"
-	shopPassScroll.Position = UDim2.fromOffset(railW + 6, 132)
-	shopPassScroll.Size = UDim2.new(1, -(railW + 12), 0, 188)
-	shopPassScroll.BackgroundTransparency = 1
-	shopPassScroll.BorderSizePixel = 0
-	shopPassScroll.ScrollingDirection = Enum.ScrollingDirection.X
-	shopPassScroll.ScrollBarThickness = 5
-	shopPassScroll.ScrollBarImageColor3 = PASS_THEME.accent
-	shopPassScroll.CanvasSize = UDim2.fromOffset(#BP.Tiers * (COL_W + COL_GAP) - COL_GAP + 2, 0)
-	shopPassScroll.ZIndex = 22
-	shopPassScroll.Parent = shopPassPage
-
-	for index, tier in BP.Tiers do
-		local col = Instance.new("Frame")
-		col.Name = "Tier" .. tostring(tier.Tier)
-		col.Position = UDim2.fromOffset((index - 1) * (COL_W + COL_GAP), 1)
-		col.Size = UDim2.new(0, COL_W, 1, -8)
-		col.BackgroundTransparency = 1
-		col.ZIndex = 22
-		col.Parent = shopPassScroll
-
-		local badge = newLabel(col, "TierBadge", "Tier " .. tostring(tier.Tier), 12, UI.TextOff, UDim2.fromOffset(1, 0), UDim2.fromOffset(58, 22), Vector2.new(0, 0))
-		badge.Font = UI.FontBold
-		badge.BackgroundTransparency = 0
-		badge.ZIndex = 23
-		addPixelCorner(badge, 12)
-		local xpLabel = newLabel(col, "TierXp", tostring(passThresholds[tier.Tier] or 0) .. " XP", 11, UI.TextOff, UDim2.fromOffset(66, 0), UDim2.new(1, -70, 0, 22), Vector2.new(0, 0), Enum.TextXAlignment.Left)
-		xpLabel.Font = UI.FontBold
-		xpLabel.ZIndex = 23
-
-		local body = Instance.new("Frame")
-		body.Name = "Cards"
-		body.Position = UDim2.fromOffset(0, 26)
-		body.Size = UDim2.new(1, 0, 1, -26)
-		body.BackgroundTransparency = 1
-		body.ZIndex = 22
-		body.Parent = col
-
-		shopPassRows[index] = {
-			tier = tier,
-			badge = badge,
-			xpLabel = xpLabel,
-			Premium = buildRewardCard(body, "PremiumCard", tier.Premium, 0, 0, UI.Gold),
-			Free = buildRewardCard(body, "FreeCard", tier.Free, 0.5, 4, UI.Green),
-		}
-	end
+	shopPassRows = buildTierList(shopPassPage, 134)
 
 	for _, row in shopPassRows do
 		for _, track in { "Free", "Premium" } do
@@ -10428,8 +10337,7 @@ bundlesScroll.Position = UDim2.fromOffset(12, 70)
 bundlesScroll.Size = UDim2.new(1, -24, 1, -80)
 bundlesScroll.BackgroundTransparency = 1
 bundlesScroll.BorderSizePixel = 0
-bundlesScroll.ScrollBarThickness = 5
-bundlesScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+styleVerticalScroll(bundlesScroll, SHOP_THEME.accent)
 bundlesScroll.CanvasSize = UDim2.new()
 bundlesScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 bundlesScroll.Visible = false
@@ -10444,8 +10352,7 @@ packsScroll.Position = UDim2.fromOffset(12, 70)
 packsScroll.Size = UDim2.new(1, -24, 1, -80)
 packsScroll.BackgroundTransparency = 1
 packsScroll.BorderSizePixel = 0
-packsScroll.ScrollBarThickness = 5
-packsScroll.ScrollBarImageColor3 = SHOP_THEME.accent
+styleVerticalScroll(packsScroll, SHOP_THEME.accent)
 packsScroll.CanvasSize = UDim2.new()
 packsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 packsScroll.Visible = false
