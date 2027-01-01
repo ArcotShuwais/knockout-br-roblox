@@ -19,7 +19,7 @@
 		ShoveService.findTargets(fighters, origin, forward, params, exclude)
 		ShoveService.credit(attacker, target, now)
 		ShoveService.cancel(fighter)
-		ShoveService.isTargetable(fighter) / isStunned(fighter) / flatDirection(v, fallback)
+		ShoveService.isTargetable(fighter) / canBeHit(fighter) / isStunned(fighter) / flatDirection(v, fallback)
 		ShoveService.createRing / createBlast / createBeam / createForwardRing
 		ShoveService.reset() / getCooldownLeft(fighter)
 
@@ -85,6 +85,11 @@ function ShoveService.isTargetable(fighter)
 		return false
 	end
 	return humanoid.Health > 0
+end
+
+-- Can this fighter be knocked right now? (A freshly revived player has a short shield.)
+function ShoveService.canBeHit(fighter)
+	return ShoveService.isTargetable(fighter) and os.clock() >= (fighter.shieldUntil or 0)
 end
 
 -- Is this fighter in the middle of being launched (stunned / mid-ability)?
@@ -313,7 +318,7 @@ function ShoveService.findTargets(fighters, origin, forward, params, exclude)
 
 	local hits = {}
 	for _, target in fighters do
-		if target ~= exclude and ShoveService.isTargetable(target) then
+		if target ~= exclude and ShoveService.canBeHit(target) then
 			local offset = target.root.Position - origin
 			local flat = Vector3.new(offset.X, 0, offset.Z)
 			local distance = flat.Magnitude

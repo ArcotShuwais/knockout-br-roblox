@@ -812,6 +812,8 @@ Config.Poses = {
 --     CoinPack300ProductId  = 3757517068 - "300 Coins"   (49 Robux)
 --     CoinPack800ProductId  = 3757517825 - "800 Coins"   (99 Robux)
 --     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
+--   Developer Products (repeatable, Chaos Actions): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find the five ID lines. See README section 14.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -820,6 +822,14 @@ Config.Robux = {
 	CoinPack300ProductId = 3757517068,
 	CoinPack800ProductId = 3757517825,
 	CoinPack2000ProductId = 3757518785,
+
+	-- Chaos Actions: PLACEHOLDER IDs. Replace each 0 with the real Developer
+	-- Product ID. While an ID is 0 its button says "Coming soon".
+	ActionReviveProductId = 0, -- PLACEHOLDER - "Revive Now" (39 Robux)
+	ActionNukeShoveProductId = 0, -- PLACEHOLDER - "Nuke Shove" (49 Robux)
+	ActionMeteorShowerProductId = 0, -- PLACEHOLDER - "Meteor Shower" (79 Robux)
+	ActionMegaTornadoProductId = 0, -- PLACEHOLDER - "Mega Tornado" (99 Robux)
+	ActionCollapseRingProductId = 0, -- PLACEHOLDER - "Collapse Outer Ring" (149 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -871,10 +881,73 @@ Config.Robux = {
 		{ Id = "coins_800", Name = "800 Coins", Coins = 800, RobuxPrice = 99 },
 		{ Id = "coins_2000", Name = "2,000 Coins", Coins = 2000, RobuxPrice = 199 },
 	},
+
+	-- Chaos Actions: repeatable Developer Products that fire one effect each.
+	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
+	-- Name is what the server-wide banner says. Tuning is in Config.Actions.
+	Actions = {
+		{ Id = "revive", Title = "Revive Now", Name = "REVIVE", RobuxPrice = 39, Color = Color3.fromRGB(70, 215, 130), Info = "Knocked out? Jump back in with a 2 s shield." },
+		{ Id = "nuke", Title = "Nuke Shove", Name = "NUKE SHOVE", RobuxPrice = 49, Color = Color3.fromRGB(255, 200, 60), Info = "One huge blast that launches every rival near you." },
+		{ Id = "meteor", Title = "Meteor Shower", Name = "METEOR SHOWER", RobuxPrice = 79, Color = Color3.fromRGB(255, 110, 50), Info = "6 meteors smash holes in the floor." },
+		{ Id = "tornado", Title = "Mega Tornado", Name = "MEGA TORNADO", RobuxPrice = 99, Color = Color3.fromRGB(70, 205, 190), Info = "A giant tornado sweeps the arena for 6 s." },
+		{ Id = "collapse", Title = "Collapse Outer Ring", Name = "RING COLLAPSE", RobuxPrice = 149, Color = Color3.fromRGB(240, 70, 90), Info = "The outer ring starts crumbling right now." },
+	},
 }
 
--- Link each bundle and coin pack to the ID fields at the top of Config.Robux,
--- so Kitler only ever edits those six ID lines.
+-- ============================================================================
+-- CHAOS ACTIONS (tuning for Config.Robux.Actions, run by ActionService)
+-- ============================================================================
+Config.Actions = {
+	StartDelay = 1.5, -- seconds into a round before a held action may fire
+	HeldGap = 1.5, -- seconds between two held actions, so every banner can be read
+
+	Revive = {
+		ShieldTime = 2, -- seconds nobody can knock the revived player
+		Timeout = 5, -- seconds the round waits for a revive that is on its way
+	},
+	Nuke = {
+		Radius = 40, -- studs around the buyer
+		Height = 14, -- studs above/below the buyer
+		Knockback = 105, -- a basic SHOVE is 68
+		Upward = 46,
+		StunTime = 0.6,
+	},
+	Meteor = {
+		Count = 6,
+		Duration = 4, -- seconds from the first warning to the last impact
+		WarnTime = 1.2, -- seconds the warning ring shows before each impact
+		HitRadius = 8, -- studs around the impact that get thrown (a tile is 12 wide)
+		NearRadius = 16, -- every second meteor lands this close to a random rival
+		BuyerClear = 14, -- never aimed this close to the buyer
+		Height = 12,
+		Knockback = 46,
+		Upward = 58,
+		StunTime = 0.5,
+	},
+	Tornado = {
+		Duration = 6, -- seconds to cross the whole arena
+		Sway = 26, -- studs the path bends sideways
+		Radius = 11, -- studs from the eye: picked up and thrown
+		PullRadius = 28, -- studs from the eye: dragged toward it
+		PullSpeed = 15, -- studs/second of drag (walking is 16)
+		Height = 30,
+		Knockback = 74,
+		Upward = 44,
+		StunTime = 0.5,
+		HitAgain = 1.5, -- seconds before the same player can be thrown again
+	},
+}
+
+-- Flat offset of the tornado's eye from the arena centre, t seconds after it
+-- appeared. Server (hits) and clients (drawing) both use this one path.
+function Config.Actions.tornadoOffset(path, t)
+	local p = t / path.duration
+	local side = Vector3.new(-path.direction.Z, 0, path.direction.X)
+	return path.direction * (path.length * (2 * p - 1)) + side * (path.sway * math.sin(2 * math.pi * p))
+end
+
+-- Link each bundle, coin pack and action to the ID fields at the top of
+-- Config.Robux, so Kitler only ever edits those ID lines.
 do
 	local R = Config.Robux
 	R.Bundles[1].GamePassId = R.BundleStarterGamePassId
@@ -883,6 +956,11 @@ do
 	R.CoinPacks[1].ProductId = R.CoinPack300ProductId
 	R.CoinPacks[2].ProductId = R.CoinPack800ProductId
 	R.CoinPacks[3].ProductId = R.CoinPack2000ProductId
+	R.Actions[1].ProductId = R.ActionReviveProductId
+	R.Actions[2].ProductId = R.ActionNukeShoveProductId
+	R.Actions[3].ProductId = R.ActionMeteorShowerProductId
+	R.Actions[4].ProductId = R.ActionMegaTornadoProductId
+	R.Actions[5].ProductId = R.ActionCollapseRingProductId
 end
 
 return Config

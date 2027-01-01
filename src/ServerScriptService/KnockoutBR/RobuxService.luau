@@ -19,9 +19,14 @@
 	    the coins and the receipt id in one DataStore record before this module
 	    returns PurchaseGranted. A receipt can never pay twice or get lost.
 
+	Chaos Actions (Developer Products):
+	  * Same prompt and the same ProcessReceipt. ActionService saves the receipt
+	    and then fires the effect, or holds it until it can do something.
+
 	ShopService calls:
 		RobuxService.promptBundle(player, bundleId)
 		RobuxService.promptCoinPack(player, packId)
+		RobuxService.promptAction(player, actionId)
 		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
 ]]
 
@@ -30,6 +35,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
@@ -42,6 +48,8 @@ local ownedBundles = {} -- [Player] = { [bundleId] = true }
 local bundleById = {}
 local packById = {}
 local packByProductId = {}
+local actionById = {}
+local actionByProductId = {}
 
 for _, bundle in Robux.Bundles or {} do
 	bundleById[bundle.Id] = bundle
@@ -50,6 +58,13 @@ for _, pack in Robux.CoinPacks or {} do
 	packById[pack.Id] = pack
 	if pack.ProductId and pack.ProductId ~= 0 then
 		packByProductId[pack.ProductId] = pack
+	end
+end
+
+for _, action in Robux.Actions or {} do
+	actionById[action.Id] = action
+	if action.ProductId and action.ProductId ~= 0 then
+		actionByProductId[action.ProductId] = action
 	end
 end
 
@@ -144,10 +159,29 @@ function RobuxService.promptCoinPack(player, packId)
 	end)
 end
 
+function RobuxService.promptAction(player, actionId)
+	local action = actionById[actionId]
+	if not action or not action.ProductId or action.ProductId == 0 then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptProductPurchase(player, action.ProductId)
+	end)
+end
+
 local function handleReceipt(receiptInfo)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local action = actionByProductId[receiptInfo.ProductId]
+	if action then
+		-- Fires (or is held for) the buyer only: the player named on the receipt.
+		local ok, saved = pcall(ActionService.onReceipt, player, tostring(receiptInfo.PurchaseId), action.Id)
+		if not ok then
+			warn("[SHOVE OFF!] Action receipt failed: " .. tostring(saved))
+		end
+		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local pack = packByProductId[receiptInfo.ProductId]
 	if not pack then

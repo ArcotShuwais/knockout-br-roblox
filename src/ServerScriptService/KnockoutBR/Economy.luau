@@ -109,6 +109,8 @@ local DEFAULT_SAVE = {
 	-- out. Stored in the SAME record as coins so crediting coins and marking
 	-- the receipt happen in one atomic save.
 	receipts = {},
+	-- Chaos Actions that are paid for but have not fired yet: { { id, action } }.
+	heldActions = {},
 	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
 	bundleGrants = {},
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
@@ -133,6 +135,19 @@ local function cleanKeys(value)
 		for _, key in value do
 			if type(key) == "string" and #key > 0 and #key <= 80 then
 				table.insert(list, key)
+			end
+		end
+	end
+	return list
+end
+
+-- The list of held Chaos Actions, oldest first, cleaned.
+local function cleanHeldActions(value)
+	local list = {}
+	if type(value) == "table" then
+		for _, entry in value do
+			if type(entry) == "table" and type(entry.id) == "string" and type(entry.action) == "string" and #entry.id > 0 and #entry.id <= 80 and #entry.action <= 40 then
+				table.insert(list, { id = entry.id, action = entry.action })
 			end
 		end
 	end
@@ -230,6 +245,7 @@ local function toSaveRecord(value)
 		passEquipped = {},
 		shopOwned = {},
 		receipts = {},
+		heldActions = {},
 		bundleGrants = {},
 		wins = 0,
 		kos = 0,
@@ -248,6 +264,7 @@ local function toSaveRecord(value)
 		record.passEquipped = cleanMap(value.passEquipped)
 		record.shopOwned = cleanKeys(value.shopOwned)
 		record.receipts = cleanKeys(value.receipts)
+		record.heldActions = cleanHeldActions(value.heldActions)
 		record.bundleGrants = cleanKeys(value.bundleGrants)
 		if not isBadNumber(value.wins, 1e9) then
 			record.wins = math.floor(value.wins)
@@ -469,6 +486,8 @@ local function newData()
 		-- Shop owned cosmetic IDs (see ShopService.luau).
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
+		heldActions = {}, -- list of { id, action }: paid Chaos Actions waiting to fire
+		committing = {}, -- [purchaseId] = true while that receipt is being saved
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
@@ -545,6 +564,9 @@ local function loadCoins(player, data)
 	for _, id in record.receipts do
 		data.receipts[id] = true
 	end
+	for _, entry in record.heldActions do
+		table.insert(data.heldActions, entry)
+	end
 	for _, id in record.bundleGrants do
 		data.bundleGrants[id] = true
 	end
@@ -593,6 +615,11 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
+	local heldActions = cleanHeldActions(data.heldActions)
+	local heldIds = {}
+	for _, entry in heldActions do
+		table.insert(heldIds, entry.id)
+	end
 	local signature = table.concat({
 		tostring(value),
 		tostring(data.pass.xp),
@@ -601,6 +628,7 @@ local function saveNow(player, data, force)
 		equippedText,
 		table.concat(owned, ","),
 		table.concat(receipts, ","),
+		table.concat(heldIds, ","),
 		table.concat(bundleGrants, ","),
 		tostring(data.wins),
 		tostring(data.kos),
@@ -623,6 +651,7 @@ local function saveNow(player, data, force)
 		passEquipped = cleanMap(data.pass.equipped),
 		shopOwned = owned,
 		receipts = receipts,
+		heldActions = heldActions,
 		bundleGrants = bundleGrants,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
@@ -1391,6 +1420,107 @@ function Economy.grantPurchase(player, purchaseId, coins)
 	data.receipts[purchaseId] = nil
 	data.coinsTotal -= coins
 	return false
+end
+
+-- ============================================================================
+-- Chaos Actions (see ActionService.luau)
+-- ============================================================================
+
+-- Every record of this session, also of players who just left, so an action
+-- that was about to fire when its buyer left still goes back into their save.
+local sessionData = setmetatable({}, { __mode = "k" })
+
+-- Record a paid action receipt in the save. hold = true also stores the action
+-- as "paid, not fired yet" in the SAME write.
+-- Returns "new" (saved now), "done" (this receipt was handled before, or the
+-- buyer left and the action is held for their next visit) or false (not saved:
+-- nothing changed, Roblox retries the receipt later). Yields.
+function Economy.commitAction(player, purchaseId, actionId, hold)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false
+	end
+	if data.committing[purchaseId] then
+		return false -- the first call is still saving it
+	end
+	if data.receipts[purchaseId] then
+		return "done"
+	end
+
+	sessionData[player] = data
+	data.committing[purchaseId] = true
+	data.receipts[purchaseId] = true
+	local entry = { id = purchaseId, action = actionId }
+	if hold then
+		table.insert(data.heldActions, entry)
+	end
+	local ok = saveNow(player, data, true)
+	data.committing[purchaseId] = nil
+	if not ok then
+		data.receipts[purchaseId] = nil
+		local index = table.find(data.heldActions, entry)
+		if index then
+			table.remove(data.heldActions, index)
+		end
+		return false
+	end
+	if playerData[player] ~= data and not hold then
+		Economy.holdAction(player, purchaseId, actionId)
+		return "done"
+	end
+	return "new"
+end
+
+-- Put a paid action (back) into the save, to fire later. Returns true when saved.
+function Economy.holdAction(player, purchaseId, actionId)
+	local data = playerData[player] or sessionData[player]
+	if not data then
+		return false
+	end
+	for _, entry in data.heldActions do
+		if entry.id == purchaseId then
+			return true
+		end
+	end
+	table.insert(data.heldActions, { id = purchaseId, action = actionId })
+	return saveNow(player, data, true)
+end
+
+-- Take one held action out of the save, right before it fires. Returns true
+-- only when the removal is saved, so it can never fire a second time. Yields.
+function Economy.takeHeldAction(player, purchaseId)
+	local data = playerData[player]
+	if not data or not data.loaded then
+		return false
+	end
+	sessionData[player] = data
+	for index, entry in data.heldActions do
+		if entry.id == purchaseId then
+			table.remove(data.heldActions, index)
+			if saveNow(player, data, true) then
+				return true
+			end
+			table.insert(data.heldActions, 1, entry)
+			return false
+		end
+	end
+	return false
+end
+
+-- Paid actions that still have to fire, oldest first. Read only.
+function Economy.getHeldActions(player)
+	local data = playerData[player]
+	return if data and data.loaded then data.heldActions else {}
 end
 
 -- The coin and quest part of the RoundState message for one player.

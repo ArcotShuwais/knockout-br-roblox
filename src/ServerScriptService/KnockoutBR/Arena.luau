@@ -28,6 +28,7 @@ local Arena = {}
 -- The round manager can set these two callbacks to react to crumble events.
 Arena.onWarning = nil -- function(ringIndex: number, warningTime: number)
 Arena.onDrop = nil -- function(ringIndex: number)
+Arena.onTileDrop = nil -- function(position: Vector3): one tile broken by a meteor
 
 local root -- Folder "KnockoutBR" in Workspace
 local tileFolder -- Folder "Arena" that holds every tile
@@ -41,6 +42,8 @@ local ringCenters = {} -- [ringIndex] = { Vector3 }: top-surface centre of each 
 local remainingOuter = A.RingCount -- outermost ring that still exists
 local crumbleRunning = false
 local crumbleToken = 0 -- bumped to stop an old crumble loop
+local forcedDrops = {} -- bought "Collapse Outer Ring" callbacks waiting for their ring
+local activeForced = nil -- the callback of the forced ring that is flashing red now
 local warning = nil -- state of the ring that is turning red right now
 
 -- ============================================================================
@@ -1234,12 +1237,17 @@ function Arena.startCrumble()
 		-- starts (Interval - WarningTime) seconds from now.
 		local waitTime = math.max(0.1, C.Interval - C.WarningTime)
 		while crumbleRunning and crumbleToken == token and remainingOuter >= 0 do
-			task.wait(waitTime)
+			-- A bought collapse cuts this wait short; the next wait is normal again.
+			local nextAt = os.clock() + waitTime
+			while os.clock() < nextAt and #forcedDrops == 0 and crumbleToken == token do
+				task.wait(math.min(0.1, nextAt - os.clock()))
+			end
 			if not crumbleRunning or crumbleToken ~= token then
 				return
 			end
 
 			local ringIndex = remainingOuter
+			activeForced = table.remove(forcedDrops, 1)
 			startWarning(ringIndex)
 
 			task.wait(C.WarningTime)
@@ -1252,16 +1260,35 @@ function Arena.startCrumble()
 			if tileFolder then
 				tileFolder:SetAttribute("NextDropRing", remainingOuter)
 			end
+			if activeForced then
+				local done = activeForced
+				activeForced = nil
+				done(true)
+			end
 			waitTime = math.max(0.1, C.Interval - C.WarningTime)
 		end
 		crumbleRunning = false
 	end)
 end
 
+-- The crumble stopped before these bought collapses happened: report them as not done.
+local function cancelForced()
+	local cancelled = forcedDrops
+	forcedDrops = {}
+	if activeForced then
+		table.insert(cancelled, 1, activeForced)
+		activeForced = nil
+	end
+	for _, done in cancelled do
+		task.spawn(done, false)
+	end
+end
+
 -- Freeze the crumble cycle (round over, or waiting for players).
 function Arena.stopCrumble()
 	crumbleToken += 1
 	crumbleRunning = false
+	cancelForced()
 	cancelWarning(true)
 end
 
@@ -1269,6 +1296,7 @@ end
 function Arena.dropAll()
 	crumbleToken += 1
 	crumbleRunning = false
+	cancelForced()
 	cancelWarning(false)
 	for ringIndex = remainingOuter, 0, -1 do
 		dropRing(ringIndex)
@@ -1309,6 +1337,92 @@ function Arena.getWarnedRingRadius()
 		return nil
 	end
 	return A.CoreRadius + (warning.ring - 1) * A.TileDepth
+end
+
+-- ============================================================================
+-- Chaos Actions
+-- ============================================================================
+
+-- Is there a whole ring left that is not already on its way down? (Never the core.)
+function Arena.canCollapse()
+	return crumbleRunning and remainingOuter - (if warning then 1 else 0) - #forcedDrops >= 1
+end
+
+-- Crumble the outermost intact ring now: normal red warning, then the normal drop.
+-- If a ring is already flashing, the next one follows right behind it.
+-- done(true) when the ring fell, done(false) if the round ended first.
+function Arena.collapseOuter(done)
+	if not Arena.canCollapse() then
+		done(false)
+		return
+	end
+	table.insert(forcedDrops, done)
+end
+
+-- A random intact tile (not the core, not a ring that is flashing red), or nil.
+-- near/nearRadius: only tiles this close to a point. avoid/avoidRadius: none this
+-- close to a point. taken: set of tiles to skip.
+function Arena.pickTile(near, nearRadius, avoid, avoidRadius, taken)
+	local function flatDistance(a, b)
+		return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+	end
+	local list = {}
+	for ringIndex, parts in tilesByRing do
+		if ringIndex >= 1 and not (warning and warning.ring == ringIndex) then
+			for _, part in parts do
+				if
+					not (taken and taken[part])
+					and (not near or flatDistance(part.Position, near) <= nearRadius)
+					and (not avoid or flatDistance(part.Position, avoid) > avoidRadius)
+				then
+					table.insert(list, part)
+				end
+			end
+		end
+	end
+	return if #list > 0 then list[math.random(#list)] else nil
+end
+
+-- Break one tile out of the floor right now. Returns false if it is already gone.
+function Arena.dropTile(tile)
+	local ringIndex = tile:GetAttribute("Ring")
+	local parts = tilesByRing[ringIndex]
+	local index = parts and table.find(parts, tile)
+	if not index then
+		return false
+	end
+	local position = tile.Position
+	local rims = rimsByRing[ringIndex]
+	-- Tiles and rims share one index, so take both out together.
+	for _, part in { table.remove(parts, index), rims and table.remove(rims, index) } do
+		part:SetAttribute("Warning", nil)
+		part.Anchored = false
+		part.CanCollide = false
+		part.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 12, -45, (math.random() - 0.5) * 12)
+		part.AssemblyAngularVelocity = Vector3.new((math.random() - 0.5) * 6, 0, (math.random() - 0.5) * 6)
+		Debris:AddItem(part, C.TileFallLifetime)
+	end
+	if Arena.onTileDrop then
+		Arena.onTileDrop(position)
+	end
+	return true
+end
+
+-- Where a revived player lands: a random intact tile on the inner half of the
+-- floor, or the core. nil when there is no floor left that is worth landing on.
+function Arena.getReviveSpot()
+	local solid = remainingOuter - (if warning then 1 else 0)
+	if solid < 0 then
+		return nil
+	end
+	local innerRadius = A.CoreRadius + math.ceil(solid / 2) * A.TileDepth
+	local tile = if solid >= 1 then Arena.pickTile(A.Center, innerRadius, nil, 0) else nil
+	local position = (if tile then Vector3.new(tile.Position.X, A.Center.Y, tile.Position.Z) else A.Center) + Vector3.new(0, 4, 0)
+	local look = Vector3.new(A.Center.X, position.Y, A.Center.Z)
+	if (look - position).Magnitude < 1 then
+		look += Vector3.xAxis
+	end
+	return CFrame.lookAt(position, look)
 end
 
 -- Top-surface centres of every tile on one ring. Power Orbs stand on these.

@@ -20,6 +20,7 @@
 		OrbService.stop()
 		OrbService.clear()
 		OrbService.onRingDrop(ringIndex)
+		OrbService.onTileDrop(position)
 		OrbService.getSeekPoint(position, safeRadius)  -> Vector3 or nil (for bots)
 ]]
 
@@ -366,25 +367,38 @@ function OrbService.clear()
 	table.clear(orbs)
 end
 
+local function dropOrb(entry)
+	entry.dropped = true
+	entry.active = false
+	entry.respawnAt = 0
+	if entry.light.Parent then
+		entry.light.Enabled = false
+	end
+	if entry.emblem then
+		entry.emblem.Enabled = false
+	end
+	if entry.pedestal.Parent then
+		makeFall(entry.pedestal, 4)
+	end
+	if entry.orb.Parent then
+		makeFall(entry.orb, 4)
+	end
+end
+
 -- A ring crumbled: its pedestals and any orbs on it fall into the void.
 function OrbService.onRingDrop(ringIndex)
 	for _, entry in orbs do
 		if entry.ring == ringIndex and not entry.dropped then
-			entry.dropped = true
-			entry.active = false
-			entry.respawnAt = 0
-			if entry.light.Parent then
-				entry.light.Enabled = false
-			end
-			if entry.emblem then
-				entry.emblem.Enabled = false
-			end
-			if entry.pedestal.Parent then
-				makeFall(entry.pedestal, 4)
-			end
-			if entry.orb.Parent then
-				makeFall(entry.orb, 4)
-			end
+			dropOrb(entry)
+		end
+	end
+end
+
+-- A meteor broke one tile: the pedestal standing on it falls too.
+function OrbService.onTileDrop(position)
+	for _, entry in orbs do
+		if not entry.dropped and Vector3.new(entry.base.X - position.X, 0, entry.base.Z - position.Z).Magnitude < 3 then
+			dropOrb(entry)
 		end
 	end
 end

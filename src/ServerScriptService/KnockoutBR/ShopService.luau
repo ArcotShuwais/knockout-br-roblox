@@ -8,6 +8,7 @@
 	  * ShopAction:FireServer("unequip", itemType) -- clear the equipped cosmetic for one Type
 	  * ShopAction:FireServer("buyBundle", id)     -- open the GamePass prompt for a bundle
 	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
+	  * ShopAction:FireServer("buyAction", id)     -- open the Developer Product prompt for a Chaos Action
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -238,6 +239,11 @@ function ShopService.init(remotes)
 			elseif action == "buyCoins" then
 				if type(arg) == "string" then
 					pcall(RobuxService.promptCoinPack, player, arg)
+				end
+			elseif action == "buyAction" then
+				-- Only opens the Roblox prompt. The effect runs from the paid receipt.
+				if type(arg) == "string" then
+					pcall(RobuxService.promptAction, player, arg)
 				end
 			elseif action == "refresh" then
 				sendState(player)

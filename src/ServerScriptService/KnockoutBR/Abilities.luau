@@ -218,7 +218,7 @@ local function startDashStrike(fighter, fighters, _now)
 
 			-- Knock aside anyone we pass.
 			for _, target in fighters do
-				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
+				if target ~= fighter and not hitSet[target] and ShoveService.canBeHit(target) then
 					local offset = target.root.Position - position
 					local flat = Vector3.new(offset.X, 0, offset.Z)
 					local fromLunge = target.root.Position - lunged
@@ -318,7 +318,7 @@ local function startGroundSlam(fighter, fighters, _now)
 
 		local fallbackDirection = ShoveService.flatDirection(landRoot.CFrame.LookVector, Vector3.new(1, 0, 0))
 		for _, target in fighters do
-			if target ~= fighter and ShoveService.isTargetable(target) then
+			if target ~= fighter and ShoveService.canBeHit(target) then
 				local offset = target.root.Position - center
 				local flat = Vector3.new(offset.X, 0, offset.Z)
 				if flat.Magnitude <= cfg.Radius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.Height then
@@ -407,7 +407,7 @@ local function startTornadoPush(fighter, fighters, _now)
 
 			-- Sweep: anyone inside the wall gets pushed along with it.
 			for _, target in fighters do
-				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
+				if target ~= fighter and not hitSet[target] and ShoveService.canBeHit(target) then
 					local offset = target.root.Position - center
 					local along = offset.X * direction.X + offset.Z * direction.Z
 					local sideVector = Vector3.new(offset.X, 0, offset.Z) - direction * along

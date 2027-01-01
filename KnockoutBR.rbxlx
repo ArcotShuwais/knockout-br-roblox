@@ -828,6 +828,8 @@ Config.Poses = {
 --     CoinPack300ProductId  = 3757517068 - "300 Coins"   (49 Robux)
 --     CoinPack800ProductId  = 3757517825 - "800 Coins"   (99 Robux)
 --     CoinPack2000ProductId = 3757518785 - "2,000 Coins" (199 Robux)
+--   Developer Products (repeatable, Chaos Actions): PLACEHOLDER, not created yet.
+--     Search for PLACEHOLDER to find the five ID lines. See README section 14.
 -- ============================================================================
 Config.Robux = {
 	BundleStarterGamePassId = 2135975296,
@@ -836,6 +838,14 @@ Config.Robux = {
 	CoinPack300ProductId = 3757517068,
 	CoinPack800ProductId = 3757517825,
 	CoinPack2000ProductId = 3757518785,
+
+	-- Chaos Actions: PLACEHOLDER IDs. Replace each 0 with the real Developer
+	-- Product ID. While an ID is 0 its button says "Coming soon".
+	ActionReviveProductId = 0, -- PLACEHOLDER - "Revive Now" (39 Robux)
+	ActionNukeShoveProductId = 0, -- PLACEHOLDER - "Nuke Shove" (49 Robux)
+	ActionMeteorShowerProductId = 0, -- PLACEHOLDER - "Meteor Shower" (79 Robux)
+	ActionMegaTornadoProductId = 0, -- PLACEHOLDER - "Mega Tornado" (99 Robux)
+	ActionCollapseRingProductId = 0, -- PLACEHOLDER - "Collapse Outer Ring" (149 Robux)
 
 	-- One-time GamePass bundles. Items are cosmetic Ids from the shop and the
 	-- Battle Pass; owning the bundle puts them in shopOwned so they can be
@@ -887,10 +897,73 @@ Config.Robux = {
 		{ Id = "coins_800", Name = "800 Coins", Coins = 800, RobuxPrice = 99 },
 		{ Id = "coins_2000", Name = "2,000 Coins", Coins = 2000, RobuxPrice = 199 },
 	},
+
+	-- Chaos Actions: repeatable Developer Products that fire one effect each.
+	-- RobuxPrice is only the button label: keep it equal to the Creator Hub price.
+	-- Name is what the server-wide banner says. Tuning is in Config.Actions.
+	Actions = {
+		{ Id = "revive", Title = "Revive Now", Name = "REVIVE", RobuxPrice = 39, Color = Color3.fromRGB(70, 215, 130), Info = "Knocked out? Jump back in with a 2 s shield." },
+		{ Id = "nuke", Title = "Nuke Shove", Name = "NUKE SHOVE", RobuxPrice = 49, Color = Color3.fromRGB(255, 200, 60), Info = "One huge blast that launches every rival near you." },
+		{ Id = "meteor", Title = "Meteor Shower", Name = "METEOR SHOWER", RobuxPrice = 79, Color = Color3.fromRGB(255, 110, 50), Info = "6 meteors smash holes in the floor." },
+		{ Id = "tornado", Title = "Mega Tornado", Name = "MEGA TORNADO", RobuxPrice = 99, Color = Color3.fromRGB(70, 205, 190), Info = "A giant tornado sweeps the arena for 6 s." },
+		{ Id = "collapse", Title = "Collapse Outer Ring", Name = "RING COLLAPSE", RobuxPrice = 149, Color = Color3.fromRGB(240, 70, 90), Info = "The outer ring starts crumbling right now." },
+	},
 }
 
--- Link each bundle and coin pack to the ID fields at the top of Config.Robux,
--- so Kitler only ever edits those six ID lines.
+-- ============================================================================
+-- CHAOS ACTIONS (tuning for Config.Robux.Actions, run by ActionService)
+-- ============================================================================
+Config.Actions = {
+	StartDelay = 1.5, -- seconds into a round before a held action may fire
+	HeldGap = 1.5, -- seconds between two held actions, so every banner can be read
+
+	Revive = {
+		ShieldTime = 2, -- seconds nobody can knock the revived player
+		Timeout = 5, -- seconds the round waits for a revive that is on its way
+	},
+	Nuke = {
+		Radius = 40, -- studs around the buyer
+		Height = 14, -- studs above/below the buyer
+		Knockback = 105, -- a basic SHOVE is 68
+		Upward = 46,
+		StunTime = 0.6,
+	},
+	Meteor = {
+		Count = 6,
+		Duration = 4, -- seconds from the first warning to the last impact
+		WarnTime = 1.2, -- seconds the warning ring shows before each impact
+		HitRadius = 8, -- studs around the impact that get thrown (a tile is 12 wide)
+		NearRadius = 16, -- every second meteor lands this close to a random rival
+		BuyerClear = 14, -- never aimed this close to the buyer
+		Height = 12,
+		Knockback = 46,
+		Upward = 58,
+		StunTime = 0.5,
+	},
+	Tornado = {
+		Duration = 6, -- seconds to cross the whole arena
+		Sway = 26, -- studs the path bends sideways
+		Radius = 11, -- studs from the eye: picked up and thrown
+		PullRadius = 28, -- studs from the eye: dragged toward it
+		PullSpeed = 15, -- studs/second of drag (walking is 16)
+		Height = 30,
+		Knockback = 74,
+		Upward = 44,
+		StunTime = 0.5,
+		HitAgain = 1.5, -- seconds before the same player can be thrown again
+	},
+}
+
+-- Flat offset of the tornado's eye from the arena centre, t seconds after it
+-- appeared. Server (hits) and clients (drawing) both use this one path.
+function Config.Actions.tornadoOffset(path, t)
+	local p = t / path.duration
+	local side = Vector3.new(-path.direction.Z, 0, path.direction.X)
+	return path.direction * (path.length * (2 * p - 1)) + side * (path.sway * math.sin(2 * math.pi * p))
+end
+
+-- Link each bundle, coin pack and action to the ID fields at the top of
+-- Config.Robux, so Kitler only ever edits those ID lines.
 do
 	local R = Config.Robux
 	R.Bundles[1].GamePassId = R.BundleStarterGamePassId
@@ -899,6 +972,11 @@ do
 	R.CoinPacks[1].ProductId = R.CoinPack300ProductId
 	R.CoinPacks[2].ProductId = R.CoinPack800ProductId
 	R.CoinPacks[3].ProductId = R.CoinPack2000ProductId
+	R.Actions[1].ProductId = R.ActionReviveProductId
+	R.Actions[2].ProductId = R.ActionNukeShoveProductId
+	R.Actions[3].ProductId = R.ActionMeteorShowerProductId
+	R.Actions[4].ProductId = R.ActionMegaTornadoProductId
+	R.Actions[5].ProductId = R.ActionCollapseRingProductId
 end
 
 return Config
@@ -1139,7 +1217,7 @@ local function startDashStrike(fighter, fighters, _now)
 
 			-- Knock aside anyone we pass.
 			for _, target in fighters do
-				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
+				if target ~= fighter and not hitSet[target] and ShoveService.canBeHit(target) then
 					local offset = target.root.Position - position
 					local flat = Vector3.new(offset.X, 0, offset.Z)
 					local fromLunge = target.root.Position - lunged
@@ -1239,7 +1317,7 @@ local function startGroundSlam(fighter, fighters, _now)
 
 		local fallbackDirection = ShoveService.flatDirection(landRoot.CFrame.LookVector, Vector3.new(1, 0, 0))
 		for _, target in fighters do
-			if target ~= fighter and ShoveService.isTargetable(target) then
+			if target ~= fighter and ShoveService.canBeHit(target) then
 				local offset = target.root.Position - center
 				local flat = Vector3.new(offset.X, 0, offset.Z)
 				if flat.Magnitude <= cfg.Radius + Shove.TargetRadius and math.abs(offset.Y) <= cfg.Height then
@@ -1328,7 +1406,7 @@ local function startTornadoPush(fighter, fighters, _now)
 
 			-- Sweep: anyone inside the wall gets pushed along with it.
 			for _, target in fighters do
-				if target ~= fighter and not hitSet[target] and ShoveService.isTargetable(target) then
+				if target ~= fighter and not hitSet[target] and ShoveService.canBeHit(target) then
 					local offset = target.root.Position - center
 					local along = offset.X * direction.X + offset.Z * direction.Z
 					local sideVector = Vector3.new(offset.X, 0, offset.Z) - direction * along
@@ -1491,6 +1569,461 @@ return Abilities
       </Item>
       <Item class="ModuleScript" referent="7">
         <Properties>
+          <string name="Name">ActionService</string>
+          <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - ActionService (ModuleScript, server only)
+	Location: ServerScriptService.KnockoutBR.ActionService
+
+	The five Robux "Chaos Actions" (Config.Robux.Actions). Each purchase fires ONE
+	effect and can be bought again any number of times.
+
+	How a purchase is handled:
+	  1. RobuxService.ProcessReceipt calls ActionService.onReceipt.
+	  2. The receipt is saved first (Economy.commitAction). A receipt that was
+	     already saved never fires again.
+	  3. Can it do something right now? Then it fires at once.
+	     If not (between rounds, podium, nobody near for a Nuke, buyer still alive
+	     for a Revive...), it is HELD in the player's save record and fires by
+	     itself at the first good moment, also after a rejoin.
+	  4. If the round ends before an effect did anything, it is held again. So no
+	     Robux is ever spent with nothing happening.
+
+	There is no remote for the effects: a client can only ask for the Roblox
+	purchase prompt (ShopService "buyAction").
+
+	RoundManager calls:
+		ActionService.configure(hooks)
+		ActionService.start()
+		ActionService.armedRevive(player) -> true when a held Revive is about to fire
+		ActionService.getHeldCounts(player) -> { [actionId] = count }
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
+local ShoveService = require(script.Parent:WaitForChild("ShoveService"))
+
+local T = Config.Actions
+local CENTER = Config.Arena.Center
+
+local ActionService = {}
+
+-- { isActive, roundAge, roundToken, getFighters, getFighter, countAlive, sendFx,
+--   sendFxTo, canRevive, revive, onReviveSettled }, set by RoundManager
+local hooks = nil
+local defs = {} -- [actionId] = Config.Robux.Actions entry
+local running = {} -- [actionId] = true while a Meteor Shower / Mega Tornado runs
+local busy = {} -- [purchaseId] = true while a held purchase is being fired
+local retryAt = {} -- [purchaseId] = os.clock() time of the next try after a failed save
+local nextHeldFireAt = 0
+
+for _, def in Config.Robux.Actions do
+	defs[def.Id] = def
+end
+
+-- ============================================================================
+-- Can this action do something right now?
+-- ============================================================================
+
+-- Living fighters this player may hit, with their flat offset from a point.
+local function rivalsNear(buyer, origin, radius, height)
+	local list = {}
+	for _, fighter in hooks.getFighters() do
+		if fighter ~= buyer and ShoveService.canBeHit(fighter) then
+			local offset = fighter.root.Position - origin
+			local flat = Vector3.new(offset.X, 0, offset.Z)
+			if flat.Magnitude <= radius and math.abs(offset.Y) <= height then
+				table.insert(list, { fighter = fighter, flat = flat })
+			end
+		end
+	end
+	return list
+end
+
+local function canFire(player, actionId)
+	if not hooks or not hooks.isActive() or not player.Parent or hooks.roundAge() < T.StartDelay then
+		return false
+	end
+	if actionId == "revive" then
+		return hooks.canRevive(player)
+	elseif actionId == "nuke" then
+		local buyer = hooks.getFighter(player)
+		if not buyer or not ShoveService.isTargetable(buyer) then
+			return false
+		end
+		local position = buyer.root.Position
+		return position.Y > -2 and #rivalsNear(buyer, position, T.Nuke.Radius, T.Nuke.Height) > 0
+	elseif running[actionId] or hooks.countAlive() < 2 then
+		return false
+	elseif actionId == "meteor" or actionId == "tornado" then
+		return Arena.getFloorRadius() > Config.Arena.CoreRadius and Arena.pickTile(nil, 0, nil, 0) ~= nil
+	elseif actionId == "collapse" then
+		return Arena.canCollapse()
+	end
+	return false
+end
+
+-- ============================================================================
+-- Hits
+-- ============================================================================
+
+local function hit(buyer, victim, actionId, direction, power, upward, stunTime, color)
+	if buyer and buyer ~= victim then
+		ShoveService.credit(buyer, victim, os.clock())
+	end
+	-- Same push as every other knockback: server side, and never downward.
+	ShoveService.push(victim, direction, power, upward, stunTime)
+	ShoveService.createBlast(victim.root.Position + Vector3.new(0, 1, 0), color, 1.2, 7, 0.2)
+	hooks.sendFx({
+		kind = "AbilityHit",
+		ability = actionId,
+		victimUserId = victim.userId,
+		byUserId = buyer and buyer.userId or nil,
+		attackerName = defs[actionId].Name,
+	})
+end
+
+-- ============================================================================
+-- The effects. Each calls done(true) once it really did something, or done(false).
+-- ============================================================================
+
+local effects = {}
+
+function effects.revive(player, done)
+	hooks.revive(player, done)
+end
+
+function effects.nuke(player, done)
+	local cfg = T.Nuke
+	local buyer = hooks.getFighter(player)
+	local origin = buyer.root.Position
+	hooks.sendFx({ kind = "ActionFx", fx = "nuke", position = origin, radius = cfg.Radius })
+	for _, entry in rivalsNear(buyer, origin, cfg.Radius, cfg.Height) do
+		local direction = ShoveService.flatDirection(entry.flat, buyer.root.CFrame.LookVector)
+		hit(buyer, entry.fighter, "nuke", direction, cfg.Knockback, cfg.Upward, cfg.StunTime, defs.nuke.Color)
+	end
+	done(true)
+end
+
+function effects.meteor(player, done)
+	local cfg = T.Meteor
+	local token = hooks.roundToken()
+	local gap = (cfg.Duration - cfg.WarnTime) / math.max(cfg.Count - 1, 1)
+	local landed, finished = 0, 0
+	local taken = {} -- tiles that already have a meteor on the way
+	running.meteor = true
+
+	local function live()
+		return hooks.isActive() and hooks.roundToken() == token
+	end
+
+	local function oneMeteor(index)
+		if not live() then
+			return
+		end
+		local buyer = hooks.getFighter(player)
+		local buyerRoot = buyer and buyer.alive and buyer.root
+		-- Every second meteor picks a random tile close to a random rival, so the
+		-- shower is never wasted on empty floor. The others land anywhere.
+		local near = nil
+		if index % 2 == 0 then
+			local rivals = rivalsNear(buyer, CENTER, Config.Arena.TotalRadius, 30)
+			if #rivals > 0 then
+				near = rivals[math.random(#rivals)].fighter.root.Position
+			end
+		end
+		local tile = Arena.pickTile(near, cfg.NearRadius, buyerRoot and buyerRoot.Position, cfg.BuyerClear, taken)
+			or Arena.pickTile(nil, 0, nil, 0, taken)
+		if not tile then
+			return
+		end
+		taken[tile] = true
+		local spot = Vector3.new(tile.Position.X, CENTER.Y, tile.Position.Z)
+		hooks.sendFx({ kind = "ActionFx", fx = "meteor", position = spot, radius = cfg.HitRadius, warn = cfg.WarnTime })
+		task.wait(cfg.WarnTime)
+		if not live() or not Arena.dropTile(tile) then
+			return
+		end
+		landed += 1
+		for _, entry in rivalsNear(nil, spot, cfg.HitRadius, cfg.Height) do
+			local outward = ShoveService.flatDirection(spot - CENTER, Vector3.xAxis)
+			local direction = if entry.flat.Magnitude > 1 then entry.flat else outward
+			hit(buyer, entry.fighter, "meteor", direction, cfg.Knockback, cfg.Upward, cfg.StunTime, defs.meteor.Color)
+		end
+	end
+
+	for i = 1, cfg.Count do
+		task.delay((i - 1) * gap, function()
+			local ok, err = pcall(oneMeteor, i)
+			if not ok then
+				warn("[SHOVE OFF!] Meteor failed: " .. tostring(err))
+			end
+			finished += 1
+			if finished == cfg.Count then
+				running.meteor = nil
+				done(landed > 0)
+			end
+		end)
+	end
+end
+
+function effects.tornado(player, done)
+	local cfg = T.Tornado
+	local token = hooks.roundToken()
+	local angle = math.random() * math.pi * 2
+	local path = {
+		direction = Vector3.new(math.cos(angle), 0, math.sin(angle)),
+		length = Arena.getFloorRadius(),
+		sway = (if math.random() < 0.5 then -1 else 1) * cfg.Sway,
+		duration = cfg.Duration,
+	}
+	hooks.sendFx({ kind = "ActionFx", fx = "tornado", path = path, radius = cfg.Radius })
+
+	local pulls = {} -- [fighter] = { force, attachment }
+	local hitAgainAt = {}
+	local function release(fighter)
+		local pull = pulls[fighter]
+		if pull then
+			pull.force:Destroy()
+			pull.attachment:Destroy()
+			pulls[fighter] = nil
+		end
+	end
+
+	running.tornado = true
+	task.spawn(function()
+		local startedAt = os.clock()
+		local touched = false
+		local ok, err = pcall(function()
+			while os.clock() - startedAt < cfg.Duration and hooks.isActive() and hooks.roundToken() == token do
+				local t = os.clock() - startedAt
+				local eye = CENTER + T.tornadoOffset(path, t)
+				local heading = ShoveService.flatDirection(T.tornadoOffset(path, t + 0.1) - T.tornadoOffset(path, t), path.direction)
+				local buyer = hooks.getFighter(player)
+				local inside = {}
+				for _, entry in rivalsNear(buyer, eye, cfg.PullRadius, cfg.Height) do
+					local fighter, distance = entry.fighter, entry.flat.Magnitude
+					if distance <= cfg.Radius then
+						if os.clock() >= (hitAgainAt[fighter] or 0) then
+							-- Caught: thrown along the path, with some of the spin.
+							hitAgainAt[fighter] = os.clock() + cfg.HitAgain
+							touched = true
+							release(fighter)
+							local spin = ShoveService.flatDirection(Vector3.new(-entry.flat.Z, 0, entry.flat.X), heading)
+							hit(buyer, fighter, "tornado", heading + spin * 0.7, cfg.Knockback, cfg.Upward, cfg.StunTime, defs.tornado.Color)
+						end
+					elseif not fighter.knockCleanup and not ShoveService.isStunned(fighter) then
+						-- Close: dragged toward the eye. Flat force only, so gravity still
+						-- works, and walking away still helps.
+						inside[fighter] = true
+						local pull = pulls[fighter]
+						if not pull then
+							local attachment = Instance.new("Attachment")
+							attachment.Name = "TornadoPullAttachment"
+							attachment.Parent = fighter.root
+							local force = Instance.new("LinearVelocity")
+							force.Name = "TornadoPull"
+							force.Attachment0 = attachment
+							force.RelativeTo = Enum.ActuatorRelativeTo.World
+							force.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+							force.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+							force.MaxAxesForce = Vector3.new(Config.Shove.MaxForce, 0, Config.Shove.MaxForce)
+							force.Parent = fighter.root
+							pull = { force = force, attachment = attachment }
+							pulls[fighter] = pull
+						end
+						local walk = fighter.humanoid.MoveDirection * fighter.humanoid.WalkSpeed
+						pull.force.VectorVelocity = walk - entry.flat.Unit * cfg.PullSpeed
+					end
+				end
+				for fighter in pulls do
+					if not inside[fighter] then
+						release(fighter)
+					end
+				end
+				task.wait(0.05)
+			end
+		end)
+		for fighter in pulls do
+			release(fighter)
+		end
+		running.tornado = nil
+		if not ok then
+			warn("[SHOVE OFF!] Mega Tornado failed: " .. tostring(err))
+		end
+		done(touched or os.clock() - startedAt >= cfg.Duration * 0.5)
+	end)
+end
+
+function effects.collapse(_player, done)
+	Arena.collapseOuter(done) -- normal red warning, then the normal drop
+end
+
+-- ============================================================================
+-- Fire or hold
+-- ============================================================================
+
+local function tellHeld(player, actionId)
+	local buyer = hooks.getFighter(player)
+	local alive = hooks.isActive() and buyer ~= nil and buyer.alive
+	local text = defs[actionId].Name .. " SAVED: fires next round"
+	if actionId == "revive" then
+		text = "REVIVE ARMED: fires when you get knocked out"
+	elseif actionId == "nuke" then
+		text = if alive then "NUKE ARMED: fires when a rival is near" else "NUKE SAVED: fires next round"
+	elseif running[actionId] then
+		text = defs[actionId].Name .. " QUEUED: fires next"
+	end
+	hooks.sendFxTo(player, { kind = "ActionHeld", action = actionId, text = text })
+end
+
+local function hold(player, purchaseId, actionId)
+	local ok, saved = pcall(Economy.holdAction, player, purchaseId, actionId)
+	if not ok or not saved then
+		warn("[SHOVE OFF!] Held action is not saved yet for " .. player.Name)
+	end
+	if player.Parent then
+		tellHeld(player, actionId)
+	end
+end
+
+local function fireOrHold(player, purchaseId, actionId)
+	if not canFire(player, actionId) then
+		hold(player, purchaseId, actionId)
+		return
+	end
+	local settled = false
+	local function announce()
+		hooks.sendFx({
+			kind = "Action",
+			action = actionId,
+			userId = player.UserId,
+			name = player.DisplayName,
+			label = defs[actionId].Name,
+		})
+	end
+	local function done(worked)
+		if settled then
+			return
+		end
+		settled = true
+		if not worked then
+			hold(player, purchaseId, actionId)
+		elseif actionId == "revive" then
+			announce() -- only once the player really is back
+		end
+	end
+	if actionId ~= "revive" then
+		announce()
+	end
+	local ok, err = pcall(effects[actionId], player, done)
+	if not ok then
+		warn("[SHOVE OFF!] Action " .. actionId .. " failed: " .. tostring(err))
+		done(false)
+	end
+end
+
+-- Fire one held purchase: take it out of the save first, so it can never fire twice.
+local function fireHeld(player, entry)
+	busy[entry.id] = true
+	local ok, taken = pcall(Economy.takeHeldAction, player, entry.id)
+	if ok and taken then
+		nextHeldFireAt = os.clock() + T.HeldGap
+		fireOrHold(player, entry.id, entry.action)
+	else
+		retryAt[entry.id] = os.clock() + 5
+	end
+	busy[entry.id] = nil
+end
+
+local function canTry(entry)
+	return defs[entry.action] ~= nil and not busy[entry.id] and os.clock() >= (retryAt[entry.id] or 0)
+end
+
+-- ============================================================================
+-- Public functions
+-- ============================================================================
+
+function ActionService.configure(newHooks)
+	hooks = newHooks
+end
+
+-- A paid Developer Product receipt. Returns true only when it is durably saved,
+-- so RobuxService can answer PurchaseGranted. Yields.
+function ActionService.onReceipt(player, purchaseId, actionId)
+	if not hooks or not defs[actionId] then
+		return false
+	end
+	local fireNow = canFire(player, actionId)
+	local result = Economy.commitAction(player, purchaseId, actionId, not fireNow)
+	if result == "new" then
+		if fireNow then
+			task.spawn(fireOrHold, player, purchaseId, actionId)
+		else
+			tellHeld(player, actionId)
+		end
+	end
+	return result == "new" or result == "done"
+end
+
+-- The player was just knocked out. Fires a held Revive right away, if there is one.
+function ActionService.armedRevive(player)
+	if not canFire(player, "revive") then
+		return false
+	end
+	for _, entry in Economy.getHeldActions(player) do
+		if entry.action == "revive" and canTry(entry) then
+			task.spawn(function()
+				fireHeld(player, entry)
+				hooks.onReviveSettled(player)
+			end)
+			return true
+		end
+	end
+	return false
+end
+
+function ActionService.getHeldCounts(player)
+	local counts = {}
+	for _, entry in Economy.getHeldActions(player) do
+		counts[entry.action] = (counts[entry.action] or 0) + 1
+	end
+	return counts
+end
+
+-- Watch for the first good moment of every held purchase.
+function ActionService.start()
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			if hooks.isActive() and os.clock() >= nextHeldFireAt and next(busy) == nil then
+				for _, player in Players:GetPlayers() do
+					local fired = false
+					for _, entry in Economy.getHeldActions(player) do
+						if canTry(entry) and canFire(player, entry.action) then
+							task.spawn(fireHeld, player, entry)
+							fired = true
+							break
+						end
+					end
+					if fired then
+						break
+					end
+				end
+			end
+		end
+	end)
+end
+
+return ActionService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
           <string name="Name">Arena</string>
           <string name="Source"><![CDATA[--[[
 	SHOVE OFF! - Arena (ModuleScript)
@@ -1522,6 +2055,7 @@ local Arena = {}
 -- The round manager can set these two callbacks to react to crumble events.
 Arena.onWarning = nil -- function(ringIndex: number, warningTime: number)
 Arena.onDrop = nil -- function(ringIndex: number)
+Arena.onTileDrop = nil -- function(position: Vector3): one tile broken by a meteor
 
 local root -- Folder "KnockoutBR" in Workspace
 local tileFolder -- Folder "Arena" that holds every tile
@@ -1535,6 +2069,8 @@ local ringCenters = {} -- [ringIndex] = { Vector3 }: top-surface centre of each 
 local remainingOuter = A.RingCount -- outermost ring that still exists
 local crumbleRunning = false
 local crumbleToken = 0 -- bumped to stop an old crumble loop
+local forcedDrops = {} -- bought "Collapse Outer Ring" callbacks waiting for their ring
+local activeForced = nil -- the callback of the forced ring that is flashing red now
 local warning = nil -- state of the ring that is turning red right now
 
 -- ============================================================================
@@ -2728,12 +3264,17 @@ function Arena.startCrumble()
 		-- starts (Interval - WarningTime) seconds from now.
 		local waitTime = math.max(0.1, C.Interval - C.WarningTime)
 		while crumbleRunning and crumbleToken == token and remainingOuter >= 0 do
-			task.wait(waitTime)
+			-- A bought collapse cuts this wait short; the next wait is normal again.
+			local nextAt = os.clock() + waitTime
+			while os.clock() < nextAt and #forcedDrops == 0 and crumbleToken == token do
+				task.wait(math.min(0.1, nextAt - os.clock()))
+			end
 			if not crumbleRunning or crumbleToken ~= token then
 				return
 			end
 
 			local ringIndex = remainingOuter
+			activeForced = table.remove(forcedDrops, 1)
 			startWarning(ringIndex)
 
 			task.wait(C.WarningTime)
@@ -2746,16 +3287,35 @@ function Arena.startCrumble()
 			if tileFolder then
 				tileFolder:SetAttribute("NextDropRing", remainingOuter)
 			end
+			if activeForced then
+				local done = activeForced
+				activeForced = nil
+				done(true)
+			end
 			waitTime = math.max(0.1, C.Interval - C.WarningTime)
 		end
 		crumbleRunning = false
 	end)
 end
 
+-- The crumble stopped before these bought collapses happened: report them as not done.
+local function cancelForced()
+	local cancelled = forcedDrops
+	forcedDrops = {}
+	if activeForced then
+		table.insert(cancelled, 1, activeForced)
+		activeForced = nil
+	end
+	for _, done in cancelled do
+		task.spawn(done, false)
+	end
+end
+
 -- Freeze the crumble cycle (round over, or waiting for players).
 function Arena.stopCrumble()
 	crumbleToken += 1
 	crumbleRunning = false
+	cancelForced()
 	cancelWarning(true)
 end
 
@@ -2763,6 +3323,7 @@ end
 function Arena.dropAll()
 	crumbleToken += 1
 	crumbleRunning = false
+	cancelForced()
 	cancelWarning(false)
 	for ringIndex = remainingOuter, 0, -1 do
 		dropRing(ringIndex)
@@ -2803,6 +3364,92 @@ function Arena.getWarnedRingRadius()
 		return nil
 	end
 	return A.CoreRadius + (warning.ring - 1) * A.TileDepth
+end
+
+-- ============================================================================
+-- Chaos Actions
+-- ============================================================================
+
+-- Is there a whole ring left that is not already on its way down? (Never the core.)
+function Arena.canCollapse()
+	return crumbleRunning and remainingOuter - (if warning then 1 else 0) - #forcedDrops >= 1
+end
+
+-- Crumble the outermost intact ring now: normal red warning, then the normal drop.
+-- If a ring is already flashing, the next one follows right behind it.
+-- done(true) when the ring fell, done(false) if the round ended first.
+function Arena.collapseOuter(done)
+	if not Arena.canCollapse() then
+		done(false)
+		return
+	end
+	table.insert(forcedDrops, done)
+end
+
+-- A random intact tile (not the core, not a ring that is flashing red), or nil.
+-- near/nearRadius: only tiles this close to a point. avoid/avoidRadius: none this
+-- close to a point. taken: set of tiles to skip.
+function Arena.pickTile(near, nearRadius, avoid, avoidRadius, taken)
+	local function flatDistance(a, b)
+		return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+	end
+	local list = {}
+	for ringIndex, parts in tilesByRing do
+		if ringIndex >= 1 and not (warning and warning.ring == ringIndex) then
+			for _, part in parts do
+				if
+					not (taken and taken[part])
+					and (not near or flatDistance(part.Position, near) <= nearRadius)
+					and (not avoid or flatDistance(part.Position, avoid) > avoidRadius)
+				then
+					table.insert(list, part)
+				end
+			end
+		end
+	end
+	return if #list > 0 then list[math.random(#list)] else nil
+end
+
+-- Break one tile out of the floor right now. Returns false if it is already gone.
+function Arena.dropTile(tile)
+	local ringIndex = tile:GetAttribute("Ring")
+	local parts = tilesByRing[ringIndex]
+	local index = parts and table.find(parts, tile)
+	if not index then
+		return false
+	end
+	local position = tile.Position
+	local rims = rimsByRing[ringIndex]
+	-- Tiles and rims share one index, so take both out together.
+	for _, part in { table.remove(parts, index), rims and table.remove(rims, index) } do
+		part:SetAttribute("Warning", nil)
+		part.Anchored = false
+		part.CanCollide = false
+		part.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 12, -45, (math.random() - 0.5) * 12)
+		part.AssemblyAngularVelocity = Vector3.new((math.random() - 0.5) * 6, 0, (math.random() - 0.5) * 6)
+		Debris:AddItem(part, C.TileFallLifetime)
+	end
+	if Arena.onTileDrop then
+		Arena.onTileDrop(position)
+	end
+	return true
+end
+
+-- Where a revived player lands: a random intact tile on the inner half of the
+-- floor, or the core. nil when there is no floor left that is worth landing on.
+function Arena.getReviveSpot()
+	local solid = remainingOuter - (if warning then 1 else 0)
+	if solid < 0 then
+		return nil
+	end
+	local innerRadius = A.CoreRadius + math.ceil(solid / 2) * A.TileDepth
+	local tile = if solid >= 1 then Arena.pickTile(A.Center, innerRadius, nil, 0) else nil
+	local position = (if tile then Vector3.new(tile.Position.X, A.Center.Y, tile.Position.Z) else A.Center) + Vector3.new(0, 4, 0)
+	local look = Vector3.new(A.Center.X, position.Y, A.Center.Z)
+	if (look - position).Magnitude < 1 then
+		look += Vector3.xAxis
+	end
+	return CFrame.lookAt(position, look)
 end
 
 -- Top-surface centres of every tile on one ring. Power Orbs stand on these.
@@ -2901,7 +3548,7 @@ return Arena
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">BattlePass</string>
           <string name="Source"><![CDATA[--[[
@@ -3622,7 +4269,7 @@ return BattlePass
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">BotService</string>
           <string name="Source"><![CDATA[--[[
@@ -4159,7 +4806,7 @@ return BotService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Economy</string>
           <string name="Source"><![CDATA[--[[
@@ -4273,6 +4920,8 @@ local DEFAULT_SAVE = {
 	-- out. Stored in the SAME record as coins so crediting coins and marking
 	-- the receipt happen in one atomic save.
 	receipts = {},
+	-- Chaos Actions that are paid for but have not fired yet: { { id, action } }.
+	heldActions = {},
 	-- Bundle Ids whose one-time coin bonus was already paid (GamePass bundles).
 	bundleGrants = {},
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
@@ -4297,6 +4946,19 @@ local function cleanKeys(value)
 		for _, key in value do
 			if type(key) == "string" and #key > 0 and #key <= 80 then
 				table.insert(list, key)
+			end
+		end
+	end
+	return list
+end
+
+-- The list of held Chaos Actions, oldest first, cleaned.
+local function cleanHeldActions(value)
+	local list = {}
+	if type(value) == "table" then
+		for _, entry in value do
+			if type(entry) == "table" and type(entry.id) == "string" and type(entry.action) == "string" and #entry.id > 0 and #entry.id <= 80 and #entry.action <= 40 then
+				table.insert(list, { id = entry.id, action = entry.action })
 			end
 		end
 	end
@@ -4394,6 +5056,7 @@ local function toSaveRecord(value)
 		passEquipped = {},
 		shopOwned = {},
 		receipts = {},
+		heldActions = {},
 		bundleGrants = {},
 		wins = 0,
 		kos = 0,
@@ -4412,6 +5075,7 @@ local function toSaveRecord(value)
 		record.passEquipped = cleanMap(value.passEquipped)
 		record.shopOwned = cleanKeys(value.shopOwned)
 		record.receipts = cleanKeys(value.receipts)
+		record.heldActions = cleanHeldActions(value.heldActions)
 		record.bundleGrants = cleanKeys(value.bundleGrants)
 		if not isBadNumber(value.wins, 1e9) then
 			record.wins = math.floor(value.wins)
@@ -4633,6 +5297,8 @@ local function newData()
 		-- Shop owned cosmetic IDs (see ShopService.luau).
 		shopOwned = {}, -- [itemId] = true
 		receipts = {}, -- [purchaseId] = true (paid Developer Product receipts)
+		heldActions = {}, -- list of { id, action }: paid Chaos Actions waiting to fire
+		committing = {}, -- [purchaseId] = true while that receipt is being saved
 		bundleGrants = {}, -- [bundleId] = true (bundle coin bonus already paid)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
@@ -4709,6 +5375,9 @@ local function loadCoins(player, data)
 	for _, id in record.receipts do
 		data.receipts[id] = true
 	end
+	for _, entry in record.heldActions do
+		table.insert(data.heldActions, entry)
+	end
 	for _, id in record.bundleGrants do
 		data.bundleGrants[id] = true
 	end
@@ -4757,6 +5426,11 @@ local function saveNow(player, data, force)
 		table.insert(bundleGrants, id)
 	end
 	table.sort(bundleGrants)
+	local heldActions = cleanHeldActions(data.heldActions)
+	local heldIds = {}
+	for _, entry in heldActions do
+		table.insert(heldIds, entry.id)
+	end
 	local signature = table.concat({
 		tostring(value),
 		tostring(data.pass.xp),
@@ -4765,6 +5439,7 @@ local function saveNow(player, data, force)
 		equippedText,
 		table.concat(owned, ","),
 		table.concat(receipts, ","),
+		table.concat(heldIds, ","),
 		table.concat(bundleGrants, ","),
 		tostring(data.wins),
 		tostring(data.kos),
@@ -4787,6 +5462,7 @@ local function saveNow(player, data, force)
 		passEquipped = cleanMap(data.pass.equipped),
 		shopOwned = owned,
 		receipts = receipts,
+		heldActions = heldActions,
 		bundleGrants = bundleGrants,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
@@ -5557,6 +6233,107 @@ function Economy.grantPurchase(player, purchaseId, coins)
 	return false
 end
 
+-- ============================================================================
+-- Chaos Actions (see ActionService.luau)
+-- ============================================================================
+
+-- Every record of this session, also of players who just left, so an action
+-- that was about to fire when its buyer left still goes back into their save.
+local sessionData = setmetatable({}, { __mode = "k" })
+
+-- Record a paid action receipt in the save. hold = true also stores the action
+-- as "paid, not fired yet" in the SAME write.
+-- Returns "new" (saved now), "done" (this receipt was handled before, or the
+-- buyer left and the action is held for their next visit) or false (not saved:
+-- nothing changed, Roblox retries the receipt later). Yields.
+function Economy.commitAction(player, purchaseId, actionId, hold)
+	if not player or type(purchaseId) ~= "string" or #purchaseId == 0 or #purchaseId > 80 then
+		return false
+	end
+	local data = playerData[player]
+	if not data then
+		return false
+	end
+	local deadline = os.clock() + 5
+	while not data.loaded and not data.loadFailed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not data.loaded or data.loadFailed or not getStore() then
+		return false
+	end
+	if data.committing[purchaseId] then
+		return false -- the first call is still saving it
+	end
+	if data.receipts[purchaseId] then
+		return "done"
+	end
+
+	sessionData[player] = data
+	data.committing[purchaseId] = true
+	data.receipts[purchaseId] = true
+	local entry = { id = purchaseId, action = actionId }
+	if hold then
+		table.insert(data.heldActions, entry)
+	end
+	local ok = saveNow(player, data, true)
+	data.committing[purchaseId] = nil
+	if not ok then
+		data.receipts[purchaseId] = nil
+		local index = table.find(data.heldActions, entry)
+		if index then
+			table.remove(data.heldActions, index)
+		end
+		return false
+	end
+	if playerData[player] ~= data and not hold then
+		Economy.holdAction(player, purchaseId, actionId)
+		return "done"
+	end
+	return "new"
+end
+
+-- Put a paid action (back) into the save, to fire later. Returns true when saved.
+function Economy.holdAction(player, purchaseId, actionId)
+	local data = playerData[player] or sessionData[player]
+	if not data then
+		return false
+	end
+	for _, entry in data.heldActions do
+		if entry.id == purchaseId then
+			return true
+		end
+	end
+	table.insert(data.heldActions, { id = purchaseId, action = actionId })
+	return saveNow(player, data, true)
+end
+
+-- Take one held action out of the save, right before it fires. Returns true
+-- only when the removal is saved, so it can never fire a second time. Yields.
+function Economy.takeHeldAction(player, purchaseId)
+	local data = playerData[player]
+	if not data or not data.loaded then
+		return false
+	end
+	sessionData[player] = data
+	for index, entry in data.heldActions do
+		if entry.id == purchaseId then
+			table.remove(data.heldActions, index)
+			if saveNow(player, data, true) then
+				return true
+			end
+			table.insert(data.heldActions, 1, entry)
+			return false
+		end
+	end
+	return false
+end
+
+-- Paid actions that still have to fire, oldest first. Read only.
+function Economy.getHeldActions(player)
+	local data = playerData[player]
+	return if data and data.loaded then data.heldActions else {}
+end
+
 -- The coin and quest part of the RoundState message for one player.
 function Economy.buildState(player)
 	local data = playerData[player]
@@ -5592,7 +6369,7 @@ return Economy
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="11">
+      <Item class="Script" referent="12">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -5737,7 +6514,7 @@ print("[SHOVE OFF!] Server ready. Phase 1: core fun loop.")
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">OrbService</string>
           <string name="Source"><![CDATA[--[[
@@ -5762,6 +6539,7 @@ print("[SHOVE OFF!] Server ready. Phase 1: core fun loop.")
 		OrbService.stop()
 		OrbService.clear()
 		OrbService.onRingDrop(ringIndex)
+		OrbService.onTileDrop(position)
 		OrbService.getSeekPoint(position, safeRadius)  -> Vector3 or nil (for bots)
 ]]
 
@@ -6108,25 +6886,38 @@ function OrbService.clear()
 	table.clear(orbs)
 end
 
+local function dropOrb(entry)
+	entry.dropped = true
+	entry.active = false
+	entry.respawnAt = 0
+	if entry.light.Parent then
+		entry.light.Enabled = false
+	end
+	if entry.emblem then
+		entry.emblem.Enabled = false
+	end
+	if entry.pedestal.Parent then
+		makeFall(entry.pedestal, 4)
+	end
+	if entry.orb.Parent then
+		makeFall(entry.orb, 4)
+	end
+end
+
 -- A ring crumbled: its pedestals and any orbs on it fall into the void.
 function OrbService.onRingDrop(ringIndex)
 	for _, entry in orbs do
 		if entry.ring == ringIndex and not entry.dropped then
-			entry.dropped = true
-			entry.active = false
-			entry.respawnAt = 0
-			if entry.light.Parent then
-				entry.light.Enabled = false
-			end
-			if entry.emblem then
-				entry.emblem.Enabled = false
-			end
-			if entry.pedestal.Parent then
-				makeFall(entry.pedestal, 4)
-			end
-			if entry.orb.Parent then
-				makeFall(entry.orb, 4)
-			end
+			dropOrb(entry)
+		end
+	end
+end
+
+-- A meteor broke one tile: the pedestal standing on it falls too.
+function OrbService.onTileDrop(position)
+	for _, entry in orbs do
+		if not entry.dropped and Vector3.new(entry.base.X - position.X, 0, entry.base.Z - position.Z).Magnitude < 3 then
+			dropOrb(entry)
 		end
 	end
 end
@@ -6155,7 +6946,7 @@ return OrbService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">RobuxService</string>
           <string name="Source"><![CDATA[--[[
@@ -6179,9 +6970,14 @@ return OrbService
 	    the coins and the receipt id in one DataStore record before this module
 	    returns PurchaseGranted. A receipt can never pay twice or get lost.
 
+	Chaos Actions (Developer Products):
+	  * Same prompt and the same ProcessReceipt. ActionService saves the receipt
+	    and then fires the effect, or holds it until it can do something.
+
 	ShopService calls:
 		RobuxService.promptBundle(player, bundleId)
 		RobuxService.promptCoinPack(player, packId)
+		RobuxService.promptAction(player, actionId)
 		RobuxService.getOwnedBundles(player) -> { [bundleId] = true }
 ]]
 
@@ -6190,6 +6986,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local Robux = Config.Robux or { Bundles = {}, CoinPacks = {} }
@@ -6202,6 +6999,8 @@ local ownedBundles = {} -- [Player] = { [bundleId] = true }
 local bundleById = {}
 local packById = {}
 local packByProductId = {}
+local actionById = {}
+local actionByProductId = {}
 
 for _, bundle in Robux.Bundles or {} do
 	bundleById[bundle.Id] = bundle
@@ -6210,6 +7009,13 @@ for _, pack in Robux.CoinPacks or {} do
 	packById[pack.Id] = pack
 	if pack.ProductId and pack.ProductId ~= 0 then
 		packByProductId[pack.ProductId] = pack
+	end
+end
+
+for _, action in Robux.Actions or {} do
+	actionById[action.Id] = action
+	if action.ProductId and action.ProductId ~= 0 then
+		actionByProductId[action.ProductId] = action
 	end
 end
 
@@ -6304,10 +7110,29 @@ function RobuxService.promptCoinPack(player, packId)
 	end)
 end
 
+function RobuxService.promptAction(player, actionId)
+	local action = actionById[actionId]
+	if not action or not action.ProductId or action.ProductId == 0 then
+		return
+	end
+	pcall(function()
+		MarketplaceService:PromptProductPurchase(player, action.ProductId)
+	end)
+end
+
 local function handleReceipt(receiptInfo)
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local action = actionByProductId[receiptInfo.ProductId]
+	if action then
+		-- Fires (or is held for) the buyer only: the player named on the receipt.
+		local ok, saved = pcall(ActionService.onReceipt, player, tostring(receiptInfo.PurchaseId), action.Id)
+		if not ok then
+			warn("[SHOVE OFF!] Action receipt failed: " .. tostring(saved))
+		end
+		return if ok and saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local pack = packByProductId[receiptInfo.ProductId]
 	if not pack then
@@ -6363,7 +7188,7 @@ return RobuxService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">RoundManager</string>
           <string name="Source"><![CDATA[--[[
@@ -6394,6 +7219,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local Arena = require(script.Parent:WaitForChild("Arena"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
+local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
@@ -6423,6 +7249,11 @@ local fighterByPlayer = {} -- [Player] = fighter
 -- Dead-player lobby state (server is the single source of truth)
 local lobbyModeByPlayer = {} -- [Player] = "lobby" | "spectate" (nil while alive in round)
 local lobbyPadCooldown = {} -- [Player] = os.clock() when pad can be triggered again
+-- Revive Now (Chaos Action)
+local reviving = {} -- [Player] = true while their new character is being placed
+local reviveReserved = {} -- [Player] = os.clock() time until which the round waits for them
+local activeSince = 0 -- os.clock() when the current round went active
+
 local lobbyDiedConns = {} -- [Player] = RBXScriptConnection while in lobby
 
 -- Forward declarations (these functions call each other)
@@ -6451,6 +7282,17 @@ local function sendFx(message)
 	if Remotes then
 		Remotes.GameFx:FireAllClients(message)
 	end
+end
+
+-- Is a revive on its way that the round must wait for?
+local function revivePending()
+	local now = os.clock()
+	for player, deadline in reviveReserved do
+		if player.Parent and now < deadline then
+			return true
+		end
+	end
+	return false
 end
 
 -- Tell every real player what is going on (the HUD listens to this).
@@ -6496,6 +7338,8 @@ broadcastState = function()
 			winnerName = winner and winner.name or nil,
 			winnerUserId = winner and winner.userId or nil,
 			suddenDeath = suddenDeath,
+			heldActions = ActionService.getHeldCounts(player),
+			canRevive = phase == "Active" and not reviving[player] and not (fighter and fighter.alive) and Arena.getReviveSpot() ~= nil,
 		})
 	end
 end
@@ -6532,6 +7376,8 @@ local function clearAllLobbyState()
 	end
 	table.clear(lobbyModeByPlayer)
 	table.clear(lobbyPadCooldown)
+	table.clear(reviving)
+	table.clear(reviveReserved)
 end
 
 -- Place an eliminated (or mid-round-joining) player into the cosmic lobby beside
@@ -6647,7 +7493,11 @@ local function toggleLobbySpectate(player)
 end
 
 -- Spawn a real player as a fighter on a start pad. Returns the fighter record.
-local function spawnPlayerFighter(player, padCFrame)
+-- stillWanted() is asked again after each wait; it stops a spawn that came too late.
+local function spawnPlayerFighter(player, padCFrame, stillWanted)
+	stillWanted = stillWanted or function()
+		return phase == "Intermission"
+	end
 	if not player.Parent then
 		return nil
 	end
@@ -6660,7 +7510,7 @@ local function spawnPlayerFighter(player, padCFrame)
 		return nil
 	end
 
-	if not player.Parent or phase ~= "Intermission" then
+	if not player.Parent or not stillWanted() then
 		return nil
 	end
 	local character = player.Character
@@ -6669,7 +7519,7 @@ local function spawnPlayerFighter(player, padCFrame)
 	end
 	local humanoid = character:WaitForChild("Humanoid", 5)
 	local root = character:WaitForChild("HumanoidRootPart", 5)
-	if not humanoid or not root or not player.Parent or phase ~= "Intermission" then
+	if not humanoid or not root or not player.Parent or not stillWanted() then
 		return nil
 	end
 
@@ -6705,6 +7555,74 @@ local function spawnPlayerFighter(player, padCFrame)
 		lastHitTime = 0,
 		spectating = false,
 	}
+end
+
+-- ============================================================================
+-- Revive Now (Chaos Action)
+-- ============================================================================
+
+local function canRevive(player)
+	local fighter = fighterByPlayer[player]
+	return phase == "Active"
+		and not suddenDeath
+		and not reviving[player]
+		and not (fighter and fighter.alive)
+		and Arena.getReviveSpot() ~= nil
+end
+
+-- Put a knocked-out player (or one who joined mid-round) back into the running
+-- round with a short shield. done(true) once they stand on the floor. Yields.
+local function revive(player, done)
+	local token = roundToken
+	local function stillWanted()
+		return phase == "Active" and roundToken == token and not suddenDeath
+	end
+	reviving[player] = true
+	reviveReserved[player] = os.clock() + Config.Actions.Revive.Timeout
+	clearLobbyDiedConn(player)
+	lobbyModeByPlayer[player] = nil
+
+	local fighter = fighterByPlayer[player]
+	local fresh = spawnPlayerFighter(player, Arena.getReviveSpot(), stillWanted)
+	local spot = Arena.getReviveSpot() -- again: the floor may have changed meanwhile
+	if roundToken ~= token then
+		done(false) -- a new round already took over this player
+		return
+	end
+	reviving[player] = nil
+	reviveReserved[player] = nil
+	if not fresh or not spot or not stillWanted() then
+		if player.Parent then
+			putInLobby(player, fighter, "lobby")
+		end
+		done(false)
+		return
+	end
+
+	fresh.character:PivotTo(spot)
+	if fighter then
+		-- Same fighter, new body: knockouts and placement of this round stay.
+		fighter.character, fighter.humanoid, fighter.root = fresh.character, fresh.humanoid, fresh.root
+		fighter.alive = true
+		fighter.spectating = false
+		fighter.ability = nil
+		fighter.lastHitBy = nil
+		fighter.lastHitTime = 0
+	else
+		fighter = fresh
+		table.insert(fighters, fighter)
+		fighterByPlayer[player] = fighter
+	end
+	local shieldTime = Config.Actions.Revive.ShieldTime
+	fighter.shieldUntil = os.clock() + shieldTime
+	local shield = Instance.new("ForceField")
+	shield.Name = "ReviveShield"
+	shield.Parent = fighter.character
+	Debris:AddItem(shield, shieldTime)
+	unfreezeFighter(fighter)
+	sendFx({ kind = "ActionFx", fx = "revive", position = spot.Position - Vector3.new(0, 4, 0), radius = 9 })
+	done(true)
+	broadcastState()
 end
 
 -- ============================================================================
@@ -6871,10 +7789,17 @@ eliminate = function(fighter, now)
 		-- Real players watch their fall for a moment (or immediately if dead), then go to the lobby.
 		local player = fighter.player
 		local token = roundToken
+		-- A Revive bought while still alive fires now. The round waits for it.
+		if player and player.Parent then
+			reviveReserved[player] = os.clock() + Config.Actions.Revive.Timeout
+			if not ActionService.armedRevive(player) then
+				reviveReserved[player] = nil
+			end
+		end
 		local humanoid = fighter.humanoid
 		local delaySec = if (not humanoid or not humanoid.Parent or humanoid.Health <= 0) then 0.25 else Config.Round.SpectateDelay
 		task.delay(delaySec, function()
-			if roundToken == token and not lobbyModeByPlayer[player] and player and player.Parent then
+			if roundToken == token and not fighter.alive and not reviving[player] and not lobbyModeByPlayer[player] and player and player.Parent then
 				putInLobby(player, fighter, "lobby")
 			end
 		end)
@@ -7075,7 +8000,8 @@ end
 local function enterActive()
 	phase = "Active"
 	suddenDeath = false
-	roundDeadline = os.clock() + Config.Round.MaxDuration
+	activeSince = os.clock()
+	roundDeadline = activeSince + Config.Round.MaxDuration
 
 	for _, fighter in fighters do
 		fighter.lastHitBy = nil
@@ -7125,6 +8051,35 @@ function RoundManager.init(remotes)
 			})
 		end,
 	})
+
+	ActionService.configure({
+		isActive = function()
+			return phase == "Active" and not suddenDeath
+		end,
+		roundAge = function()
+			return os.clock() - activeSince
+		end,
+		roundToken = function()
+			return roundToken
+		end,
+		getFighters = function()
+			return fighters
+		end,
+		getFighter = function(player)
+			return fighterByPlayer[player]
+		end,
+		countAlive = countAlive,
+		sendFx = sendFx,
+		sendFxTo = function(player, message)
+			Remotes.GameFx:FireClient(player, message)
+		end,
+		canRevive = canRevive,
+		revive = revive,
+		onReviveSettled = function(player)
+			reviveReserved[player] = nil
+		end,
+	})
+	Arena.onTileDrop = OrbService.onTileDrop
 
 	-- Crumble events -> HUD sounds and shake.
 	Arena.onWarning = function(ringIndex, warningTime)
@@ -7222,6 +8177,7 @@ function RoundManager.start()
 	BattlePass.start()
 	ShopService.start()
 	RobuxService.start()
+	ActionService.start()
 
 	-- A player who joins while a round is already being set up or played is too
 	-- late for that round, so they only watch it. They have no character for
@@ -7260,6 +8216,8 @@ function RoundManager.start()
 		clearLobbyDiedConn(player)
 		lobbyModeByPlayer[player] = nil
 		lobbyPadCooldown[player] = nil
+		reviving[player] = nil
+		reviveReserved[player] = nil
 		local fighter = fighterByPlayer[player]
 		if fighter then
 			fighter.player = nil
@@ -7327,7 +8285,7 @@ function RoundManager.start()
 			end
 		end
 
-		if countAlive() <= 1 then
+		if countAlive() <= 1 and not revivePending() then
 			safeCall(finishRound, "finishRound")
 		end
 	end)
@@ -7402,7 +8360,7 @@ return RoundManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[--[[
@@ -7415,6 +8373,7 @@ return RoundManager
 	  * ShopAction:FireServer("unequip", itemType) -- clear the equipped cosmetic for one Type
 	  * ShopAction:FireServer("buyBundle", id)     -- open the GamePass prompt for a bundle
 	  * ShopAction:FireServer("buyCoins", id)      -- open the Developer Product prompt for a coin pack
+	  * ShopAction:FireServer("buyAction", id)     -- open the Developer Product prompt for a Chaos Action
 	  * ShopAction:FireServer("refresh")           -- send current ShopState
 
 	Owned shop item IDs live in Economy's DataStore record (shopOwned), Battle Pass
@@ -7646,6 +8605,11 @@ function ShopService.init(remotes)
 				if type(arg) == "string" then
 					pcall(RobuxService.promptCoinPack, player, arg)
 				end
+			elseif action == "buyAction" then
+				-- Only opens the Roblox prompt. The effect runs from the paid receipt.
+				if type(arg) == "string" then
+					pcall(RobuxService.promptAction, player, arg)
+				end
 			elseif action == "refresh" then
 				sendState(player)
 			end
@@ -7680,7 +8644,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">ShoveService</string>
           <string name="Source"><![CDATA[--[[
@@ -7704,7 +8668,7 @@ return ShopService
 		ShoveService.findTargets(fighters, origin, forward, params, exclude)
 		ShoveService.credit(attacker, target, now)
 		ShoveService.cancel(fighter)
-		ShoveService.isTargetable(fighter) / isStunned(fighter) / flatDirection(v, fallback)
+		ShoveService.isTargetable(fighter) / canBeHit(fighter) / isStunned(fighter) / flatDirection(v, fallback)
 		ShoveService.createRing / createBlast / createBeam / createForwardRing
 		ShoveService.reset() / getCooldownLeft(fighter)
 
@@ -7770,6 +8734,11 @@ function ShoveService.isTargetable(fighter)
 		return false
 	end
 	return humanoid.Health > 0
+end
+
+-- Can this fighter be knocked right now? (A freshly revived player has a short shield.)
+function ShoveService.canBeHit(fighter)
+	return ShoveService.isTargetable(fighter) and os.clock() >= (fighter.shieldUntil or 0)
 end
 
 -- Is this fighter in the middle of being launched (stunned / mid-ability)?
@@ -7998,7 +8967,7 @@ function ShoveService.findTargets(fighters, origin, forward, params, exclude)
 
 	local hits = {}
 	for _, target in fighters do
-		if target ~= exclude and ShoveService.isTargetable(target) then
+		if target ~= exclude and ShoveService.canBeHit(target) then
 			local offset = target.root.Position - origin
 			local flat = Vector3.new(offset.X, 0, offset.Z)
 			local distance = flat.Magnitude
@@ -8076,25 +9045,370 @@ return ShoveService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="17">
+  <Item class="SoundService" referent="18">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="18">
+  <Item class="StarterPlayer" referent="19">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="19">
+    <Item class="StarterPlayerScripts" referent="20">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="20">
+      <Item class="Folder" referent="21">
         <Properties>
           <string name="Name">KnockoutBR</string>
         </Properties>
-        <Item class="ModuleScript" referent="21">
+        <Item class="LocalScript" referent="22">
+          <Properties>
+            <string name="Name">ActionFx</string>
+            <string name="Source"><![CDATA[--[[
+	SHOVE OFF! - ActionFx (LocalScript)
+	Location: StarterPlayer.StarterPlayerScripts.KnockoutBR.ActionFx
+
+	Everything you see and hear from the Chaos Actions (Config.Robux.Actions):
+	  * the server-wide banner, for example "Ana triggered METEOR SHOWER!"
+	  * the small REVIVE quick-buy button above the spectate bar
+	  * the effects: nuke blast, meteors with their warning rings, the tornado
+
+	Drawing only. ActionService on the server decides what fires, who gets hit and
+	which tiles break; this script can only ask for the Roblox purchase prompt.
+]]
+
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
+local ClientFx = require(script.Parent:WaitForChild("ClientFx"))
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local hud = player:WaitForChild("PlayerGui"):WaitForChild("KnockoutHUD")
+local spectateBar = hud:WaitForChild("SpectateBar")
+
+local defs = {}
+for _, def in Config.Robux.Actions do
+	defs[def.Id] = def
+end
+
+-- ============================================================================
+-- Banner
+-- ============================================================================
+
+local banner = Instance.new("TextLabel")
+banner.Name = "ActionBanner"
+banner.AnchorPoint = Vector2.new(0.5, 0)
+banner.BackgroundColor3 = Color3.fromRGB(18, 14, 34)
+banner.BackgroundTransparency = 0.12
+banner.BorderSizePixel = 0
+banner.Font = Enum.Font.FredokaOne
+banner.TextColor3 = Color3.new(1, 1, 1)
+banner.TextScaled = true
+banner.Visible = false
+banner.ZIndex = 40 -- over an open panel too
+banner.Parent = hud
+local bannerCorner = Instance.new("UICorner")
+bannerCorner.CornerRadius = UDim.new(0.5, 0)
+bannerCorner.Parent = banner
+local bannerStroke = Instance.new("UIStroke")
+bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+bannerStroke.Thickness = 2
+bannerStroke.Parent = banner
+local bannerPad = Instance.new("UIPadding")
+bannerPad.PaddingLeft = UDim.new(0, 14)
+bannerPad.PaddingRight = UDim.new(0, 14)
+bannerPad.PaddingTop = UDim.new(0, 5)
+bannerPad.PaddingBottom = UDim.new(0, 5)
+bannerPad.Parent = banner
+
+local bannerToken = 0
+local function showBanner(text, color, duration)
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local compact = viewport.Y < 450 or viewport.X < 900 -- same rule as the HUD
+	banner.Position = UDim2.new(0.5, 0, 0, if compact then 116 else 158)
+	banner.Size = if compact then UDim2.fromOffset(330, 30) else UDim2.fromOffset(560, 46)
+	banner.Text = text
+	bannerStroke.Color = color
+	banner.Visible = true
+	bannerToken += 1
+	local token = bannerToken
+	task.delay(duration, function()
+		if bannerToken == token then
+			banner.Visible = false
+		end
+	end)
+end
+
+-- ============================================================================
+-- Quick-buy: Revive Now, while you are out of a running round
+-- ============================================================================
+
+local reviveDef = defs.revive
+local reviveButton = Instance.new("TextButton")
+reviveButton.Name = "QuickReviveButton"
+reviveButton.AnchorPoint = Vector2.new(0.5, 1)
+reviveButton.Position = UDim2.new(0.5, 0, 0, -5)
+reviveButton.Size = UDim2.fromOffset(150, 28)
+reviveButton.BackgroundColor3 = Color3.fromRGB(0, 158, 84)
+reviveButton.BorderSizePixel = 0
+reviveButton.Font = Enum.Font.GothamBlack
+reviveButton.Text = string.format("REVIVE  •  %d R$", reviveDef.RobuxPrice)
+reviveButton.TextColor3 = Color3.new(1, 1, 1)
+reviveButton.TextSize = 13
+reviveButton.Visible = false
+reviveButton.Parent = spectateBar -- shows and hides with the spectate bar
+local reviveCorner = Instance.new("UICorner")
+reviveCorner.CornerRadius = UDim.new(0.5, 0)
+reviveCorner.Parent = reviveButton
+
+reviveButton.Activated:Connect(function()
+	remotes.ShopAction:FireServer("buyAction", "revive")
+end)
+
+remotes:WaitForChild("RoundState").OnClientEvent:Connect(function(info)
+	local held = info.heldActions and info.heldActions.revive
+	reviveButton.Visible = info.canRevive == true and not held and reviveDef.ProductId ~= 0
+end)
+
+-- ============================================================================
+-- World effects
+-- ============================================================================
+
+local function newPart(name, shape, size, cframe, color, transparency, material)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Shape = shape
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Size = size
+	part.CFrame = cframe
+	part.Color = color
+	part.Transparency = transparency
+	part.Material = material or Enum.Material.Neon
+	part.Parent = Workspace
+	return part
+end
+
+-- A flat disc on the floor. Cylinders lie along X, so turn it upright.
+local function newDisc(name, position, radius, color, transparency)
+	return newPart(
+		name,
+		Enum.PartType.Cylinder,
+		Vector3.new(0.15, radius * 2, radius * 2),
+		CFrame.new(position + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		color,
+		transparency
+	)
+end
+
+local function play(part, duration, goal, style)
+	TweenService:Create(part, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+	Debris:AddItem(part, duration + 0.05)
+end
+
+-- Shake harder when it happens close to you.
+local function shakeNear(position, strength, duration)
+	local camera = Workspace.CurrentCamera
+	local distance = (camera.CFrame.Position - position).Magnitude
+	ClientFx.shake(strength * math.clamp(1 - distance / 220, 0.25, 1), duration)
+end
+
+local function burst(position, color, count, speed, size)
+	local holder = newPart("ActionBurst", Enum.PartType.Ball, Vector3.one, CFrame.new(position), color, 1)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	emitter.Size = NumberSequence.new(size, 0)
+	emitter.Lifetime = NumberRange.new(0.5, 1)
+	emitter.Speed = NumberRange.new(speed * 0.5, speed)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.LightEmission = 0.8
+	emitter.Drag = 2
+	emitter.Rate = 0
+	emitter.Parent = holder
+	emitter:Emit(count)
+	Debris:AddItem(holder, 1.2)
+end
+
+local worldFx = {}
+
+function worldFx.nuke(message)
+	local color = defs.nuke.Color
+	local floor = Vector3.new(message.position.X, Config.Arena.Center.Y, message.position.Z)
+	for i, tint in { Color3.new(1, 1, 1), color, Color3.fromRGB(255, 120, 40) } do
+		task.delay((i - 1) * 0.07, function()
+			local ring = newDisc("NukeRing", floor + Vector3.new(0, i * 0.1, 0), 3, tint, 0.25)
+			play(ring, 0.55, { Size = Vector3.new(0.15, message.radius * 2, message.radius * 2), Transparency = 1 })
+		end)
+	end
+	local ball = newPart("NukeBall", Enum.PartType.Ball, Vector3.one * 4, CFrame.new(message.position), color, 0.1)
+	play(ball, 0.5, { Size = Vector3.one * message.radius * 1.1, Transparency = 1 })
+	burst(message.position, color, 60, 70, 3)
+	ClientFx.play("Slam", 1.0, 0.7)
+	shakeNear(message.position, 2, 0.6)
+end
+
+function worldFx.meteor(message)
+	local color = defs.meteor.Color
+	local spot, warn = message.position, message.warn
+	-- Fair warning first: a dark shadow that fills up inside a bright ring.
+	local edge = newDisc("MeteorRing", spot, message.radius, Color3.fromRGB(255, 60, 40), 0.35)
+	local shadow = newDisc("MeteorShadow", spot + Vector3.new(0, 0.08, 0), message.radius - 1, Color3.fromRGB(15, 5, 10), 0.35)
+	shadow.Material = Enum.Material.SmoothPlastic
+	local core = newDisc("MeteorCore", spot + Vector3.new(0, 0.16, 0), 0.5, color, 0.2)
+	TweenService:Create(core, TweenInfo.new(warn, Enum.EasingStyle.Linear), { Size = Vector3.new(0.15, message.radius * 2 - 3, message.radius * 2 - 3) }):Play()
+
+	local drop = Vector3.new(22, 85, 14)
+	local rock = newPart("Meteor", Enum.PartType.Ball, Vector3.one * 7, CFrame.new(spot + drop), Color3.fromRGB(95, 45, 35), 0, Enum.Material.Slate)
+	local fire = Instance.new("ParticleEmitter")
+	fire.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), color)
+	fire.Size = NumberSequence.new(6, 0)
+	fire.Lifetime = NumberRange.new(0.35, 0.5)
+	fire.Speed = NumberRange.new(2, 6)
+	fire.LightEmission = 1
+	fire.Rate = 70
+	fire.Parent = rock
+	TweenService:Create(rock, TweenInfo.new(warn, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = spot }):Play()
+	ClientFx.play("Fall", 0.5, 1.3)
+
+	task.wait(warn)
+	for _, part in { edge, shadow, core, rock } do
+		part:Destroy()
+	end
+	local ring = newDisc("MeteorBlast", spot, 2, color, 0.1)
+	play(ring, 0.4, { Size = Vector3.new(0.15, message.radius * 3, message.radius * 3), Transparency = 1 })
+	burst(spot + Vector3.new(0, 2, 0), color, 35, 45, 2.5)
+	ClientFx.play("Drop", 0.9, 1.1)
+	shakeNear(spot, 1.1, 0.35)
+end
+
+function worldFx.tornado(message)
+	local color = defs.tornado.Color
+	local path, radius = message.path, message.radius
+	local offsetAt = Config.Actions.tornadoOffset
+	local center = Config.Arena.Center
+	local white = Color3.new(1, 1, 1)
+
+	-- A funnel of see-through discs, each a little wider and wobbling on its own,
+	-- with bright streaks running around it.
+	local model = Instance.new("Model")
+	model.Name = "MegaTornado"
+	local layers, streaks = {}, {}
+	local LAYERS = 12
+	for i = 1, LAYERS do
+		local r = radius * (0.35 + 1.05 * (i - 1) / (LAYERS - 1))
+		local disc = newPart("Layer", Enum.PartType.Cylinder, Vector3.new(4.6, r * 2, r * 2), CFrame.new(), color:Lerp(white, i / LAYERS * 0.4), 0.45 + 0.3 * i / LAYERS)
+		disc.Parent = model
+		layers[i] = disc
+		for s = 1, 2 do
+			local streak = newPart("Streak", Enum.PartType.Block, Vector3.new(r * 1.1, 0.9, 0.6), CFrame.new(), white, 0.15)
+			streak.Parent = model
+			table.insert(streaks, { part = streak, height = (i - 0.5) * 4, radius = r, phase = s * math.pi + i * 0.7 })
+		end
+	end
+	-- Dust kicked up where it touches the floor.
+	local dust = Instance.new("ParticleEmitter")
+	dust.Color = ColorSequence.new(white, color)
+	dust.Size = NumberSequence.new(3, 8)
+	dust.Transparency = NumberSequence.new(0.35, 1)
+	dust.Lifetime = NumberRange.new(0.5, 0.9)
+	dust.Speed = NumberRange.new(14, 26)
+	dust.SpreadAngle = Vector2.new(180, 180)
+	dust.Rate = 60
+	dust.Parent = layers[1]
+	local marker = newDisc("TornadoShadow", center, radius, Color3.fromRGB(10, 25, 30), 0.45)
+	marker.Material = Enum.Material.SmoothPlastic
+	marker.Parent = model
+	model.Parent = Workspace
+	ClientFx.play("Tornado", 1.0, 0.7)
+
+	local startedAt = os.clock()
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - startedAt
+		-- The round ended or the path is done: shrink away.
+		local state = Workspace:FindFirstChild("KnockoutBR")
+		if t >= path.duration or (state and state:FindFirstChild("Podium")) then
+			connection:Disconnect()
+			dust.Enabled = false
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					TweenService:Create(part, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+				end
+			end
+			Debris:AddItem(model, 0.45)
+			return
+		end
+		local eye = center + offsetAt(path, t)
+		marker.CFrame = CFrame.new(eye + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		for i, disc in layers do
+			local wobble = Vector3.new(math.cos(t * 5 + i * 0.6), 0, math.sin(t * 5 + i * 0.6)) * (i * 0.25)
+			disc.CFrame = CFrame.new(eye + wobble + Vector3.new(0, (i - 0.5) * 4, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		end
+		for _, streak in streaks do
+			local a = streak.phase + t * 11
+			local out = Vector3.new(math.cos(a), 0, math.sin(a))
+			local position = eye + out * streak.radius + Vector3.new(0, streak.height, 0)
+			streak.part.CFrame = CFrame.lookAt(position, position + out)
+		end
+	end)
+	for i = 1, 3 do
+		task.delay(i * path.duration / 4, function()
+			ClientFx.play("Tornado", 0.8, 0.75)
+			shakeNear(center + offsetAt(path, i * path.duration / 4), 0.8, 0.5)
+		end)
+	end
+end
+
+function worldFx.revive(message)
+	local color = defs.revive.Color
+	local ring = newDisc("ReviveRing", message.position, 1, color, 0.1)
+	play(ring, 0.6, { Size = Vector3.new(0.15, message.radius * 2, message.radius * 2), Transparency = 1 })
+	local beam = newPart("ReviveBeam", Enum.PartType.Cylinder, Vector3.new(60, 6, 6), CFrame.new(message.position + Vector3.new(0, 30, 0)) * CFrame.Angles(0, 0, math.rad(90)), color, 0.35)
+	play(beam, 0.8, { Size = Vector3.new(60, 0.2, 0.2), Transparency = 1 })
+	burst(message.position + Vector3.new(0, 3, 0), color, 30, 25, 1.8)
+end
+
+-- ============================================================================
+-- Messages from the server
+-- ============================================================================
+
+remotes:WaitForChild("GameFx").OnClientEvent:Connect(function(message)
+	if type(message) ~= "table" then
+		return
+	end
+	if message.kind == "Action" then
+		local def = defs[message.action]
+		if not def then
+			return
+		end
+		if message.userId == player.UserId then
+			hud.ShopPanel.Visible = false -- you bought it: now watch it
+		end
+		showBanner(tostring(message.name) .. " triggered " .. message.label .. "!", def.Color, 2.6)
+		ClientFx.play("Victory", 0.45, 1.25)
+	elseif message.kind == "ActionHeld" then
+		local def = defs[message.action]
+		showBanner(message.text, if def then def.Color else Color3.new(1, 1, 1), 3)
+		ClientFx.play("Orb", 0.8, 0.9)
+	elseif message.kind == "ActionFx" and worldFx[message.fx] then
+		worldFx[message.fx](message)
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">ClientFx</string>
             <string name="Source"><![CDATA[--[[
@@ -8344,7 +9658,7 @@ return ClientFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="22">
+        <Item class="LocalScript" referent="24">
           <Properties>
             <string name="Name">CosmeticFx</string>
             <string name="Source"><![CDATA[--[[
@@ -9283,7 +10597,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="23">
+        <Item class="LocalScript" referent="25">
           <Properties>
             <string name="Name">DashGuard</string>
             <string name="Source"><![CDATA[--[[
@@ -9356,7 +10670,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="24">
+        <Item class="LocalScript" referent="26">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[--[[
@@ -10477,6 +11791,12 @@ UI.TileColors = {
 	-- Coin packs (Buy Coins tab): big coin tiles, one colour each.
 	coins_300 = { Color3.fromRGB(250, 190, 50), "coin", "300" },
 	coins_800 = { Color3.fromRGB(60, 200, 200), "coin", "800" },
+	-- Chaos Actions (Config.Robux.Actions)
+	action_revive = { Color3.fromRGB(40, 185, 105), "plus" },
+	action_nuke = { Color3.fromRGB(245, 175, 30), "starburst" },
+	action_meteor = { Color3.fromRGB(240, 90, 35), "meteor" },
+	action_tornado = { Color3.fromRGB(30, 165, 150), "funnel" },
+	action_collapse = { Color3.fromRGB(220, 55, 75), "ringbreak" },
 	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
@@ -10704,6 +12024,28 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(28, 28, 0.5, 0.5, 0, white, 14)
 		s(19, 19, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 10)
 		s(7, 7, 0.82, 0.26, 45, white, 1)
+	elseif glyph == "plus" then
+		s(8, 26, 0.5, 0.5, 0, white, 2)
+		s(26, 8, 0.5, 0.5, 0, white, 2)
+	elseif glyph == "meteor" then
+		-- Rock falling down-left with three fire streaks behind it
+		s(4, 16, 0.62, 0.28, 42, white, 2)
+		s(4, 20, 0.74, 0.44, 42, white, 2)
+		s(4, 12, 0.44, 0.24, 42, white, 2)
+		s(18, 18, 0.38, 0.62, 0, white, 9)
+		s(5, 5, 0.34, 0.58, 0, tint, 3)
+	elseif glyph == "funnel" then
+		-- Tornado: bars that get narrower toward the ground
+		for i, w in { 28, 23, 17, 11, 6 } do
+			s(w, 4, 0.5 + (i % 2) * 0.05, 0.08 + i * 0.15, 0, white, 2)
+		end
+	elseif glyph == "ringbreak" then
+		-- Outer ring with a piece breaking off
+		s(30, 30, 0.5, 0.5, 0, white, 15)
+		s(21, 21, 0.5, 0.5, 0, tint, 11)
+		s(9, 9, 0.5, 0.5, 0, white, 5)
+		s(4, 14, 0.8, 0.22, 45, tint, 0)
+		s(4, 14, 0.2, 0.78, 45, tint, 0)
 	elseif glyph == "diamond" then
 		s(20, 20, 0.5, 0.5, 45, white, 3)
 		s(10, 10, 0.5, 0.5, 45, tint, 2)
@@ -11318,11 +12660,12 @@ addCorner(shopButton, 0.5)
 layoutHud()
 
 shopPanel = makeRbxPanel("ShopPanel", "Shop", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabCosmetics", "Cosmetics", 100, 82)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 186, 56)
-local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 246, 68)
-local shopTabPass = makeRbxTab(shopPanel, "TabPass", "Pass", 318, 52)
-local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 374, 82)
+local shopTabShop = makeRbxTab(shopPanel, "TabCosmetics", "Cosmetics", 66, 82)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 152, 52)
+local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 208, 66)
+local shopTabPass = makeRbxTab(shopPanel, "TabPass", "Pass", 278, 46)
+local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 328, 80)
+UI.TabActions = makeRbxTab(shopPanel, "TabActions", "Actions", 412, 66)
 local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
 local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
@@ -11547,6 +12890,59 @@ packsScroll.ZIndex = 21
 packsScroll.Parent = shopPanel
 makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coins stay in your saved total.")
 
+-- Actions tab content (repeatable Chaos Actions: one compact row each)
+UI.ActionsScroll = packsScroll:Clone()
+UI.ActionsScroll.Name = "ActionItems"
+UI.ActionsScroll.Parent = shopPanel
+makeHowToGetLine("Actions", "Fires as soon as you buy it. Buy again any time. If it cannot fire yet, it is saved and fires by itself.")
+UI.ActionRows = {}
+for index, action in ROBUX.Actions or {} do
+	local card = Instance.new("Frame")
+	card.Name = "Action_" .. tostring(action.Id)
+	card.Position = UDim2.fromOffset(0, (index - 1) * 58)
+	card.Size = UDim2.new(1, -8, 0, 52)
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = UI.ActionsScroll
+	addPixelCorner(card, 10)
+	addLightStroke(card, 0.5, 1, action.Color)
+
+	buildRewardIcon(card, { Id = "action_" .. action.Id }, UDim2.fromOffset(30, 26))
+
+	local nameLbl = newLabel(card, "ActionName", action.Title, 15, UI.Text, UDim2.fromOffset(60, 7), UDim2.new(1, -196, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.FontBold
+	nameLbl.ZIndex = 23
+	local infoLbl = newLabel(card, "ActionInfo", action.Info, 12, UI.TextSoft, UDim2.fromOffset(60, 27), UDim2.new(1, -196, 0, 17), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	infoLbl.Font = UI.Font
+	infoLbl.ZIndex = 23
+
+	local btn = makeActionButton(card, "ActionButton", 14)
+	btn.AnchorPoint = Vector2.new(1, 0.5)
+	btn.Position = UDim2.new(1, -10, 0.5, 0)
+	btn.Size = UDim2.fromOffset(112, 34)
+	btn.Activated:Connect(function()
+		if btn:GetAttribute("State") == "premium" then
+			shopAction:FireServer("buyAction", action.Id) -- opens the Roblox prompt, nothing else
+		end
+	end)
+	if not action.ProductId or action.ProductId == 0 then
+		setTrackButton(btn, "Coming soon", "locked")
+	else
+		setTrackButton(btn, tostring(action.RobuxPrice) .. " Robux", "premium")
+	end
+	UI.ActionRows[index] = { action = action, info = infoLbl }
+end
+
+-- Paid actions that wait for their moment show that on their row.
+function UI.showHeldActions(held)
+	for _, row in UI.ActionRows do
+		local count = held and held[row.action.Id] or 0
+		row.info.Text = if count > 0 then string.format("SAVED x%d: fires by itself", count) else row.action.Info
+		row.info.TextColor3 = if count > 0 then UI.Gold else UI.TextSoft
+	end
+end
+
 local bundleRows = {}
 for index, bundle in ROBUX.Bundles or {} do
 	local card = Instance.new("Frame")
@@ -11672,6 +13068,7 @@ local shopPages = {
 	Bundles = bundlesScroll,
 	Pass = shopPassPage,
 	["Buy Coins"] = packsScroll,
+	Actions = UI.ActionsScroll,
 }
 
 local function setShopTab(tabName)
@@ -11686,6 +13083,7 @@ local function setShopTab(tabName)
 	setTabActive(shopTabBundles, tabName == "Bundles", SHOP_THEME)
 	setTabActive(shopTabPass, tabName == "Pass", SHOP_THEME)
 	setTabActive(shopTabBuyCoins, tabName == "Buy Coins", SHOP_THEME)
+	setTabActive(UI.TabActions, tabName == "Actions", SHOP_THEME)
 	if tabName == "Bundles" or tabName == "Buy Coins" then
 		refreshRobuxPages()
 	elseif tabName == "Pass" then
@@ -11708,6 +13106,9 @@ shopTabPass.Activated:Connect(function()
 end)
 shopTabBuyCoins.Activated:Connect(function()
 	setShopTab("Buy Coins")
+end)
+UI.TabActions.Activated:Connect(function()
+	setShopTab("Actions")
 end)
 
 local cosmeticTypeOrder = {
@@ -12741,6 +14142,7 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 
 	-- Coins (session total, this round) and quest progress
 	refreshRewards(info)
+	UI.showHeldActions(info.heldActions)
 
 	if info.state == "Active" then
 		local seconds = math.max(0, math.ceil(info.timeLeft))
@@ -13185,7 +14587,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="25">
+        <Item class="LocalScript" referent="27">
           <Properties>
             <string name="Name">PoseClient</string>
             <string name="Source"><![CDATA[--[[
@@ -13509,7 +14911,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="26">
+  <Item class="Workspace" referent="28">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

@@ -1116,6 +1116,12 @@ UI.TileColors = {
 	-- Coin packs (Buy Coins tab): big coin tiles, one colour each.
 	coins_300 = { Color3.fromRGB(250, 190, 50), "coin", "300" },
 	coins_800 = { Color3.fromRGB(60, 200, 200), "coin", "800" },
+	-- Chaos Actions (Config.Robux.Actions)
+	action_revive = { Color3.fromRGB(40, 185, 105), "plus" },
+	action_nuke = { Color3.fromRGB(245, 175, 30), "starburst" },
+	action_meteor = { Color3.fromRGB(240, 90, 35), "meteor" },
+	action_tornado = { Color3.fromRGB(30, 165, 150), "funnel" },
+	action_collapse = { Color3.fromRGB(220, 55, 75), "ringbreak" },
 	coins_2000 = { Color3.fromRGB(170, 110, 240), "coin", "2000" },
 	-- Coin grants: coin ring + the amount, a different colour for each grant.
 	coins_25 = { Color3.fromRGB(255, 176, 32), "coin", "25" },
@@ -1343,6 +1349,28 @@ local function drawGlyph(badge, glyph, tint, dark, white, text)
 		s(28, 28, 0.5, 0.5, 0, white, 14)
 		s(19, 19, 0.5, 0.5, 0, Color3.fromRGB(16, 10, 34), 10)
 		s(7, 7, 0.82, 0.26, 45, white, 1)
+	elseif glyph == "plus" then
+		s(8, 26, 0.5, 0.5, 0, white, 2)
+		s(26, 8, 0.5, 0.5, 0, white, 2)
+	elseif glyph == "meteor" then
+		-- Rock falling down-left with three fire streaks behind it
+		s(4, 16, 0.62, 0.28, 42, white, 2)
+		s(4, 20, 0.74, 0.44, 42, white, 2)
+		s(4, 12, 0.44, 0.24, 42, white, 2)
+		s(18, 18, 0.38, 0.62, 0, white, 9)
+		s(5, 5, 0.34, 0.58, 0, tint, 3)
+	elseif glyph == "funnel" then
+		-- Tornado: bars that get narrower toward the ground
+		for i, w in { 28, 23, 17, 11, 6 } do
+			s(w, 4, 0.5 + (i % 2) * 0.05, 0.08 + i * 0.15, 0, white, 2)
+		end
+	elseif glyph == "ringbreak" then
+		-- Outer ring with a piece breaking off
+		s(30, 30, 0.5, 0.5, 0, white, 15)
+		s(21, 21, 0.5, 0.5, 0, tint, 11)
+		s(9, 9, 0.5, 0.5, 0, white, 5)
+		s(4, 14, 0.8, 0.22, 45, tint, 0)
+		s(4, 14, 0.2, 0.78, 45, tint, 0)
 	elseif glyph == "diamond" then
 		s(20, 20, 0.5, 0.5, 45, white, 3)
 		s(10, 10, 0.5, 0.5, 45, tint, 2)
@@ -1957,11 +1985,12 @@ addCorner(shopButton, 0.5)
 layoutHud()
 
 shopPanel = makeRbxPanel("ShopPanel", "Shop", SHOP_THEME)
-local shopTabShop = makeRbxTab(shopPanel, "TabCosmetics", "Cosmetics", 100, 82)
-local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 186, 56)
-local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 246, 68)
-local shopTabPass = makeRbxTab(shopPanel, "TabPass", "Pass", 318, 52)
-local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 374, 82)
+local shopTabShop = makeRbxTab(shopPanel, "TabCosmetics", "Cosmetics", 66, 82)
+local shopTabEquip = makeRbxTab(shopPanel, "TabEquip", "Equip", 152, 52)
+local shopTabBundles = makeRbxTab(shopPanel, "TabBundles", "Bundles", 208, 66)
+local shopTabPass = makeRbxTab(shopPanel, "TabPass", "Pass", 278, 46)
+local shopTabBuyCoins = makeRbxTab(shopPanel, "TabBuyCoins", "Buy Coins", 328, 80)
+UI.TabActions = makeRbxTab(shopPanel, "TabActions", "Actions", 412, 66)
 local shopClose = makeRbxClose(shopPanel, "ShopClose")
 
 local shopCoinsLabel = makeHeaderPill(shopPanel, "ShopCoins", 126, SHOP_THEME)
@@ -2186,6 +2215,59 @@ packsScroll.ZIndex = 21
 packsScroll.Parent = shopPanel
 makeHowToGetLine("Buy Coins", "How to get: Robux. Repeatable coin packs; the coins stay in your saved total.")
 
+-- Actions tab content (repeatable Chaos Actions: one compact row each)
+UI.ActionsScroll = packsScroll:Clone()
+UI.ActionsScroll.Name = "ActionItems"
+UI.ActionsScroll.Parent = shopPanel
+makeHowToGetLine("Actions", "Fires as soon as you buy it. Buy again any time. If it cannot fire yet, it is saved and fires by itself.")
+UI.ActionRows = {}
+for index, action in ROBUX.Actions or {} do
+	local card = Instance.new("Frame")
+	card.Name = "Action_" .. tostring(action.Id)
+	card.Position = UDim2.fromOffset(0, (index - 1) * 58)
+	card.Size = UDim2.new(1, -8, 0, 52)
+	card.BackgroundColor3 = UI.Card
+	card.BorderSizePixel = 0
+	card.ZIndex = 22
+	card.Parent = UI.ActionsScroll
+	addPixelCorner(card, 10)
+	addLightStroke(card, 0.5, 1, action.Color)
+
+	buildRewardIcon(card, { Id = "action_" .. action.Id }, UDim2.fromOffset(30, 26))
+
+	local nameLbl = newLabel(card, "ActionName", action.Title, 15, UI.Text, UDim2.fromOffset(60, 7), UDim2.new(1, -196, 0, 20), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	nameLbl.Font = UI.FontBold
+	nameLbl.ZIndex = 23
+	local infoLbl = newLabel(card, "ActionInfo", action.Info, 12, UI.TextSoft, UDim2.fromOffset(60, 27), UDim2.new(1, -196, 0, 17), Vector2.new(0, 0), Enum.TextXAlignment.Left)
+	infoLbl.Font = UI.Font
+	infoLbl.ZIndex = 23
+
+	local btn = makeActionButton(card, "ActionButton", 14)
+	btn.AnchorPoint = Vector2.new(1, 0.5)
+	btn.Position = UDim2.new(1, -10, 0.5, 0)
+	btn.Size = UDim2.fromOffset(112, 34)
+	btn.Activated:Connect(function()
+		if btn:GetAttribute("State") == "premium" then
+			shopAction:FireServer("buyAction", action.Id) -- opens the Roblox prompt, nothing else
+		end
+	end)
+	if not action.ProductId or action.ProductId == 0 then
+		setTrackButton(btn, "Coming soon", "locked")
+	else
+		setTrackButton(btn, tostring(action.RobuxPrice) .. " Robux", "premium")
+	end
+	UI.ActionRows[index] = { action = action, info = infoLbl }
+end
+
+-- Paid actions that wait for their moment show that on their row.
+function UI.showHeldActions(held)
+	for _, row in UI.ActionRows do
+		local count = held and held[row.action.Id] or 0
+		row.info.Text = if count > 0 then string.format("SAVED x%d: fires by itself", count) else row.action.Info
+		row.info.TextColor3 = if count > 0 then UI.Gold else UI.TextSoft
+	end
+end
+
 local bundleRows = {}
 for index, bundle in ROBUX.Bundles or {} do
 	local card = Instance.new("Frame")
@@ -2311,6 +2393,7 @@ local shopPages = {
 	Bundles = bundlesScroll,
 	Pass = shopPassPage,
 	["Buy Coins"] = packsScroll,
+	Actions = UI.ActionsScroll,
 }
 
 local function setShopTab(tabName)
@@ -2325,6 +2408,7 @@ local function setShopTab(tabName)
 	setTabActive(shopTabBundles, tabName == "Bundles", SHOP_THEME)
 	setTabActive(shopTabPass, tabName == "Pass", SHOP_THEME)
 	setTabActive(shopTabBuyCoins, tabName == "Buy Coins", SHOP_THEME)
+	setTabActive(UI.TabActions, tabName == "Actions", SHOP_THEME)
 	if tabName == "Bundles" or tabName == "Buy Coins" then
 		refreshRobuxPages()
 	elseif tabName == "Pass" then
@@ -2347,6 +2431,9 @@ shopTabPass.Activated:Connect(function()
 end)
 shopTabBuyCoins.Activated:Connect(function()
 	setShopTab("Buy Coins")
+end)
+UI.TabActions.Activated:Connect(function()
+	setShopTab("Actions")
 end)
 
 local cosmeticTypeOrder = {
@@ -3380,6 +3467,7 @@ roundStateEvent.OnClientEvent:Connect(function(info)
 
 	-- Coins (session total, this round) and quest progress
 	refreshRewards(info)
+	UI.showHeldActions(info.heldActions)
 
 	if info.state == "Active" then
 		local seconds = math.max(0, math.ceil(info.timeLeft))

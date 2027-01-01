@@ -26,6 +26,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
 local Arena = require(script.Parent:WaitForChild("Arena"))
 local Abilities = require(script.Parent:WaitForChild("Abilities"))
+local ActionService = require(script.Parent:WaitForChild("ActionService"))
 local BattlePass = require(script.Parent:WaitForChild("BattlePass"))
 local BotService = require(script.Parent:WaitForChild("BotService"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
@@ -55,6 +56,11 @@ local fighterByPlayer = {} -- [Player] = fighter
 -- Dead-player lobby state (server is the single source of truth)
 local lobbyModeByPlayer = {} -- [Player] = "lobby" | "spectate" (nil while alive in round)
 local lobbyPadCooldown = {} -- [Player] = os.clock() when pad can be triggered again
+-- Revive Now (Chaos Action)
+local reviving = {} -- [Player] = true while their new character is being placed
+local reviveReserved = {} -- [Player] = os.clock() time until which the round waits for them
+local activeSince = 0 -- os.clock() when the current round went active
+
 local lobbyDiedConns = {} -- [Player] = RBXScriptConnection while in lobby
 
 -- Forward declarations (these functions call each other)
@@ -83,6 +89,17 @@ local function sendFx(message)
 	if Remotes then
 		Remotes.GameFx:FireAllClients(message)
 	end
+end
+
+-- Is a revive on its way that the round must wait for?
+local function revivePending()
+	local now = os.clock()
+	for player, deadline in reviveReserved do
+		if player.Parent and now < deadline then
+			return true
+		end
+	end
+	return false
 end
 
 -- Tell every real player what is going on (the HUD listens to this).
@@ -128,6 +145,8 @@ broadcastState = function()
 			winnerName = winner and winner.name or nil,
 			winnerUserId = winner and winner.userId or nil,
 			suddenDeath = suddenDeath,
+			heldActions = ActionService.getHeldCounts(player),
+			canRevive = phase == "Active" and not reviving[player] and not (fighter and fighter.alive) and Arena.getReviveSpot() ~= nil,
 		})
 	end
 end
@@ -164,6 +183,8 @@ local function clearAllLobbyState()
 	end
 	table.clear(lobbyModeByPlayer)
 	table.clear(lobbyPadCooldown)
+	table.clear(reviving)
+	table.clear(reviveReserved)
 end
 
 -- Place an eliminated (or mid-round-joining) player into the cosmic lobby beside
@@ -279,7 +300,11 @@ local function toggleLobbySpectate(player)
 end
 
 -- Spawn a real player as a fighter on a start pad. Returns the fighter record.
-local function spawnPlayerFighter(player, padCFrame)
+-- stillWanted() is asked again after each wait; it stops a spawn that came too late.
+local function spawnPlayerFighter(player, padCFrame, stillWanted)
+	stillWanted = stillWanted or function()
+		return phase == "Intermission"
+	end
 	if not player.Parent then
 		return nil
 	end
@@ -292,7 +317,7 @@ local function spawnPlayerFighter(player, padCFrame)
 		return nil
 	end
 
-	if not player.Parent or phase ~= "Intermission" then
+	if not player.Parent or not stillWanted() then
 		return nil
 	end
 	local character = player.Character
@@ -301,7 +326,7 @@ local function spawnPlayerFighter(player, padCFrame)
 	end
 	local humanoid = character:WaitForChild("Humanoid", 5)
 	local root = character:WaitForChild("HumanoidRootPart", 5)
-	if not humanoid or not root or not player.Parent or phase ~= "Intermission" then
+	if not humanoid or not root or not player.Parent or not stillWanted() then
 		return nil
 	end
 
@@ -337,6 +362,74 @@ local function spawnPlayerFighter(player, padCFrame)
 		lastHitTime = 0,
 		spectating = false,
 	}
+end
+
+-- ============================================================================
+-- Revive Now (Chaos Action)
+-- ============================================================================
+
+local function canRevive(player)
+	local fighter = fighterByPlayer[player]
+	return phase == "Active"
+		and not suddenDeath
+		and not reviving[player]
+		and not (fighter and fighter.alive)
+		and Arena.getReviveSpot() ~= nil
+end
+
+-- Put a knocked-out player (or one who joined mid-round) back into the running
+-- round with a short shield. done(true) once they stand on the floor. Yields.
+local function revive(player, done)
+	local token = roundToken
+	local function stillWanted()
+		return phase == "Active" and roundToken == token and not suddenDeath
+	end
+	reviving[player] = true
+	reviveReserved[player] = os.clock() + Config.Actions.Revive.Timeout
+	clearLobbyDiedConn(player)
+	lobbyModeByPlayer[player] = nil
+
+	local fighter = fighterByPlayer[player]
+	local fresh = spawnPlayerFighter(player, Arena.getReviveSpot(), stillWanted)
+	local spot = Arena.getReviveSpot() -- again: the floor may have changed meanwhile
+	if roundToken ~= token then
+		done(false) -- a new round already took over this player
+		return
+	end
+	reviving[player] = nil
+	reviveReserved[player] = nil
+	if not fresh or not spot or not stillWanted() then
+		if player.Parent then
+			putInLobby(player, fighter, "lobby")
+		end
+		done(false)
+		return
+	end
+
+	fresh.character:PivotTo(spot)
+	if fighter then
+		-- Same fighter, new body: knockouts and placement of this round stay.
+		fighter.character, fighter.humanoid, fighter.root = fresh.character, fresh.humanoid, fresh.root
+		fighter.alive = true
+		fighter.spectating = false
+		fighter.ability = nil
+		fighter.lastHitBy = nil
+		fighter.lastHitTime = 0
+	else
+		fighter = fresh
+		table.insert(fighters, fighter)
+		fighterByPlayer[player] = fighter
+	end
+	local shieldTime = Config.Actions.Revive.ShieldTime
+	fighter.shieldUntil = os.clock() + shieldTime
+	local shield = Instance.new("ForceField")
+	shield.Name = "ReviveShield"
+	shield.Parent = fighter.character
+	Debris:AddItem(shield, shieldTime)
+	unfreezeFighter(fighter)
+	sendFx({ kind = "ActionFx", fx = "revive", position = spot.Position - Vector3.new(0, 4, 0), radius = 9 })
+	done(true)
+	broadcastState()
 end
 
 -- ============================================================================
@@ -503,10 +596,17 @@ eliminate = function(fighter, now)
 		-- Real players watch their fall for a moment (or immediately if dead), then go to the lobby.
 		local player = fighter.player
 		local token = roundToken
+		-- A Revive bought while still alive fires now. The round waits for it.
+		if player and player.Parent then
+			reviveReserved[player] = os.clock() + Config.Actions.Revive.Timeout
+			if not ActionService.armedRevive(player) then
+				reviveReserved[player] = nil
+			end
+		end
 		local humanoid = fighter.humanoid
 		local delaySec = if (not humanoid or not humanoid.Parent or humanoid.Health <= 0) then 0.25 else Config.Round.SpectateDelay
 		task.delay(delaySec, function()
-			if roundToken == token and not lobbyModeByPlayer[player] and player and player.Parent then
+			if roundToken == token and not fighter.alive and not reviving[player] and not lobbyModeByPlayer[player] and player and player.Parent then
 				putInLobby(player, fighter, "lobby")
 			end
 		end)
@@ -707,7 +807,8 @@ end
 local function enterActive()
 	phase = "Active"
 	suddenDeath = false
-	roundDeadline = os.clock() + Config.Round.MaxDuration
+	activeSince = os.clock()
+	roundDeadline = activeSince + Config.Round.MaxDuration
 
 	for _, fighter in fighters do
 		fighter.lastHitBy = nil
@@ -757,6 +858,35 @@ function RoundManager.init(remotes)
 			})
 		end,
 	})
+
+	ActionService.configure({
+		isActive = function()
+			return phase == "Active" and not suddenDeath
+		end,
+		roundAge = function()
+			return os.clock() - activeSince
+		end,
+		roundToken = function()
+			return roundToken
+		end,
+		getFighters = function()
+			return fighters
+		end,
+		getFighter = function(player)
+			return fighterByPlayer[player]
+		end,
+		countAlive = countAlive,
+		sendFx = sendFx,
+		sendFxTo = function(player, message)
+			Remotes.GameFx:FireClient(player, message)
+		end,
+		canRevive = canRevive,
+		revive = revive,
+		onReviveSettled = function(player)
+			reviveReserved[player] = nil
+		end,
+	})
+	Arena.onTileDrop = OrbService.onTileDrop
 
 	-- Crumble events -> HUD sounds and shake.
 	Arena.onWarning = function(ringIndex, warningTime)
@@ -854,6 +984,7 @@ function RoundManager.start()
 	BattlePass.start()
 	ShopService.start()
 	RobuxService.start()
+	ActionService.start()
 
 	-- A player who joins while a round is already being set up or played is too
 	-- late for that round, so they only watch it. They have no character for
@@ -892,6 +1023,8 @@ function RoundManager.start()
 		clearLobbyDiedConn(player)
 		lobbyModeByPlayer[player] = nil
 		lobbyPadCooldown[player] = nil
+		reviving[player] = nil
+		reviveReserved[player] = nil
 		local fighter = fighterByPlayer[player]
 		if fighter then
 			fighter.player = nil
@@ -959,7 +1092,7 @@ function RoundManager.start()
 			end
 		end
 
-		if countAlive() <= 1 then
+		if countAlive() <= 1 and not revivePending() then
 			safeCall(finishRound, "finishRound")
 		end
 	end)
