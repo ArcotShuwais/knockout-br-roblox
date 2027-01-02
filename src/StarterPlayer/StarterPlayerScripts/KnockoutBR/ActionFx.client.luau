@@ -13,11 +13,13 @@
 ]]
 
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
@@ -130,6 +132,30 @@ local reviveCorner = Instance.new("UICorner")
 reviveCorner.CornerRadius = UDim.new(0.5, 0)
 reviveCorner.Parent = reviveButton
 
+local function isGamepadActive()
+	if GuiService:IsTenFootInterface() then
+		return true
+	end
+	if UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+		return true
+	end
+	return UserInputService.GamepadEnabled and not UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+local function updateReviveLabel()
+	if isGamepadActive() then
+		reviveButton.Text = string.format("[R2] REVIVE  •  %d R$", reviveDef.RobuxPrice)
+		reviveButton.Size = UDim2.fromOffset(184, 28)
+	else
+		reviveButton.Text = string.format("REVIVE  •  %d R$", reviveDef.RobuxPrice)
+		reviveButton.Size = UDim2.fromOffset(150, 28)
+	end
+end
+updateReviveLabel()
+UserInputService.LastInputTypeChanged:Connect(updateReviveLabel)
+UserInputService.GamepadConnected:Connect(updateReviveLabel)
+UserInputService.GamepadDisconnected:Connect(updateReviveLabel)
+
 reviveButton.Activated:Connect(function()
 	remotes.ShopAction:FireServer("buyAction", "revive")
 end)
@@ -217,17 +243,50 @@ local function updateLaunchPill()
 	if type(limit) ~= "number" or limit < 1 then
 		limit = (Config.LaunchPromo and Config.LaunchPromo.Limit) or 100
 	end
+	local req = Workspace:GetAttribute("LaunchGiftGamesRequired")
+	if type(req) ~= "number" or req < 1 then
+		req = (Config.LaunchPromo and Config.LaunchPromo.GamesRequired) or 5
+	end
+	remaining = math.max(0, math.floor(remaining))
+	limit = math.floor(limit)
+	req = math.floor(req)
+	local games = math.max(0, math.floor(tonumber(player:GetAttribute("LaunchGiftGames")) or 0))
+	local hasPrem = player:GetAttribute("HasPremiumPass") == true or player:GetAttribute("LaunchGiftClaimedSpot") ~= nil
+
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local compact = viewport.Y < 450 or viewport.X < 900
-	launchPill.Position = if compact then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -12, 0, 12)
-	launchPill.Size = if compact then UDim2.fromOffset(146, 22) else UDim2.fromOffset(186, 28)
-	launchPill.TextSize = if compact then 11 else 14
-	launchPill.Text = string.format("Launch gift: %d/%d left", math.max(0, math.floor(remaining)), math.floor(limit))
+	local tvMargin = if GuiService:IsTenFootInterface() or viewport.Y >= 1000 then 28 else 12
+	launchPill.Position = if compact then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -tvMargin, 0, tvMargin)
+	if remaining == 0 then
+		launchPill.Size = if compact then UDim2.fromOffset(146, 32) else UDim2.fromOffset(244, 28)
+		launchPill.TextSize = if compact then 11 else 13
+		launchPill.TextWrapped = compact
+		launchPill.Text = if compact
+			then string.format("Launch gift: 0/%d\nSold out", limit)
+			else string.format("Launch gift: 0/%d left • sold out", limit)
+	elseif hasPrem then
+		launchPill.Size = if compact then UDim2.fromOffset(146, 22) else UDim2.fromOffset(186, 28)
+		launchPill.TextSize = if compact then 11 else 14
+		launchPill.TextWrapped = false
+		launchPill.Text = string.format("Launch gift: %d/%d left", remaining, limit)
+	else
+		local shownGames = math.min(games, req)
+		launchPill.Size = if compact then UDim2.fromOffset(156, 32) else UDim2.fromOffset(276, 28)
+		launchPill.TextSize = if compact then 11 else 13
+		launchPill.TextWrapped = compact
+		launchPill.Text = if compact
+			then string.format("Launch gift: %d/%d left\nPlay %d games (%d/%d)", remaining, limit, req, shownGames, req)
+			else string.format("Launch gift: %d/%d left • %d/%d games played", remaining, limit, shownGames, req)
+	end
 	launchPill.Visible = true
 end
 
 Workspace:GetAttributeChangedSignal("LaunchGiftRemaining"):Connect(updateLaunchPill)
 Workspace:GetAttributeChangedSignal("LaunchGiftLimit"):Connect(updateLaunchPill)
+Workspace:GetAttributeChangedSignal("LaunchGiftGamesRequired"):Connect(updateLaunchPill)
+player:GetAttributeChangedSignal("LaunchGiftGames"):Connect(updateLaunchPill)
+player:GetAttributeChangedSignal("HasPremiumPass"):Connect(updateLaunchPill)
+player:GetAttributeChangedSignal("LaunchGiftClaimedSpot"):Connect(updateLaunchPill)
 Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLaunchPill)
 updateLaunchPill()
 
@@ -363,6 +422,9 @@ local launchPopupToken = 0
 lcClose.Activated:Connect(function()
 	launchPopupToken += 1
 	launchOverlay.Visible = false
+	if GuiService.SelectedObject == lcClose then
+		GuiService.SelectedObject = nil
+	end
 end)
 
 local function showLaunchGiftPopup(spot, limit, chatText)
@@ -372,23 +434,35 @@ local function showLaunchGiftPopup(spot, limit, chatText)
 	launchPopupShown = true
 	local gold = Color3.fromRGB(255, 214, 80)
 	local total = if type(limit) == "number" and limit > 0 then math.floor(limit) else ((Config.LaunchPromo and Config.LaunchPromo.Limit) or 100)
+	local req = Workspace:GetAttribute("LaunchGiftGamesRequired")
+	if type(req) ~= "number" or req < 1 then
+		req = (Config.LaunchPromo and Config.LaunchPromo.GamesRequired) or 5
+	end
+	req = math.floor(req)
 	local s = if type(spot) == "number" and spot > 0 then math.floor(spot) else nil
 	lcBody.Text = string.format(
-		"You are one of the first %d players!\nSeason 1 Premium Pass is unlocked forever (+25%% coins, +20%% XP & all rewards).",
+		"You played %d games and claimed 1 of the first %d!\nSeason 1 Premium Pass is unlocked forever (+25%% coins, +20%% XP & all rewards).",
+		req,
 		total
 	)
 	lcSpot.Text = if s then string.format("Spot #%d of %d claimed!", s, total) else ""
 	launchOverlay.Visible = true
+	if isGamepadActive() then
+		GuiService.SelectedObject = lcClose
+	end
 	launchPopupToken += 1
 	local token = launchPopupToken
 	task.delay(12, function()
 		if launchPopupToken == token then
 			launchOverlay.Visible = false
+			if GuiService.SelectedObject == lcClose then
+				GuiService.SelectedObject = nil
+			end
 		end
 	end)
 	local msg = if type(chatText) == "string" and chatText ~= ""
 		then chatText
-		else ((Config.LaunchPromo and Config.LaunchPromo.ChatText) or "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!")
+		else ((Config.LaunchPromo and Config.LaunchPromo.ChatText) or "[LAUNCH GIFT] You played 5 games and claimed a FREE Season 1 Premium Pass (1 of the first 100)!")
 	sendSystemChat(msg, gold)
 	ClientFx.play("Victory", 0.55, 1.1)
 end

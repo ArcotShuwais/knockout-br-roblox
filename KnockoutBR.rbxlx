@@ -1035,11 +1035,13 @@ Config.Vip = {
 Config.LaunchPromo = {
 	Enabled = true,
 	DataStoreName = "KnockoutBR_LaunchPromo_v1",
-	Key = "season1_first100",
+	Key = "season1_play5_first100", -- fresh 0/100 run requiring 5 completed games
+	LegacyKeys = { "season1_first100" }, -- read-only prior runs: winners keep Premium & skip new spots
 	Limit = 100,
+	GamesRequired = 5, -- completed matches before a real player earns the free pass
 	RefreshInterval = 30, -- seconds between passive counter refreshes
-	BannerText = "FREE PREMIUM PASS - LAUNCH GIFT: one of the first 100 players!",
-	ChatText = "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!",
+	BannerText = "FREE PREMIUM PASS RECEIVED! You played 5 games and claimed 1 of the first 100!",
+	ChatText = "[LAUNCH GIFT] You played 5 games and claimed a FREE Season 1 Premium Pass (1 of the first 100)!",
 }
 
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it
@@ -4046,9 +4048,10 @@ function Arena.getVipSeats()
 end
 
 -- Update the live Launch Gift counter board in the dead-player lobby.
-function Arena.updateLaunchGiftBoard(claimed, limit)
+function Arena.updateLaunchGiftBoard(claimed, limit, gamesRequired)
 	limit = math.max(1, math.floor(tonumber(limit) or 100))
 	claimed = math.clamp(math.floor(tonumber(claimed) or 0), 0, limit)
+	local req = math.max(1, math.floor(tonumber(gamesRequired) or (Config.LaunchPromo and Config.LaunchPromo.GamesRequired) or 5))
 	local left = math.max(0, limit - claimed)
 	for _, pair in launchGiftLabels do
 		if pair.count and pair.count.Parent then
@@ -4056,10 +4059,10 @@ function Arena.updateLaunchGiftBoard(claimed, limit)
 		end
 		if pair.sub and pair.sub.Parent then
 			if left > 0 then
-				pair.sub.Text = string.format("%d / %d LEFT  •  FREE PREMIUM PASS", left, limit)
+				pair.sub.Text = string.format("%d / %d LEFT  •  PLAY %d GAMES FOR FREE PASS", left, limit, req)
 				pair.sub.TextColor3 = Color3.fromRGB(120, 235, 160)
 			else
-				pair.sub.Text = "SOLD OUT  •  ALL 100 CLAIMED"
+				pair.sub.Text = string.format("SOLD OUT  •  ALL %d CLAIMED", limit)
 				pair.sub.TextColor3 = Color3.fromRGB(255, 110, 100)
 			end
 		end
@@ -5736,6 +5739,7 @@ local DEFAULT_SAVE = {
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
 	wins = 0,
 	kos = 0,
+	gamesPlayed = 0, -- completed matches (persisted for Launch Gift 5-game rule)
 	-- Daily retention fields (UTC calendar days, server-authoritative).
 	lastLoginDay = 0,
 	streakDay = 0,
@@ -5875,6 +5879,7 @@ local function toSaveRecord(value)
 		heldGifts = {},
 		wins = 0,
 		kos = 0,
+		gamesPlayed = 0,
 		lastLoginDay = 0,
 		streakDay = 0,
 		lastFirstWinDay = 0,
@@ -5902,6 +5907,9 @@ local function toSaveRecord(value)
 		end
 		if not isBadNumber(value.kos, 1e9) then
 			record.kos = math.floor(value.kos)
+		end
+		if not isBadNumber(value.gamesPlayed, 1e9) then
+			record.gamesPlayed = math.floor(value.gamesPlayed)
 		end
 		if not isBadNumber(value.lastLoginDay, 1e7) then
 			record.lastLoginDay = math.floor(value.lastLoginDay)
@@ -6131,6 +6139,7 @@ local function newData()
 		giftedBundles = {}, -- [bundleId] = true (bundles received as a gift)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
+		gamesPlayed = 0, -- lifetime completed matches (Launch Gift promo)
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
 		streakDay = 0, -- 1..7 current streak day
 		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
@@ -6224,6 +6233,7 @@ local function loadCoins(player, data)
 	end
 	data.wins += record.wins
 	data.kos += record.kos
+	data.gamesPlayed += record.gamesPlayed
 	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
 	data.streakDay = record.streakDay
 	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
@@ -6232,6 +6242,12 @@ local function loadCoins(player, data)
 	data.dailyQuests = record.dailyQuests
 	ensureDailyQuests(player, data, utcDayNow())
 	data.loaded = true
+	if player.Parent then
+		player:SetAttribute("LaunchGiftGames", math.floor(data.gamesPlayed))
+		if hasPremiumData(data) then
+			player:SetAttribute("HasPremiumPass", true)
+		end
+	end
 end
 
 -- Save one player's total. Throttled unless force is true. Yields, so call
@@ -6299,6 +6315,7 @@ local function saveNow(player, data, force)
 		table.concat(giftedBundles, ","),
 		tostring(data.wins),
 		tostring(data.kos),
+		tostring(data.gamesPlayed),
 		tostring(data.lastLoginDay),
 		tostring(data.streakDay),
 		tostring(data.lastFirstWinDay),
@@ -6326,6 +6343,7 @@ local function saveNow(player, data, force)
 		giftedBundles = giftedBundles,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
+		gamesPlayed = math.floor(data.gamesPlayed),
 		lastLoginDay = math.floor(data.lastLoginDay),
 		streakDay = math.floor(data.streakDay),
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
@@ -6898,6 +6916,32 @@ function Economy.recordKO(player)
 		return
 	end
 	data.kos += 1
+end
+
+-- Server-authoritative completed-match counter (persisted in player save).
+-- Returns the new total completed games (0 if not safely loaded).
+function Economy.recordGamePlayed(player)
+	if not player then
+		return 0
+	end
+	local data = playerData[player]
+	if not data or not data.loaded or data.loadFailed then
+		return 0
+	end
+	data.gamesPlayed += 1
+	local total = math.floor(data.gamesPlayed)
+	if player.Parent then
+		player:SetAttribute("LaunchGiftGames", total)
+	end
+	return total
+end
+
+function Economy.getGamesPlayed(player)
+	local data = player and playerData[player]
+	if not data or not data.loaded or data.loadFailed then
+		return 0
+	end
+	return math.floor(data.gamesPlayed)
 end
 
 -- Read a player's lifetime stats { wins, kos }.
@@ -7591,6 +7635,9 @@ function Economy.grantGift(receiver, purchaseId, gift, bundleDef)
 	local ok = saveNow(receiver, data, true)
 	data.committing[giftKey] = nil
 	if ok then
+		if gift.Kind == "premium" and receiver.Parent then
+			receiver:SetAttribute("HasPremiumPass", true)
+		end
 		if addedBonus > 0 and gameFx and receiver.Parent then
 			gameFx:FireClient(receiver, {
 				kind = "Coins",
@@ -7967,14 +8014,14 @@ local Economy = require(script.Parent:WaitForChild("Economy"))
 local PROMO = Config.LaunchPromo or {}
 local BP = Config.BattlePass or {}
 
-local GRANT_RECEIPT_ID = "launch_s1_first100"
+local GRANT_RECEIPT_ID = "launch_s1_play5_first100"
 local CLAIM_ATTEMPTS = 3
 local CLAIM_BACKOFF = { 0.4, 0.8 }
 local OWNERSHIP_ATTEMPTS = 3
 local OWNERSHIP_BACKOFF = { 0.4, 0.8 }
 local GRANT_ATTEMPTS = 3
 local GRANT_BACKOFF = { 0.8, 1.6 }
-local RETRY_POLL_INTERVAL = 5 -- seconds between retries for unsettled online players
+local RETRY_POLL_INTERVAL = 5 -- seconds between retries for eligible unsettled players
 
 local LaunchPromoService = {}
 
@@ -7982,14 +8029,20 @@ local gameFx = nil
 local promoStore = nil
 local remainingCache = nil -- nil until DataStore responds at least once
 local promoFull = false
+local legacyClaimed = {} -- [uidStr] = true from prior promo keys (read-only)
+local legacyLoaded = false
 local claiming = {} -- [Player] = true while claiming
-local settled = {} -- [Player] = true once handled (won, full, or already Premium)
+local settled = {} -- [Player] = true once handled (won, full, legacy, or already Premium)
 local hooks = {
 	refreshShop = function(_) end,
 }
 
 local function promoLimit()
 	return math.max(1, math.floor(tonumber(PROMO.Limit) or 100))
+end
+
+local function gamesRequired()
+	return math.max(1, math.floor(tonumber(PROMO.GamesRequired) or 5))
 end
 
 local function isEnabled()
@@ -8026,6 +8079,7 @@ end
 
 local function publishRemaining(remaining)
 	local limit = promoLimit()
+	local req = gamesRequired()
 	if type(remaining) ~= "number" then
 		return
 	end
@@ -8036,7 +8090,41 @@ local function publishRemaining(remaining)
 	end
 	Workspace:SetAttribute("LaunchGiftLimit", limit)
 	Workspace:SetAttribute("LaunchGiftRemaining", clamped)
-	pcall(Arena.updateLaunchGiftBoard, limit - clamped, limit)
+	Workspace:SetAttribute("LaunchGiftGamesRequired", req)
+	pcall(Arena.updateLaunchGiftBoard, limit - clamped, limit, req)
+end
+
+-- Read-only load of prior promo runs (e.g. season1_first100) so earlier winners
+-- keep Premium and never consume a spot in the fresh 5-game run. Never writes.
+local function loadLegacyClaimed(store)
+	if legacyLoaded or not store then
+		return
+	end
+	local keys = PROMO.LegacyKeys
+	if type(keys) ~= "table" or #keys == 0 then
+		legacyLoaded = true
+		return
+	end
+	local allOk = true
+	for _, oldKey in keys do
+		local ok, value = pcall(function()
+			return store:GetAsync(oldKey)
+		end)
+		if ok then
+			if type(value) == "table" and type(value.claimed) == "table" then
+				for uidStr, flag in value.claimed do
+					if flag == true and type(uidStr) == "string" then
+						legacyClaimed[uidStr] = true
+					end
+				end
+			end
+		else
+			allOk = false
+		end
+	end
+	if allOk then
+		legacyLoaded = true
+	end
 end
 
 -- Pure helper around a DataStore-like object ({ UpdateAsync, GetAsync }).
@@ -8047,7 +8135,7 @@ function LaunchPromoService.claimSpotInStore(store, userId, limitArg)
 		return "error", nil, nil
 	end
 	local limit = math.max(1, math.floor(tonumber(limitArg) or promoLimit()))
-	local key = PROMO.Key or "season1_first100"
+	local key = PROMO.Key or "season1_play5_first100"
 	local uidKey = tostring(math.floor(userId))
 
 	local outcome = "error"
@@ -8115,7 +8203,7 @@ local function readRemainingFromStore(store)
 	if not store then
 		return nil
 	end
-	local key = PROMO.Key or "season1_first100"
+	local key = PROMO.Key or "season1_play5_first100"
 	local ok, value = pcall(function()
 		return store:GetAsync(key)
 	end)
@@ -8139,6 +8227,7 @@ function LaunchPromoService.refreshCount()
 	if not store then
 		return nil
 	end
+	loadLegacyClaimed(store)
 	local remaining = readRemainingFromStore(store)
 	if remaining ~= nil then
 		publishRemaining(remaining)
@@ -8205,7 +8294,7 @@ end
 
 local function grantGiftWithRetry(player)
 	for attempt = 1, GRANT_ATTEMPTS do
-		local granted = Economy.grantGift(player, GRANT_RECEIPT_ID, { Kind = "premium", Id = "launch_promo_s1" }, nil)
+		local granted = Economy.grantGift(player, GRANT_RECEIPT_ID, { Kind = "premium", Id = "launch_promo_s1_play5" }, nil)
 		if granted then
 			return true
 		end
@@ -8219,7 +8308,8 @@ local function grantGiftWithRetry(player)
 	return false
 end
 
--- Check and attempt to claim one launch-promo spot for a real player.
+-- Check and attempt to claim one launch-promo spot for a real player who has
+-- completed at least Config.LaunchPromo.GamesRequired matches.
 -- Safe to call multiple times; never blocks gameplay or raises errors.
 function LaunchPromoService.tryClaim(player)
 	if not isEnabled() or not player then
@@ -8245,15 +8335,40 @@ function LaunchPromoService.tryClaim(player)
 			return "not_loaded" -- retry on next quick retry cycle or next join
 		end
 
+		-- Sync client progress indicator right away.
+		local played = Economy.getGamesPlayed(player)
+		if player.Parent then
+			player:SetAttribute("LaunchGiftGames", played)
+		end
+
 		-- If player already owns Premium (GamePass or saved gift), never consume a spot.
 		if Economy.hasPremium(player) then
+			if player.Parent then
+				player:SetAttribute("HasPremiumPass", true)
+			end
 			settled[player] = true
 			return "already_premium"
 		end
 
+		-- Double-check read-only legacy claimed list (e.g. season1_first100 winners).
+		local store = getPromoStore()
+		if store and not legacyLoaded then
+			loadLegacyClaimed(store)
+		end
+		if legacyClaimed[tostring(player.UserId)] then
+			settled[player] = true
+			return "legacy_claimed"
+		end
+
+		-- Do NOT grant at join time: require N completed matches first.
+		local req = gamesRequired()
+		if played < req then
+			return "need_games"
+		end
+
 		-- Double-check live GamePass ownership BEFORE claiming a spot (with quick retries)
-		-- so a real buyer never uses up one of the 100 spots during join race conditions,
-		-- and a single transient Marketplace blip does not make a new player miss the promo.
+		-- so a real buyer never uses up one of the 100 spots during race conditions,
+		-- and a single transient Marketplace blip does not make an eligible player miss it.
 		local passId = BP.PremiumGamePassId or 0
 		if passId ~= 0 then
 			local okOwn, owns = checkOwnsGamePassWithRetry(player.UserId, passId)
@@ -8261,6 +8376,9 @@ function LaunchPromoService.tryClaim(player)
 				return "ownership_unknown" -- retry shortly; do not consume a spot blindly
 			end
 			if owns then
+				if player.Parent then
+					player:SetAttribute("HasPremiumPass", true)
+				end
 				settled[player] = true
 				return "already_premium"
 			end
@@ -8272,13 +8390,10 @@ function LaunchPromoService.tryClaim(player)
 			return "full"
 		end
 
-		local store = getPromoStore()
 		if not store then
 			return "store_unavailable"
 		end
 
-		-- Proceed even if player.Parent just became nil during a brief visit: once their
-		-- profile loaded, reserving the spot guarantees they keep it on their next join.
 		local outcome, remaining = LaunchPromoService.claimSpotInStore(store, player.UserId, promoLimit())
 		if remaining ~= nil then
 			publishRemaining(remaining)
@@ -8291,8 +8406,7 @@ function LaunchPromoService.tryClaim(player)
 			return "store_error" -- retry shortly or on next join
 		end
 
-		-- outcome is "claimed" or "already_claimed": grant via the exact same saved gift path,
-		-- retrying briefly if processDailyLogin just wrote the same player key.
+		-- outcome is "claimed" or "already_claimed": grant via the exact same saved gift path.
 		local hadPremiumBefore = Economy.hasPremium(player)
 		local granted = grantGiftWithRetry(player)
 		if not granted then
@@ -8300,6 +8414,9 @@ function LaunchPromoService.tryClaim(player)
 		end
 
 		settled[player] = true
+		if player.Parent then
+			player:SetAttribute("HasPremiumPass", true)
+		end
 		if not hadPremiumBefore and player.Parent then
 			announceWinner(player, remainingCache or 0)
 		end
@@ -8313,12 +8430,24 @@ function LaunchPromoService.tryClaim(player)
 	return result
 end
 
+-- Called by RoundManager.finishRound() for each real participant in a finished match.
+function LaunchPromoService.onGameCompleted(player)
+	if not isEnabled() or not player or not player:IsA("Player") or player.UserId <= 0 then
+		return
+	end
+	local total = Economy.recordGamePlayed(player)
+	if total >= gamesRequired() and not settled[player] and not claiming[player] then
+		task.spawn(LaunchPromoService.tryClaim, player)
+	end
+end
+
 function LaunchPromoService.start()
 	if not isEnabled() then
 		return
 	end
+	Workspace:SetAttribute("LaunchGiftGamesRequired", gamesRequired())
 
-	-- Initial counter fetch + periodic cross-server refresh.
+	-- Initial counter fetch + legacy list load + periodic cross-server refresh.
 	task.spawn(function()
 		pcall(LaunchPromoService.refreshCount)
 		local interval = math.max(15, tonumber(PROMO.RefreshInterval) or 30)
@@ -8330,12 +8459,13 @@ function LaunchPromoService.start()
 		end
 	end)
 
-	-- Fast retry loop for any online player whose initial claim hit a transient error.
+	-- Fast retry loop ONLY for eligible players (>= GamesRequired) whose claim hit a transient error.
 	task.spawn(function()
 		while true do
 			task.wait(RETRY_POLL_INTERVAL)
+			local req = gamesRequired()
 			for _, player in Players:GetPlayers() do
-				if not settled[player] and not claiming[player] then
+				if not settled[player] and not claiming[player] and Economy.getGamesPlayed(player) >= req then
 					task.spawn(LaunchPromoService.tryClaim, player)
 				end
 			end
@@ -8343,7 +8473,29 @@ function LaunchPromoService.start()
 	end)
 
 	local function onPlayerAdded(player)
-		task.spawn(LaunchPromoService.tryClaim, player)
+		-- Sync attributes on join; only attempts claim if they already reached 5 games earlier
+		-- (e.g. a previous claim save failed right as they left).
+		task.spawn(function()
+			local deadline = os.clock() + 12
+			local pass = Economy.getPass(player)
+			while not pass and player.Parent and os.clock() < deadline do
+				task.wait(0.05)
+				pass = Economy.getPass(player)
+			end
+			if not pass or not player.Parent then
+				return
+			end
+			local played = Economy.getGamesPlayed(player)
+			player:SetAttribute("LaunchGiftGames", played)
+			if Economy.hasPremium(player) then
+				player:SetAttribute("HasPremiumPass", true)
+				settled[player] = true
+				return
+			end
+			if played >= gamesRequired() then
+				LaunchPromoService.tryClaim(player)
+			end
+		end)
 	end
 
 	for _, player in Players:GetPlayers() do
@@ -10031,6 +10183,7 @@ finishRound = function()
 	for _, fighter in fighters do
 		if not fighter.isBot and fighter.player and fighter.player.Parent then
 			Economy.addProgress(fighter.player, "RoundsPlayed", 1)
+			pcall(LaunchPromoService.onGameCompleted, fighter.player)
 			if fighter.alive then
 				if not fighter.gotSurvive then
 					fighter.gotSurvive = true
@@ -11674,11 +11827,13 @@ return VipService
 ]]
 
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("KnockoutBR"):WaitForChild("Shared"):WaitForChild("Config"))
@@ -11791,6 +11946,30 @@ local reviveCorner = Instance.new("UICorner")
 reviveCorner.CornerRadius = UDim.new(0.5, 0)
 reviveCorner.Parent = reviveButton
 
+local function isGamepadActive()
+	if GuiService:IsTenFootInterface() then
+		return true
+	end
+	if UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+		return true
+	end
+	return UserInputService.GamepadEnabled and not UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+local function updateReviveLabel()
+	if isGamepadActive() then
+		reviveButton.Text = string.format("[R2] REVIVE  •  %d R$", reviveDef.RobuxPrice)
+		reviveButton.Size = UDim2.fromOffset(184, 28)
+	else
+		reviveButton.Text = string.format("REVIVE  •  %d R$", reviveDef.RobuxPrice)
+		reviveButton.Size = UDim2.fromOffset(150, 28)
+	end
+end
+updateReviveLabel()
+UserInputService.LastInputTypeChanged:Connect(updateReviveLabel)
+UserInputService.GamepadConnected:Connect(updateReviveLabel)
+UserInputService.GamepadDisconnected:Connect(updateReviveLabel)
+
 reviveButton.Activated:Connect(function()
 	remotes.ShopAction:FireServer("buyAction", "revive")
 end)
@@ -11878,17 +12057,50 @@ local function updateLaunchPill()
 	if type(limit) ~= "number" or limit < 1 then
 		limit = (Config.LaunchPromo and Config.LaunchPromo.Limit) or 100
 	end
+	local req = Workspace:GetAttribute("LaunchGiftGamesRequired")
+	if type(req) ~= "number" or req < 1 then
+		req = (Config.LaunchPromo and Config.LaunchPromo.GamesRequired) or 5
+	end
+	remaining = math.max(0, math.floor(remaining))
+	limit = math.floor(limit)
+	req = math.floor(req)
+	local games = math.max(0, math.floor(tonumber(player:GetAttribute("LaunchGiftGames")) or 0))
+	local hasPrem = player:GetAttribute("HasPremiumPass") == true or player:GetAttribute("LaunchGiftClaimedSpot") ~= nil
+
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local compact = viewport.Y < 450 or viewport.X < 900
-	launchPill.Position = if compact then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -12, 0, 12)
-	launchPill.Size = if compact then UDim2.fromOffset(146, 22) else UDim2.fromOffset(186, 28)
-	launchPill.TextSize = if compact then 11 else 14
-	launchPill.Text = string.format("Launch gift: %d/%d left", math.max(0, math.floor(remaining)), math.floor(limit))
+	local tvMargin = if GuiService:IsTenFootInterface() or viewport.Y >= 1000 then 28 else 12
+	launchPill.Position = if compact then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -tvMargin, 0, tvMargin)
+	if remaining == 0 then
+		launchPill.Size = if compact then UDim2.fromOffset(146, 32) else UDim2.fromOffset(244, 28)
+		launchPill.TextSize = if compact then 11 else 13
+		launchPill.TextWrapped = compact
+		launchPill.Text = if compact
+			then string.format("Launch gift: 0/%d\nSold out", limit)
+			else string.format("Launch gift: 0/%d left • sold out", limit)
+	elseif hasPrem then
+		launchPill.Size = if compact then UDim2.fromOffset(146, 22) else UDim2.fromOffset(186, 28)
+		launchPill.TextSize = if compact then 11 else 14
+		launchPill.TextWrapped = false
+		launchPill.Text = string.format("Launch gift: %d/%d left", remaining, limit)
+	else
+		local shownGames = math.min(games, req)
+		launchPill.Size = if compact then UDim2.fromOffset(156, 32) else UDim2.fromOffset(276, 28)
+		launchPill.TextSize = if compact then 11 else 13
+		launchPill.TextWrapped = compact
+		launchPill.Text = if compact
+			then string.format("Launch gift: %d/%d left\nPlay %d games (%d/%d)", remaining, limit, req, shownGames, req)
+			else string.format("Launch gift: %d/%d left • %d/%d games played", remaining, limit, shownGames, req)
+	end
 	launchPill.Visible = true
 end
 
 Workspace:GetAttributeChangedSignal("LaunchGiftRemaining"):Connect(updateLaunchPill)
 Workspace:GetAttributeChangedSignal("LaunchGiftLimit"):Connect(updateLaunchPill)
+Workspace:GetAttributeChangedSignal("LaunchGiftGamesRequired"):Connect(updateLaunchPill)
+player:GetAttributeChangedSignal("LaunchGiftGames"):Connect(updateLaunchPill)
+player:GetAttributeChangedSignal("HasPremiumPass"):Connect(updateLaunchPill)
+player:GetAttributeChangedSignal("LaunchGiftClaimedSpot"):Connect(updateLaunchPill)
 Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLaunchPill)
 updateLaunchPill()
 
@@ -12024,6 +12236,9 @@ local launchPopupToken = 0
 lcClose.Activated:Connect(function()
 	launchPopupToken += 1
 	launchOverlay.Visible = false
+	if GuiService.SelectedObject == lcClose then
+		GuiService.SelectedObject = nil
+	end
 end)
 
 local function showLaunchGiftPopup(spot, limit, chatText)
@@ -12033,23 +12248,35 @@ local function showLaunchGiftPopup(spot, limit, chatText)
 	launchPopupShown = true
 	local gold = Color3.fromRGB(255, 214, 80)
 	local total = if type(limit) == "number" and limit > 0 then math.floor(limit) else ((Config.LaunchPromo and Config.LaunchPromo.Limit) or 100)
+	local req = Workspace:GetAttribute("LaunchGiftGamesRequired")
+	if type(req) ~= "number" or req < 1 then
+		req = (Config.LaunchPromo and Config.LaunchPromo.GamesRequired) or 5
+	end
+	req = math.floor(req)
 	local s = if type(spot) == "number" and spot > 0 then math.floor(spot) else nil
 	lcBody.Text = string.format(
-		"You are one of the first %d players!\nSeason 1 Premium Pass is unlocked forever (+25%% coins, +20%% XP & all rewards).",
+		"You played %d games and claimed 1 of the first %d!\nSeason 1 Premium Pass is unlocked forever (+25%% coins, +20%% XP & all rewards).",
+		req,
 		total
 	)
 	lcSpot.Text = if s then string.format("Spot #%d of %d claimed!", s, total) else ""
 	launchOverlay.Visible = true
+	if isGamepadActive() then
+		GuiService.SelectedObject = lcClose
+	end
 	launchPopupToken += 1
 	local token = launchPopupToken
 	task.delay(12, function()
 		if launchPopupToken == token then
 			launchOverlay.Visible = false
+			if GuiService.SelectedObject == lcClose then
+				GuiService.SelectedObject = nil
+			end
 		end
 	end)
 	local msg = if type(chatText) == "string" and chatText ~= ""
 		then chatText
-		else ((Config.LaunchPromo and Config.LaunchPromo.ChatText) or "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!")
+		else ((Config.LaunchPromo and Config.LaunchPromo.ChatText) or "[LAUNCH GIFT] You played 5 games and claimed a FREE Season 1 Premium Pass (1 of the first 100)!")
 	sendSystemChat(msg, gold)
 	ClientFx.play("Victory", 0.55, 1.1)
 end
@@ -15355,6 +15582,10 @@ function UI.showSkipPrompt(tierNumber)
 		setTrackButton(skipConfirmBtn, "Coming soon", "locked")
 	end
 	skipPromptBg.Visible = true
+	local gs = game:GetService("GuiService")
+	if gs:IsTenFootInterface() or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+		gs.SelectedObject = skipConfirmBtn
+	end
 end
 
 function UI.refreshPassSkipButtons()
@@ -15596,6 +15827,7 @@ premStatusLabel.TextWrapped = true
 premStatusLabel.ZIndex = 22
 
 local function setPassTab(tabName)
+	UI.currentPassTab = tabName
 	local isRewards = tabName == "Rewards"
 	passRewardsPage.Visible = isRewards
 	passPremiumPage.Visible = not isRewards
@@ -16234,6 +16466,10 @@ function UI.showGiftPicker(payload)
 		end
 	end
 	giftPicker.Visible = true
+	local gs = game:GetService("GuiService")
+	if gs:IsTenFootInterface() or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+		gs.SelectedObject = giftCancelBtn
+	end
 end
 
 function UI.refreshGiftRows()
@@ -16488,6 +16724,7 @@ local shopPages = {
 }
 
 local function setShopTab(tabName)
+	UI.currentShopTab = tabName
 	for pageName, page in shopPages do
 		page.Visible = pageName == tabName
 	end
@@ -16921,6 +17158,19 @@ setPanelVisible = function(target)
 	syncingPanels = false
 	if showShop then
 		shopAction:FireServer("refresh")
+	end
+	local gs = game:GetService("GuiService")
+	local onGamepad = gs:IsTenFootInterface() or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil
+	if onGamepad then
+		if showPass then
+			gs.SelectedObject = passTabRewards
+		elseif showShop then
+			gs.SelectedObject = shopTabShop
+		elseif showDaily and dailyPanel then
+			gs.SelectedObject = dailyPanel:FindFirstChildWhichIsA("TextButton", true)
+		else
+			gs.SelectedObject = nil
+		end
 	end
 end
 
@@ -17504,30 +17754,229 @@ UserInputService.JumpRequest:Connect(function()
 	tryGetUp()
 end)
 
--- Show the phone STAND UP button only when knocked down and past the punch hold.
-RunService.Heartbeat:Connect(function()
-	if not UserInputService.TouchEnabled or roundInfo.state ~= "Active" or not roundInfo.youAlive then
-		getUpButton.Visible = false
-		return
-	end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	getUpButton.Visible = isLocalFallen() and not (root and root:FindFirstChild("LaunchVelocity"))
-end)
+-- Console / Gamepad support wrapped in its own scope so we add zero top-level locals.
+do
+	local GuiService = game:GetService("GuiService")
 
--- Desktop test shortcuts: E = SHOVE, Q = held ability, Space / A = stand up when fallen (gamepad: X / Y).
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then
-		return
+	local function isGamepadMode()
+		if GuiService:IsTenFootInterface() then
+			return true
+		end
+		if UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+			return true
+		end
+		return UserInputService.GamepadEnabled and not UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	end
-	if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
-		tryShove()
-	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonY then
-		tryAbility()
-	elseif input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
-		tryGetUp()
+
+	-- Show the STAND UP button on phone touch OR console/gamepad when knocked down past the punch hold.
+	RunService.Heartbeat:Connect(function()
+		local allowPrompt = UserInputService.TouchEnabled or isGamepadMode()
+		if not allowPrompt or roundInfo.state ~= "Active" or not roundInfo.youAlive then
+			getUpButton.Visible = false
+			return
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		getUpButton.Visible = isLocalFallen() and not (root and root:FindFirstChild("LaunchVelocity"))
+	end)
+
+	local function makeGlyphBadge(parent, name, text, pos, size)
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = name
+		lbl.AnchorPoint = Vector2.new(0.5, 1)
+		lbl.Position = pos
+		lbl.Size = size
+		lbl.BackgroundColor3 = Color3.fromRGB(16, 14, 34)
+		lbl.BackgroundTransparency = 0.1
+		lbl.BorderSizePixel = 0
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.Text = text
+		lbl.TextSize = 12
+		lbl.TextColor3 = COLOR_GOLD
+		lbl.Visible = false
+		lbl.ZIndex = (parent.ZIndex or 1) + 4
+		lbl.Parent = parent
+		addCorner(lbl, 0.5)
+		local st = Instance.new("UIStroke")
+		st.Color = COLOR_GOLD
+		st.Thickness = 1.2
+		st.Transparency = 0.3
+		st.Parent = lbl
+		return lbl
 	end
-end)
+
+	local shoveGlyph = makeGlyphBadge(shoveButton, "GamepadGlyph", "X", UDim2.new(0.5, 0, 1, 6), UDim2.fromOffset(26, 18))
+	local abilityGlyph = makeGlyphBadge(abilityButton, "GamepadGlyph", "Y", UDim2.new(0.5, 0, 1, 6), UDim2.fromOffset(26, 18))
+
+	local consoleHintBar = Instance.new("TextLabel")
+	consoleHintBar.Name = "ConsoleHintBar"
+	consoleHintBar.AnchorPoint = Vector2.new(0, 1)
+	consoleHintBar.Position = UDim2.new(0, 28, 1, -24) -- inside 10-foot TV safe area
+	consoleHintBar.Size = UDim2.fromOffset(470, 26)
+	consoleHintBar.BackgroundColor3 = COLOR_PANEL
+	consoleHintBar.BackgroundTransparency = 0.25
+	consoleHintBar.BorderSizePixel = 0
+	consoleHintBar.Font = Enum.Font.GothamBold
+	consoleHintBar.Text = "D-Pad: Shop / Pass / Daily  •  LB/RB: Tabs  •  L2: Spectate  •  R2: Revive  •  B: Back"
+	consoleHintBar.TextSize = 12
+	consoleHintBar.TextColor3 = COLOR_SOFT
+	consoleHintBar.Visible = false
+	consoleHintBar.ZIndex = 11
+	consoleHintBar.Parent = screenGui
+	addCorner(consoleHintBar, 0.5)
+
+	local shopConsoleHint = newLabel(shopPanel, "ConsoleTabHint", "LB / RB: Switch Tabs  •  B: Close", 11, COLOR_GOLD, UDim2.new(1, -178, 0, 38), UDim2.fromOffset(170, 14), Vector2.new(0, 0), Enum.TextXAlignment.Right)
+	shopConsoleHint.Font = Enum.Font.GothamBold
+	shopConsoleHint.ZIndex = 24
+	shopConsoleHint.Visible = false
+
+	local passConsoleHint = newLabel(passPanel, "ConsoleTabHint", "LB / RB: Switch Tabs  •  B: Close", 11, COLOR_GOLD, UDim2.new(1, -178, 0, 38), UDim2.fromOffset(170, 14), Vector2.new(0, 0), Enum.TextXAlignment.Right)
+	passConsoleHint.Font = Enum.Font.GothamBold
+	passConsoleHint.ZIndex = 24
+	passConsoleHint.Visible = false
+
+	local function refreshGamepadUi()
+		local active = isGamepadMode()
+		shoveGlyph.Visible = active
+		abilityGlyph.Visible = active
+		consoleHintBar.Visible = active
+		shopConsoleHint.Visible = active
+		passConsoleHint.Visible = active
+		getUpButton.Text = if active then "[A] STAND UP" else "STAND UP"
+		getUpButton.Size = if active then UDim2.fromOffset(112, 40) else UDim2.fromOffset(78, 40)
+	end
+
+	UserInputService.LastInputTypeChanged:Connect(refreshGamepadUi)
+	UserInputService.GamepadConnected:Connect(refreshGamepadUi)
+	UserInputService.GamepadDisconnected:Connect(refreshGamepadUi)
+	refreshGamepadUi()
+
+	local SHOP_TAB_ORDER = { "Cosmetics", "Equip", "Bundles", "Pass", "Buy Coins", "Actions" }
+	local PASS_TAB_ORDER = { "Rewards", "Premium" }
+
+	local function cycleTab(order, current, delta)
+		local idx = table.find(order, current or order[1]) or 1
+		idx = ((idx - 1 + delta) % #order) + 1
+		return order[idx]
+	end
+
+	local function isAnyModalOpen()
+		local launchPop = screenGui:FindFirstChild("LaunchGiftPopup")
+		return (launchPop and launchPop.Visible)
+			or skipPromptBg.Visible
+			or (UI.GiftPicker and UI.GiftPicker.Visible)
+			or (shopPanel and shopPanel.Visible)
+			or (passPanel and passPanel.Visible)
+			or (dailyPanel and dailyPanel.Visible)
+			or false
+	end
+
+	local function closeTopModal()
+		local launchPop = screenGui:FindFirstChild("LaunchGiftPopup")
+		if launchPop and launchPop.Visible then
+			launchPop.Visible = false
+			GuiService.SelectedObject = nil
+			return true
+		end
+		if skipPromptBg.Visible then
+			skipPromptBg.Visible = false
+			GuiService.SelectedObject = if isGamepadMode() and passPanel.Visible then passTabRewards else nil
+			return true
+		end
+		if UI.GiftPicker and UI.GiftPicker.Visible then
+			UI.GiftPicker.Visible = false
+			GuiService.SelectedObject = if isGamepadMode() and shopPanel.Visible then UI.TabActions else nil
+			return true
+		end
+		if (shopPanel and shopPanel.Visible) or (passPanel and passPanel.Visible) or (dailyPanel and dailyPanel.Visible) then
+			setPanelVisible(nil)
+			GuiService.SelectedObject = nil
+			return true
+		end
+		return false
+	end
+
+	-- Desktop & Console shortcuts:
+	--   E / X = SHOVE | Q / Y = held ability | Space / A = stand up when fallen
+	--   B = close menu (or SHOVE when no menu open) | LB/RB = cycle tabs
+	--   L2 = Spectate/Lobby toggle | R2 = Quick Revive | View/Select = toggle Shop/close
+	--   D-Pad Up = Shop | D-Pad Right = Pass | D-Pad Down = Daily (when no menu open)
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if UserInputService:GetFocusedTextBox() then
+			return
+		end
+		local code = input.KeyCode
+		if code == Enum.KeyCode.ButtonB then
+			if closeTopModal() then
+				return
+			end
+			tryShove()
+			return
+		elseif code == Enum.KeyCode.ButtonL1 then
+			if shopPanel and shopPanel.Visible then
+				setShopTab(cycleTab(SHOP_TAB_ORDER, UI.currentShopTab, -1))
+			elseif passPanel and passPanel.Visible then
+				setPassTab(cycleTab(PASS_TAB_ORDER, UI.currentPassTab, -1))
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonR1 then
+			if shopPanel and shopPanel.Visible then
+				setShopTab(cycleTab(SHOP_TAB_ORDER, UI.currentShopTab, 1))
+			elseif passPanel and passPanel.Visible then
+				setPassTab(cycleTab(PASS_TAB_ORDER, UI.currentPassTab, 1))
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonSelect then
+			if isAnyModalOpen() then
+				closeTopModal()
+			else
+				setPanelVisible("Shop")
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonL2 then
+			if not isAnyModalOpen() and not roundInfo.youAlive and (roundInfo.state == "Active" or roundInfo.state == "Podium") then
+				toggleSpectateEvent:FireServer()
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonR2 then
+			local qRev = spectateBar:FindFirstChild("QuickReviveButton")
+			if not isAnyModalOpen() and qRev and qRev.Visible then
+				shopAction:FireServer("buyAction", "revive")
+			end
+			return
+		end
+
+		if not isAnyModalOpen() then
+			if code == Enum.KeyCode.DPadUp then
+				setPanelVisible("Shop")
+				return
+			elseif code == Enum.KeyCode.DPadRight then
+				setPanelVisible("Pass")
+				return
+			elseif code == Enum.KeyCode.DPadDown then
+				setPanelVisible("Daily")
+				return
+			end
+		end
+
+		if gameProcessed then
+			return
+		end
+		if code == Enum.KeyCode.E or code == Enum.KeyCode.ButtonX then
+			if not isAnyModalOpen() then
+				tryShove()
+			end
+		elseif code == Enum.KeyCode.Q or code == Enum.KeyCode.ButtonY then
+			if not isAnyModalOpen() then
+				tryAbility()
+			end
+		elseif code == Enum.KeyCode.Space or code == Enum.KeyCode.ButtonA then
+			if not isAnyModalOpen() then
+				tryGetUp()
+			end
+		end
+	end)
+end
 
 -- ============================================================================
 -- Spectator camera: follow the fight while you are out

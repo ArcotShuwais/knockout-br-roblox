@@ -37,14 +37,14 @@ local Economy = require(script.Parent:WaitForChild("Economy"))
 local PROMO = Config.LaunchPromo or {}
 local BP = Config.BattlePass or {}
 
-local GRANT_RECEIPT_ID = "launch_s1_first100"
+local GRANT_RECEIPT_ID = "launch_s1_play5_first100"
 local CLAIM_ATTEMPTS = 3
 local CLAIM_BACKOFF = { 0.4, 0.8 }
 local OWNERSHIP_ATTEMPTS = 3
 local OWNERSHIP_BACKOFF = { 0.4, 0.8 }
 local GRANT_ATTEMPTS = 3
 local GRANT_BACKOFF = { 0.8, 1.6 }
-local RETRY_POLL_INTERVAL = 5 -- seconds between retries for unsettled online players
+local RETRY_POLL_INTERVAL = 5 -- seconds between retries for eligible unsettled players
 
 local LaunchPromoService = {}
 
@@ -52,14 +52,20 @@ local gameFx = nil
 local promoStore = nil
 local remainingCache = nil -- nil until DataStore responds at least once
 local promoFull = false
+local legacyClaimed = {} -- [uidStr] = true from prior promo keys (read-only)
+local legacyLoaded = false
 local claiming = {} -- [Player] = true while claiming
-local settled = {} -- [Player] = true once handled (won, full, or already Premium)
+local settled = {} -- [Player] = true once handled (won, full, legacy, or already Premium)
 local hooks = {
 	refreshShop = function(_) end,
 }
 
 local function promoLimit()
 	return math.max(1, math.floor(tonumber(PROMO.Limit) or 100))
+end
+
+local function gamesRequired()
+	return math.max(1, math.floor(tonumber(PROMO.GamesRequired) or 5))
 end
 
 local function isEnabled()
@@ -96,6 +102,7 @@ end
 
 local function publishRemaining(remaining)
 	local limit = promoLimit()
+	local req = gamesRequired()
 	if type(remaining) ~= "number" then
 		return
 	end
@@ -106,7 +113,41 @@ local function publishRemaining(remaining)
 	end
 	Workspace:SetAttribute("LaunchGiftLimit", limit)
 	Workspace:SetAttribute("LaunchGiftRemaining", clamped)
-	pcall(Arena.updateLaunchGiftBoard, limit - clamped, limit)
+	Workspace:SetAttribute("LaunchGiftGamesRequired", req)
+	pcall(Arena.updateLaunchGiftBoard, limit - clamped, limit, req)
+end
+
+-- Read-only load of prior promo runs (e.g. season1_first100) so earlier winners
+-- keep Premium and never consume a spot in the fresh 5-game run. Never writes.
+local function loadLegacyClaimed(store)
+	if legacyLoaded or not store then
+		return
+	end
+	local keys = PROMO.LegacyKeys
+	if type(keys) ~= "table" or #keys == 0 then
+		legacyLoaded = true
+		return
+	end
+	local allOk = true
+	for _, oldKey in keys do
+		local ok, value = pcall(function()
+			return store:GetAsync(oldKey)
+		end)
+		if ok then
+			if type(value) == "table" and type(value.claimed) == "table" then
+				for uidStr, flag in value.claimed do
+					if flag == true and type(uidStr) == "string" then
+						legacyClaimed[uidStr] = true
+					end
+				end
+			end
+		else
+			allOk = false
+		end
+	end
+	if allOk then
+		legacyLoaded = true
+	end
 end
 
 -- Pure helper around a DataStore-like object ({ UpdateAsync, GetAsync }).
@@ -117,7 +158,7 @@ function LaunchPromoService.claimSpotInStore(store, userId, limitArg)
 		return "error", nil, nil
 	end
 	local limit = math.max(1, math.floor(tonumber(limitArg) or promoLimit()))
-	local key = PROMO.Key or "season1_first100"
+	local key = PROMO.Key or "season1_play5_first100"
 	local uidKey = tostring(math.floor(userId))
 
 	local outcome = "error"
@@ -185,7 +226,7 @@ local function readRemainingFromStore(store)
 	if not store then
 		return nil
 	end
-	local key = PROMO.Key or "season1_first100"
+	local key = PROMO.Key or "season1_play5_first100"
 	local ok, value = pcall(function()
 		return store:GetAsync(key)
 	end)
@@ -209,6 +250,7 @@ function LaunchPromoService.refreshCount()
 	if not store then
 		return nil
 	end
+	loadLegacyClaimed(store)
 	local remaining = readRemainingFromStore(store)
 	if remaining ~= nil then
 		publishRemaining(remaining)
@@ -275,7 +317,7 @@ end
 
 local function grantGiftWithRetry(player)
 	for attempt = 1, GRANT_ATTEMPTS do
-		local granted = Economy.grantGift(player, GRANT_RECEIPT_ID, { Kind = "premium", Id = "launch_promo_s1" }, nil)
+		local granted = Economy.grantGift(player, GRANT_RECEIPT_ID, { Kind = "premium", Id = "launch_promo_s1_play5" }, nil)
 		if granted then
 			return true
 		end
@@ -289,7 +331,8 @@ local function grantGiftWithRetry(player)
 	return false
 end
 
--- Check and attempt to claim one launch-promo spot for a real player.
+-- Check and attempt to claim one launch-promo spot for a real player who has
+-- completed at least Config.LaunchPromo.GamesRequired matches.
 -- Safe to call multiple times; never blocks gameplay or raises errors.
 function LaunchPromoService.tryClaim(player)
 	if not isEnabled() or not player then
@@ -315,15 +358,40 @@ function LaunchPromoService.tryClaim(player)
 			return "not_loaded" -- retry on next quick retry cycle or next join
 		end
 
+		-- Sync client progress indicator right away.
+		local played = Economy.getGamesPlayed(player)
+		if player.Parent then
+			player:SetAttribute("LaunchGiftGames", played)
+		end
+
 		-- If player already owns Premium (GamePass or saved gift), never consume a spot.
 		if Economy.hasPremium(player) then
+			if player.Parent then
+				player:SetAttribute("HasPremiumPass", true)
+			end
 			settled[player] = true
 			return "already_premium"
 		end
 
+		-- Double-check read-only legacy claimed list (e.g. season1_first100 winners).
+		local store = getPromoStore()
+		if store and not legacyLoaded then
+			loadLegacyClaimed(store)
+		end
+		if legacyClaimed[tostring(player.UserId)] then
+			settled[player] = true
+			return "legacy_claimed"
+		end
+
+		-- Do NOT grant at join time: require N completed matches first.
+		local req = gamesRequired()
+		if played < req then
+			return "need_games"
+		end
+
 		-- Double-check live GamePass ownership BEFORE claiming a spot (with quick retries)
-		-- so a real buyer never uses up one of the 100 spots during join race conditions,
-		-- and a single transient Marketplace blip does not make a new player miss the promo.
+		-- so a real buyer never uses up one of the 100 spots during race conditions,
+		-- and a single transient Marketplace blip does not make an eligible player miss it.
 		local passId = BP.PremiumGamePassId or 0
 		if passId ~= 0 then
 			local okOwn, owns = checkOwnsGamePassWithRetry(player.UserId, passId)
@@ -331,6 +399,9 @@ function LaunchPromoService.tryClaim(player)
 				return "ownership_unknown" -- retry shortly; do not consume a spot blindly
 			end
 			if owns then
+				if player.Parent then
+					player:SetAttribute("HasPremiumPass", true)
+				end
 				settled[player] = true
 				return "already_premium"
 			end
@@ -342,13 +413,10 @@ function LaunchPromoService.tryClaim(player)
 			return "full"
 		end
 
-		local store = getPromoStore()
 		if not store then
 			return "store_unavailable"
 		end
 
-		-- Proceed even if player.Parent just became nil during a brief visit: once their
-		-- profile loaded, reserving the spot guarantees they keep it on their next join.
 		local outcome, remaining = LaunchPromoService.claimSpotInStore(store, player.UserId, promoLimit())
 		if remaining ~= nil then
 			publishRemaining(remaining)
@@ -361,8 +429,7 @@ function LaunchPromoService.tryClaim(player)
 			return "store_error" -- retry shortly or on next join
 		end
 
-		-- outcome is "claimed" or "already_claimed": grant via the exact same saved gift path,
-		-- retrying briefly if processDailyLogin just wrote the same player key.
+		-- outcome is "claimed" or "already_claimed": grant via the exact same saved gift path.
 		local hadPremiumBefore = Economy.hasPremium(player)
 		local granted = grantGiftWithRetry(player)
 		if not granted then
@@ -370,6 +437,9 @@ function LaunchPromoService.tryClaim(player)
 		end
 
 		settled[player] = true
+		if player.Parent then
+			player:SetAttribute("HasPremiumPass", true)
+		end
 		if not hadPremiumBefore and player.Parent then
 			announceWinner(player, remainingCache or 0)
 		end
@@ -383,12 +453,24 @@ function LaunchPromoService.tryClaim(player)
 	return result
 end
 
+-- Called by RoundManager.finishRound() for each real participant in a finished match.
+function LaunchPromoService.onGameCompleted(player)
+	if not isEnabled() or not player or not player:IsA("Player") or player.UserId <= 0 then
+		return
+	end
+	local total = Economy.recordGamePlayed(player)
+	if total >= gamesRequired() and not settled[player] and not claiming[player] then
+		task.spawn(LaunchPromoService.tryClaim, player)
+	end
+end
+
 function LaunchPromoService.start()
 	if not isEnabled() then
 		return
 	end
+	Workspace:SetAttribute("LaunchGiftGamesRequired", gamesRequired())
 
-	-- Initial counter fetch + periodic cross-server refresh.
+	-- Initial counter fetch + legacy list load + periodic cross-server refresh.
 	task.spawn(function()
 		pcall(LaunchPromoService.refreshCount)
 		local interval = math.max(15, tonumber(PROMO.RefreshInterval) or 30)
@@ -400,12 +482,13 @@ function LaunchPromoService.start()
 		end
 	end)
 
-	-- Fast retry loop for any online player whose initial claim hit a transient error.
+	-- Fast retry loop ONLY for eligible players (>= GamesRequired) whose claim hit a transient error.
 	task.spawn(function()
 		while true do
 			task.wait(RETRY_POLL_INTERVAL)
+			local req = gamesRequired()
 			for _, player in Players:GetPlayers() do
-				if not settled[player] and not claiming[player] then
+				if not settled[player] and not claiming[player] and Economy.getGamesPlayed(player) >= req then
 					task.spawn(LaunchPromoService.tryClaim, player)
 				end
 			end
@@ -413,7 +496,29 @@ function LaunchPromoService.start()
 	end)
 
 	local function onPlayerAdded(player)
-		task.spawn(LaunchPromoService.tryClaim, player)
+		-- Sync attributes on join; only attempts claim if they already reached 5 games earlier
+		-- (e.g. a previous claim save failed right as they left).
+		task.spawn(function()
+			local deadline = os.clock() + 12
+			local pass = Economy.getPass(player)
+			while not pass and player.Parent and os.clock() < deadline do
+				task.wait(0.05)
+				pass = Economy.getPass(player)
+			end
+			if not pass or not player.Parent then
+				return
+			end
+			local played = Economy.getGamesPlayed(player)
+			player:SetAttribute("LaunchGiftGames", played)
+			if Economy.hasPremium(player) then
+				player:SetAttribute("HasPremiumPass", true)
+				settled[player] = true
+				return
+			end
+			if played >= gamesRequired() then
+				LaunchPromoService.tryClaim(player)
+			end
+		end)
 	end
 
 	for _, player in Players:GetPlayers() do

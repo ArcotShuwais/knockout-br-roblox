@@ -1019,11 +1019,13 @@ Config.Vip = {
 Config.LaunchPromo = {
 	Enabled = true,
 	DataStoreName = "KnockoutBR_LaunchPromo_v1",
-	Key = "season1_first100",
+	Key = "season1_play5_first100", -- fresh 0/100 run requiring 5 completed games
+	LegacyKeys = { "season1_first100" }, -- read-only prior runs: winners keep Premium & skip new spots
 	Limit = 100,
+	GamesRequired = 5, -- completed matches before a real player earns the free pass
 	RefreshInterval = 30, -- seconds between passive counter refreshes
-	BannerText = "FREE PREMIUM PASS - LAUNCH GIFT: one of the first 100 players!",
-	ChatText = "[LAUNCH GIFT] You claimed a FREE Season 1 Premium Pass (one of the first 100 players)!",
+	BannerText = "FREE PREMIUM PASS RECEIVED! You played 5 games and claimed 1 of the first 100!",
+	ChatText = "[LAUNCH GIFT] You played 5 games and claimed a FREE Season 1 Premium Pass (1 of the first 100)!",
 }
 
 -- Flat offset of the tornado's eye from the arena centre, t seconds after it

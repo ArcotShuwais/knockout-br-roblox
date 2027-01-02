@@ -710,6 +710,7 @@ finishRound = function()
 	for _, fighter in fighters do
 		if not fighter.isBot and fighter.player and fighter.player.Parent then
 			Economy.addProgress(fighter.player, "RoundsPlayed", 1)
+			pcall(LaunchPromoService.onGameCompleted, fighter.player)
 			if fighter.alive then
 				if not fighter.gotSurvive then
 					fighter.gotSurvive = true

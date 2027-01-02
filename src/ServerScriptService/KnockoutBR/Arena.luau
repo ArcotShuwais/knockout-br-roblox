@@ -1906,9 +1906,10 @@ function Arena.getVipSeats()
 end
 
 -- Update the live Launch Gift counter board in the dead-player lobby.
-function Arena.updateLaunchGiftBoard(claimed, limit)
+function Arena.updateLaunchGiftBoard(claimed, limit, gamesRequired)
 	limit = math.max(1, math.floor(tonumber(limit) or 100))
 	claimed = math.clamp(math.floor(tonumber(claimed) or 0), 0, limit)
+	local req = math.max(1, math.floor(tonumber(gamesRequired) or (Config.LaunchPromo and Config.LaunchPromo.GamesRequired) or 5))
 	local left = math.max(0, limit - claimed)
 	for _, pair in launchGiftLabels do
 		if pair.count and pair.count.Parent then
@@ -1916,10 +1917,10 @@ function Arena.updateLaunchGiftBoard(claimed, limit)
 		end
 		if pair.sub and pair.sub.Parent then
 			if left > 0 then
-				pair.sub.Text = string.format("%d / %d LEFT  •  FREE PREMIUM PASS", left, limit)
+				pair.sub.Text = string.format("%d / %d LEFT  •  PLAY %d GAMES FOR FREE PASS", left, limit, req)
 				pair.sub.TextColor3 = Color3.fromRGB(120, 235, 160)
 			else
-				pair.sub.Text = "SOLD OUT  •  ALL 100 CLAIMED"
+				pair.sub.Text = string.format("SOLD OUT  •  ALL %d CLAIMED", limit)
 				pair.sub.TextColor3 = Color3.fromRGB(255, 110, 100)
 			end
 		end

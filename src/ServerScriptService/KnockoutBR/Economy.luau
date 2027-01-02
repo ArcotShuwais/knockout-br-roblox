@@ -136,6 +136,7 @@ local DEFAULT_SAVE = {
 	-- Lifetime match stats for the lobby leaderboard (server-authoritative).
 	wins = 0,
 	kos = 0,
+	gamesPlayed = 0, -- completed matches (persisted for Launch Gift 5-game rule)
 	-- Daily retention fields (UTC calendar days, server-authoritative).
 	lastLoginDay = 0,
 	streakDay = 0,
@@ -275,6 +276,7 @@ local function toSaveRecord(value)
 		heldGifts = {},
 		wins = 0,
 		kos = 0,
+		gamesPlayed = 0,
 		lastLoginDay = 0,
 		streakDay = 0,
 		lastFirstWinDay = 0,
@@ -302,6 +304,9 @@ local function toSaveRecord(value)
 		end
 		if not isBadNumber(value.kos, 1e9) then
 			record.kos = math.floor(value.kos)
+		end
+		if not isBadNumber(value.gamesPlayed, 1e9) then
+			record.gamesPlayed = math.floor(value.gamesPlayed)
 		end
 		if not isBadNumber(value.lastLoginDay, 1e7) then
 			record.lastLoginDay = math.floor(value.lastLoginDay)
@@ -531,6 +536,7 @@ local function newData()
 		giftedBundles = {}, -- [bundleId] = true (bundles received as a gift)
 		wins = 0, -- lifetime round wins (server-authoritative)
 		kos = 0, -- lifetime ring-out credits (server-authoritative)
+		gamesPlayed = 0, -- lifetime completed matches (Launch Gift promo)
 		lastLoginDay = 0, -- UTC day number of last claimed daily login streak
 		streakDay = 0, -- 1..7 current streak day
 		lastFirstWinDay = 0, -- UTC day number of last claimed daily first-win bonus
@@ -624,6 +630,7 @@ local function loadCoins(player, data)
 	end
 	data.wins += record.wins
 	data.kos += record.kos
+	data.gamesPlayed += record.gamesPlayed
 	data.lastLoginDay = math.max(data.lastLoginDay, record.lastLoginDay)
 	data.streakDay = record.streakDay
 	data.lastFirstWinDay = math.max(data.lastFirstWinDay, record.lastFirstWinDay)
@@ -632,6 +639,12 @@ local function loadCoins(player, data)
 	data.dailyQuests = record.dailyQuests
 	ensureDailyQuests(player, data, utcDayNow())
 	data.loaded = true
+	if player.Parent then
+		player:SetAttribute("LaunchGiftGames", math.floor(data.gamesPlayed))
+		if hasPremiumData(data) then
+			player:SetAttribute("HasPremiumPass", true)
+		end
+	end
 end
 
 -- Save one player's total. Throttled unless force is true. Yields, so call
@@ -699,6 +712,7 @@ local function saveNow(player, data, force)
 		table.concat(giftedBundles, ","),
 		tostring(data.wins),
 		tostring(data.kos),
+		tostring(data.gamesPlayed),
 		tostring(data.lastLoginDay),
 		tostring(data.streakDay),
 		tostring(data.lastFirstWinDay),
@@ -726,6 +740,7 @@ local function saveNow(player, data, force)
 		giftedBundles = giftedBundles,
 		wins = math.floor(data.wins),
 		kos = math.floor(data.kos),
+		gamesPlayed = math.floor(data.gamesPlayed),
 		lastLoginDay = math.floor(data.lastLoginDay),
 		streakDay = math.floor(data.streakDay),
 		lastFirstWinDay = math.floor(data.lastFirstWinDay),
@@ -1298,6 +1313,32 @@ function Economy.recordKO(player)
 		return
 	end
 	data.kos += 1
+end
+
+-- Server-authoritative completed-match counter (persisted in player save).
+-- Returns the new total completed games (0 if not safely loaded).
+function Economy.recordGamePlayed(player)
+	if not player then
+		return 0
+	end
+	local data = playerData[player]
+	if not data or not data.loaded or data.loadFailed then
+		return 0
+	end
+	data.gamesPlayed += 1
+	local total = math.floor(data.gamesPlayed)
+	if player.Parent then
+		player:SetAttribute("LaunchGiftGames", total)
+	end
+	return total
+end
+
+function Economy.getGamesPlayed(player)
+	local data = player and playerData[player]
+	if not data or not data.loaded or data.loadFailed then
+		return 0
+	end
+	return math.floor(data.gamesPlayed)
 end
 
 -- Read a player's lifetime stats { wins, kos }.
@@ -1991,6 +2032,9 @@ function Economy.grantGift(receiver, purchaseId, gift, bundleDef)
 	local ok = saveNow(receiver, data, true)
 	data.committing[giftKey] = nil
 	if ok then
+		if gift.Kind == "premium" and receiver.Parent then
+			receiver:SetAttribute("HasPremiumPass", true)
+		end
 		if addedBonus > 0 and gameFx and receiver.Parent then
 			gameFx:FireClient(receiver, {
 				kind = "Coins",

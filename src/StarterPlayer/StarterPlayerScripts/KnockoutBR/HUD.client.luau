@@ -1702,6 +1702,10 @@ function UI.showSkipPrompt(tierNumber)
 		setTrackButton(skipConfirmBtn, "Coming soon", "locked")
 	end
 	skipPromptBg.Visible = true
+	local gs = game:GetService("GuiService")
+	if gs:IsTenFootInterface() or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+		gs.SelectedObject = skipConfirmBtn
+	end
 end
 
 function UI.refreshPassSkipButtons()
@@ -1943,6 +1947,7 @@ premStatusLabel.TextWrapped = true
 premStatusLabel.ZIndex = 22
 
 local function setPassTab(tabName)
+	UI.currentPassTab = tabName
 	local isRewards = tabName == "Rewards"
 	passRewardsPage.Visible = isRewards
 	passPremiumPage.Visible = not isRewards
@@ -2581,6 +2586,10 @@ function UI.showGiftPicker(payload)
 		end
 	end
 	giftPicker.Visible = true
+	local gs = game:GetService("GuiService")
+	if gs:IsTenFootInterface() or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+		gs.SelectedObject = giftCancelBtn
+	end
 end
 
 function UI.refreshGiftRows()
@@ -2835,6 +2844,7 @@ local shopPages = {
 }
 
 local function setShopTab(tabName)
+	UI.currentShopTab = tabName
 	for pageName, page in shopPages do
 		page.Visible = pageName == tabName
 	end
@@ -3268,6 +3278,19 @@ setPanelVisible = function(target)
 	syncingPanels = false
 	if showShop then
 		shopAction:FireServer("refresh")
+	end
+	local gs = game:GetService("GuiService")
+	local onGamepad = gs:IsTenFootInterface() or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil
+	if onGamepad then
+		if showPass then
+			gs.SelectedObject = passTabRewards
+		elseif showShop then
+			gs.SelectedObject = shopTabShop
+		elseif showDaily and dailyPanel then
+			gs.SelectedObject = dailyPanel:FindFirstChildWhichIsA("TextButton", true)
+		else
+			gs.SelectedObject = nil
+		end
 	end
 end
 
@@ -3851,30 +3874,229 @@ UserInputService.JumpRequest:Connect(function()
 	tryGetUp()
 end)
 
--- Show the phone STAND UP button only when knocked down and past the punch hold.
-RunService.Heartbeat:Connect(function()
-	if not UserInputService.TouchEnabled or roundInfo.state ~= "Active" or not roundInfo.youAlive then
-		getUpButton.Visible = false
-		return
-	end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	getUpButton.Visible = isLocalFallen() and not (root and root:FindFirstChild("LaunchVelocity"))
-end)
+-- Console / Gamepad support wrapped in its own scope so we add zero top-level locals.
+do
+	local GuiService = game:GetService("GuiService")
 
--- Desktop test shortcuts: E = SHOVE, Q = held ability, Space / A = stand up when fallen (gamepad: X / Y).
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then
-		return
+	local function isGamepadMode()
+		if GuiService:IsTenFootInterface() then
+			return true
+		end
+		if UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil then
+			return true
+		end
+		return UserInputService.GamepadEnabled and not UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	end
-	if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
-		tryShove()
-	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonY then
-		tryAbility()
-	elseif input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
-		tryGetUp()
+
+	-- Show the STAND UP button on phone touch OR console/gamepad when knocked down past the punch hold.
+	RunService.Heartbeat:Connect(function()
+		local allowPrompt = UserInputService.TouchEnabled or isGamepadMode()
+		if not allowPrompt or roundInfo.state ~= "Active" or not roundInfo.youAlive then
+			getUpButton.Visible = false
+			return
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		getUpButton.Visible = isLocalFallen() and not (root and root:FindFirstChild("LaunchVelocity"))
+	end)
+
+	local function makeGlyphBadge(parent, name, text, pos, size)
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = name
+		lbl.AnchorPoint = Vector2.new(0.5, 1)
+		lbl.Position = pos
+		lbl.Size = size
+		lbl.BackgroundColor3 = Color3.fromRGB(16, 14, 34)
+		lbl.BackgroundTransparency = 0.1
+		lbl.BorderSizePixel = 0
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.Text = text
+		lbl.TextSize = 12
+		lbl.TextColor3 = COLOR_GOLD
+		lbl.Visible = false
+		lbl.ZIndex = (parent.ZIndex or 1) + 4
+		lbl.Parent = parent
+		addCorner(lbl, 0.5)
+		local st = Instance.new("UIStroke")
+		st.Color = COLOR_GOLD
+		st.Thickness = 1.2
+		st.Transparency = 0.3
+		st.Parent = lbl
+		return lbl
 	end
-end)
+
+	local shoveGlyph = makeGlyphBadge(shoveButton, "GamepadGlyph", "X", UDim2.new(0.5, 0, 1, 6), UDim2.fromOffset(26, 18))
+	local abilityGlyph = makeGlyphBadge(abilityButton, "GamepadGlyph", "Y", UDim2.new(0.5, 0, 1, 6), UDim2.fromOffset(26, 18))
+
+	local consoleHintBar = Instance.new("TextLabel")
+	consoleHintBar.Name = "ConsoleHintBar"
+	consoleHintBar.AnchorPoint = Vector2.new(0, 1)
+	consoleHintBar.Position = UDim2.new(0, 28, 1, -24) -- inside 10-foot TV safe area
+	consoleHintBar.Size = UDim2.fromOffset(470, 26)
+	consoleHintBar.BackgroundColor3 = COLOR_PANEL
+	consoleHintBar.BackgroundTransparency = 0.25
+	consoleHintBar.BorderSizePixel = 0
+	consoleHintBar.Font = Enum.Font.GothamBold
+	consoleHintBar.Text = "D-Pad: Shop / Pass / Daily  •  LB/RB: Tabs  •  L2: Spectate  •  R2: Revive  •  B: Back"
+	consoleHintBar.TextSize = 12
+	consoleHintBar.TextColor3 = COLOR_SOFT
+	consoleHintBar.Visible = false
+	consoleHintBar.ZIndex = 11
+	consoleHintBar.Parent = screenGui
+	addCorner(consoleHintBar, 0.5)
+
+	local shopConsoleHint = newLabel(shopPanel, "ConsoleTabHint", "LB / RB: Switch Tabs  •  B: Close", 11, COLOR_GOLD, UDim2.new(1, -178, 0, 38), UDim2.fromOffset(170, 14), Vector2.new(0, 0), Enum.TextXAlignment.Right)
+	shopConsoleHint.Font = Enum.Font.GothamBold
+	shopConsoleHint.ZIndex = 24
+	shopConsoleHint.Visible = false
+
+	local passConsoleHint = newLabel(passPanel, "ConsoleTabHint", "LB / RB: Switch Tabs  •  B: Close", 11, COLOR_GOLD, UDim2.new(1, -178, 0, 38), UDim2.fromOffset(170, 14), Vector2.new(0, 0), Enum.TextXAlignment.Right)
+	passConsoleHint.Font = Enum.Font.GothamBold
+	passConsoleHint.ZIndex = 24
+	passConsoleHint.Visible = false
+
+	local function refreshGamepadUi()
+		local active = isGamepadMode()
+		shoveGlyph.Visible = active
+		abilityGlyph.Visible = active
+		consoleHintBar.Visible = active
+		shopConsoleHint.Visible = active
+		passConsoleHint.Visible = active
+		getUpButton.Text = if active then "[A] STAND UP" else "STAND UP"
+		getUpButton.Size = if active then UDim2.fromOffset(112, 40) else UDim2.fromOffset(78, 40)
+	end
+
+	UserInputService.LastInputTypeChanged:Connect(refreshGamepadUi)
+	UserInputService.GamepadConnected:Connect(refreshGamepadUi)
+	UserInputService.GamepadDisconnected:Connect(refreshGamepadUi)
+	refreshGamepadUi()
+
+	local SHOP_TAB_ORDER = { "Cosmetics", "Equip", "Bundles", "Pass", "Buy Coins", "Actions" }
+	local PASS_TAB_ORDER = { "Rewards", "Premium" }
+
+	local function cycleTab(order, current, delta)
+		local idx = table.find(order, current or order[1]) or 1
+		idx = ((idx - 1 + delta) % #order) + 1
+		return order[idx]
+	end
+
+	local function isAnyModalOpen()
+		local launchPop = screenGui:FindFirstChild("LaunchGiftPopup")
+		return (launchPop and launchPop.Visible)
+			or skipPromptBg.Visible
+			or (UI.GiftPicker and UI.GiftPicker.Visible)
+			or (shopPanel and shopPanel.Visible)
+			or (passPanel and passPanel.Visible)
+			or (dailyPanel and dailyPanel.Visible)
+			or false
+	end
+
+	local function closeTopModal()
+		local launchPop = screenGui:FindFirstChild("LaunchGiftPopup")
+		if launchPop and launchPop.Visible then
+			launchPop.Visible = false
+			GuiService.SelectedObject = nil
+			return true
+		end
+		if skipPromptBg.Visible then
+			skipPromptBg.Visible = false
+			GuiService.SelectedObject = if isGamepadMode() and passPanel.Visible then passTabRewards else nil
+			return true
+		end
+		if UI.GiftPicker and UI.GiftPicker.Visible then
+			UI.GiftPicker.Visible = false
+			GuiService.SelectedObject = if isGamepadMode() and shopPanel.Visible then UI.TabActions else nil
+			return true
+		end
+		if (shopPanel and shopPanel.Visible) or (passPanel and passPanel.Visible) or (dailyPanel and dailyPanel.Visible) then
+			setPanelVisible(nil)
+			GuiService.SelectedObject = nil
+			return true
+		end
+		return false
+	end
+
+	-- Desktop & Console shortcuts:
+	--   E / X = SHOVE | Q / Y = held ability | Space / A = stand up when fallen
+	--   B = close menu (or SHOVE when no menu open) | LB/RB = cycle tabs
+	--   L2 = Spectate/Lobby toggle | R2 = Quick Revive | View/Select = toggle Shop/close
+	--   D-Pad Up = Shop | D-Pad Right = Pass | D-Pad Down = Daily (when no menu open)
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if UserInputService:GetFocusedTextBox() then
+			return
+		end
+		local code = input.KeyCode
+		if code == Enum.KeyCode.ButtonB then
+			if closeTopModal() then
+				return
+			end
+			tryShove()
+			return
+		elseif code == Enum.KeyCode.ButtonL1 then
+			if shopPanel and shopPanel.Visible then
+				setShopTab(cycleTab(SHOP_TAB_ORDER, UI.currentShopTab, -1))
+			elseif passPanel and passPanel.Visible then
+				setPassTab(cycleTab(PASS_TAB_ORDER, UI.currentPassTab, -1))
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonR1 then
+			if shopPanel and shopPanel.Visible then
+				setShopTab(cycleTab(SHOP_TAB_ORDER, UI.currentShopTab, 1))
+			elseif passPanel and passPanel.Visible then
+				setPassTab(cycleTab(PASS_TAB_ORDER, UI.currentPassTab, 1))
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonSelect then
+			if isAnyModalOpen() then
+				closeTopModal()
+			else
+				setPanelVisible("Shop")
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonL2 then
+			if not isAnyModalOpen() and not roundInfo.youAlive and (roundInfo.state == "Active" or roundInfo.state == "Podium") then
+				toggleSpectateEvent:FireServer()
+			end
+			return
+		elseif code == Enum.KeyCode.ButtonR2 then
+			local qRev = spectateBar:FindFirstChild("QuickReviveButton")
+			if not isAnyModalOpen() and qRev and qRev.Visible then
+				shopAction:FireServer("buyAction", "revive")
+			end
+			return
+		end
+
+		if not isAnyModalOpen() then
+			if code == Enum.KeyCode.DPadUp then
+				setPanelVisible("Shop")
+				return
+			elseif code == Enum.KeyCode.DPadRight then
+				setPanelVisible("Pass")
+				return
+			elseif code == Enum.KeyCode.DPadDown then
+				setPanelVisible("Daily")
+				return
+			end
+		end
+
+		if gameProcessed then
+			return
+		end
+		if code == Enum.KeyCode.E or code == Enum.KeyCode.ButtonX then
+			if not isAnyModalOpen() then
+				tryShove()
+			end
+		elseif code == Enum.KeyCode.Q or code == Enum.KeyCode.ButtonY then
+			if not isAnyModalOpen() then
+				tryAbility()
+			end
+		elseif code == Enum.KeyCode.Space or code == Enum.KeyCode.ButtonA then
+			if not isAnyModalOpen() then
+				tryGetUp()
+			end
+		end
+	end)
+end
 
 -- ============================================================================
 -- Spectator camera: follow the fight while you are out
